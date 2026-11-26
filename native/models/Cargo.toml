@@ -1,0 +1,13 @@
+[package]
+name = "models"
+description = "Everything that stands on the land, as generated geometry: props, buildings from one plan inside and out, furniture, settlements. No GPU."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+world.workspace = true
+rules.workspace = true

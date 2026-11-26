@@ -1,0 +1,16 @@
+[package]
+name = "rules"
+description = "Ports of the renderer's plain rule modules, tested against JS fixtures. No GPU."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+world.workspace = true
+
+[dev-dependencies]
+fixture_support.workspace = true
+serde_json.workspace = true

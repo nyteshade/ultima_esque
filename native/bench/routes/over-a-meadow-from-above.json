@@ -1,0 +1,9 @@
+{
+  "kind": "walk",
+  "description": "The same run through Meridian's meadow and farmland as over-a-meadow-and-farmland.json, seen as the window shows it by default: from high behind the avatar, a view 11 tiles wide looking 32 degrees down, with the whole round of grass about the avatar and the far field beyond it in the picture at once: the most ground cover a frame draws.",
+  "running": true,
+  "viewWidthTiles": 11,
+  "pitchDegrees": -32,
+  "mostSeconds": 40,
+  "waypointsTiles": [[413.5, 372], [407, 371], [401.5, 370.3], [392, 367], [386, 363.5], [394, 369.5], [406, 372.5], [413, 373.5]]
+}

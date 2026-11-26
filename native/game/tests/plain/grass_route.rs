@@ -1,0 +1,165 @@
+//! The two walked routes that measure ground cover, and where a frame's grass grows round.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use game::{
+  BenchFrame, BenchPilot, BenchRoute, Followed, FrameWater, Land, LandOptions, grass_focus,
+  land_solids,
+};
+use render::Camera;
+use rules::grass::BLADE_HEIGHT;
+use world::WorldSampler;
+
+use super::meridian::meridian;
+
+/// Width over height of the display this is built on, 3456 by 2234.
+const ASPECT: f64 = 3456.0 / 2234.0;
+
+/// The tide at mean sea level, in meters above it.
+const MEAN_TIDE: f64 = 0.0;
+
+/// The run through the meadow with the camera low, and the same run from the window's
+/// default view, from this crate's folder (`native/game`).
+const MEADOW_ROUTES: [&str; 2] = [
+  "../bench/routes/over-a-meadow-and-farmland.json",
+  "../bench/routes/over-a-meadow-from-above.json",
+];
+
+/// A frame that follows an avatar at a place in tiles, `above` meters over the ground.
+fn following(x_tiles: f64, y_tiles: f64, above: f64) -> BenchFrame {
+  let world = meridian();
+  let ground = WorldSampler::new(&world)
+    .unwrap()
+    .height_at(x_tiles, y_tiles)
+    * 10.0;
+
+  BenchFrame {
+    camera: Camera::new(
+      x_tiles * 10.0 - 30.0,
+      ground + 20.0,
+      y_tiles * 10.0,
+      0.0,
+      0.0,
+    ),
+    figure: None,
+    follows: Some(Followed {
+      x_tiles,
+      y_tiles,
+      altitude_meters: ground + above,
+      distance_meters: 30.0,
+    }),
+    water: FrameWater::unmarked(0.0, MEAN_TIDE),
+  }
+}
+
+#[test]
+fn the_meadow_runs_reach_every_waypoint_through_grass_grain_and_scrub() {
+  let world = meridian();
+  // The walk the bench makes: stopped by what the bench draws.
+  let land = Arc::new(Land::new(world.clone(), 1.0));
+
+  for file in MEADOW_ROUTES {
+    let route = BenchRoute::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+    let solids = land_solids(&world, Some(&land));
+    let mut pilot = BenchPilot::new(route, world.clone(), solids, ASPECT, MEAN_TIDE).unwrap();
+    let (mut frames, mut west, mut east) = (0, f64::INFINITY, f64::NEG_INFINITY);
+
+    while let Some(frame) = pilot.next_frame().unwrap() {
+      let at = frame.follows.unwrap().x_tiles;
+
+      // Grass grows round the avatar all the way, and it is on its feet in it.
+      let focus = grass_focus(&world, &LandOptions::default(), &frame)
+        .unwrap()
+        .unwrap();
+
+      assert!((focus.east_meters - at * 10.0).abs() < 1e-9);
+      assert!(focus.trodden, "{file}: off the ground at frame {frames}");
+      west = west.min(at);
+      east = east.max(at);
+      frames += 1;
+    }
+
+    assert_eq!(
+      pilot.summary(),
+      "a run of 63.2 tiles that reached 7 of 7 waypoints",
+      "{file}"
+    );
+    // From the meadow south-east of the keep to the scrub before the town and back.
+    assert!(west < 386.5 && east > 413.0, "{file}: {west} to {east}");
+    assert!(frames > 2000 && frames < 4800, "{file}: {frames} frames");
+  }
+}
+
+#[test]
+fn grass_grows_round_the_avatar_and_is_trodden_only_by_feet_among_the_blades() {
+  let world = meridian();
+  let land = LandOptions::default();
+  let standing = grass_focus(&world, &land, &following(414.0, 372.0, 0.0))
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(
+    (standing.east_meters, standing.south_meters),
+    (4140.0, 3720.0)
+  );
+  assert!(standing.trodden);
+
+  let brushing = following(414.0, 372.0, BLADE_HEIGHT - 0.01);
+  let flying = following(414.0, 372.0, BLADE_HEIGHT + 0.01);
+
+  assert!(
+    grass_focus(&world, &land, &brushing)
+      .unwrap()
+      .unwrap()
+      .trodden
+  );
+  assert!(
+    !grass_focus(&world, &land, &flying)
+      .unwrap()
+      .unwrap()
+      .trodden
+  );
+}
+
+#[test]
+fn grass_grows_round_the_free_camera_untrodden() {
+  let world = meridian();
+  let frame = BenchFrame {
+    follows: None,
+    ..following(414.0, 372.0, 0.0)
+  };
+  let focus = grass_focus(&world, &LandOptions::default(), &frame)
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(
+    (focus.east_meters, focus.south_meters),
+    (frame.camera.east_meters, frame.camera.south_meters)
+  );
+  assert!(!focus.trodden);
+}
+
+#[test]
+fn bare_ground_no_grass_and_a_model_alone_each_leave_the_grass_out() {
+  let world = meridian();
+  let frame = following(414.0, 372.0, 0.0);
+  let without = [
+    LandOptions {
+      bare: true,
+      ..LandOptions::default()
+    },
+    LandOptions {
+      no_grass: true,
+      ..LandOptions::default()
+    },
+    LandOptions {
+      model: Some("prop/broadleaf_a".to_owned()),
+      ..LandOptions::default()
+    },
+  ];
+
+  for land in without {
+    assert_eq!(grass_focus(&world, &land, &frame).unwrap(), None);
+  }
+}

@@ -1,0 +1,114 @@
+# The native renderer. See docs/native-renderer-plan.md for what each crate is for and
+# docs/rust-guidelines.md for the rules the code follows.
+[workspace]
+resolver = "3"
+members = ["world", "rules", "models", "render", "game", "fixture_support"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# The world file and the shared number rules. Named by rules and by fixture_support.
+world = { path = "world" }
+# Reads the JS fixtures and compares answers. Tests only: listed under [dev-dependencies].
+fixture_support = { path = "fixture_support" }
+# Reads the world manifest and the test fixtures into typed structs.
+serde = { version = "1", features = ["derive"] }
+# Parses the manifest and the fixtures. float_roundtrip: decimals are parsed with correct
+# rounding, so a number written by JavaScript's JSON.stringify reads back as the identical
+# double. The fixture tests compare bit for bit and depend on this.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# SHA-256, the checksum the world manifest carries for each binary.
+sha2 = "0.11"
+# The ported rules: collision, movement, the figure's pose, daylight, ground colour. Named by
+# render and by game.
+rules = { path = "rules" }
+# Everything that stands on the land, as generated meshes with levels of detail. Named by
+# render, which uploads and draws them, and by game, which says what stands where.
+models = { path = "models" }
+# Everything that draws. Named by game.
+render = { path = "render" }
+# The GPU API: Metal on macOS, Vulkan on Linux, DirectX 12 on Windows. Named only by render.
+wgpu = "30.0.2"
+# Windows, the event loop, keyboard and raw mouse input, fullscreen. Named only by game. Shares
+# raw-window-handle 0.6 with wgpu; that shared version is the only coupling between the two.
+# Not 0.31, which is still a beta.
+winit = "0.30.13"
+# Runs wgpu's two async calls (request_adapter, request_device) to completion on this thread.
+pollster = "1.0.3"
+# Views vertex, instance and uniform structs and timestamp results as bytes without unsafe.
+bytemuck = { version = "1.25", features = ["derive"] }
+# Writes the read-back pixels of a screenshot as a PNG file.
+png = "0.18.1"
+# Vectors and 4x4 matrices for the camera. In 0.34 the projection and view constructors are in
+# its `camera` module.
+glam = "0.34.3"
+# The command line is parsed by hand in game/src/options: about a dozen flags do not justify
+# a parser crate and its dependency tree.
+
+# Dependencies are built optimized even in debug builds: loading the world hashes about
+# 60 MB with SHA-256, which is slow unoptimized.
+[profile.dev.package."*"]
+opt-level = 3
+
+# The model library is built optimized in debug builds too: its tests generate and check
+# every mesh of every model, which is all arithmetic and takes minutes unoptimized.
+[profile.dev.package.models]
+opt-level = 3
+
+# Every lint is "warn"; the check commands pass -D warnings, which makes each one fail.
+[workspace.lints.rust]
+# Unused variables, imports and needless `mut`: the twin of no-unused-vars and prefer-const.
+unused = { level = "warn", priority = -1 }
+# Naming: snake_case functions, CamelCase types, SCREAMING constants.
+nonstandard_style = { level = "warn", priority = -1 }
+# Every public item says what it is, as the JSDoc does.
+missing_docs = "warn"
+# A `pub` nothing outside the crate can reach was widened for nothing.
+unreachable_pub = "warn"
+# `unsafe` is an opt-out from checking; none in world or rules.
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+# Private constants and helpers are documented too: every figure states its basis.
+missing_docs_in_private_items = "warn"
+# A function that can fail says when.
+missing_errors_doc = "warn"
+# A function that can panic says when.
+missing_panics_doc = "warn"
+# An opt-out is `#[expect(lint, reason = "...")]`, which fails once it is not needed.
+allow_attributes = "warn"
+# An opt-out without a reason is the hole the JS closes with "say why".
+allow_attributes_without_reason = "warn"
+# A name must be traceable to its file, so no glob imports or re-exports.
+wildcard_imports = "warn"
+# Any `unsafe` block carries a SAFETY comment.
+undocumented_unsafe_blocks = "warn"
+# A rule is a total function and a reader returns Result: no unwrap outside tests.
+unwrap_used = "warn"
+# The same, for expect.
+expect_used = "warn"
+# The same, for panic!.
+panic = "warn"
+# Unfinished code does not ship.
+todo = "warn"
+# The same, for unimplemented!.
+unimplemented = "warn"
+# Debug printing does not ship.
+dbg_macro = "warn"
+# Every lossy `as` is looked at: `3e9 as i32` saturates where JS wraps.
+cast_possible_truncation = "warn"
+# An unsigned value cast to signed can turn negative.
+cast_possible_wrap = "warn"
+# A signed value cast to unsigned loses its sign.
+cast_sign_loss = "warn"
+# A large integer cast to a float loses its low bits.
+cast_precision_loss = "warn"
+# Where nothing is lost, `From` says so and `as` does not.
+cast_lossless = "warn"
+# A float literal that cannot be held exactly is not the number that was written.
+lossy_float_literal = "warn"
+# HashMap order is random where a JS Map keeps insertion order.
+iter_over_hash_type = "warn"

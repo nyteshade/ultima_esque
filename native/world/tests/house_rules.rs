@@ -1,0 +1,83 @@
+//! Checks the house rules in `docs/rust-guidelines.md` that no compiler lint covers.
+//! The twin of the last test in `tests/imports.test.mjs`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Where a file has plainly stopped being one thing, in lines. Same value as the limit
+/// in `tests/imports.test.mjs`.
+const MAX_LINES: usize = 400;
+
+/// The fewest `.rs` and `.wgsl` files the walk must find: the count after phase 4's faults
+/// were cured, with the sea's drawn surface as a rule, the picture tests and the one pass
+/// that draws the picture, and the 256 files of the model library. A guard that walks nothing,
+/// or the wrong folder, cannot pass.
+const FEWEST_SOURCES: usize = 445 + 256;
+
+/// The crates of the workspace: world, rules, models, render, game and the tests' fixture_support.
+const CRATES: usize = 6;
+
+/// Files that are allowed past [`MAX_LINES`], each with the reason it stays whole. Empty:
+/// no file needs it yet.
+const KEPT_WHOLE: [(&str, &str); 0] = [];
+
+/// Lists every file under a folder that has one of the extensions, skipping `build_output`:
+/// Cargo's own folder at the workspace root. A source folder that happens to be called
+/// `target` (the render crate has one) is walked like any other.
+fn files_in(folder: &Path, build_output: &Path, extensions: &[&str], found: &mut Vec<PathBuf>) {
+  let Ok(entries) = fs::read_dir(folder) else {
+    return;
+  };
+
+  for path in entries.flatten().map(|entry| entry.path()) {
+    if path.is_dir() && path != build_output {
+      files_in(&path, build_output, extensions, found);
+    } else if path
+      .extension()
+      .is_some_and(|extension| extensions.iter().any(|wanted| extension == *wanted))
+    {
+      found.push(path);
+    }
+  }
+}
+
+#[test]
+fn every_file_is_small_enough_to_read_in_one_go_and_every_crate_is_linted() {
+  let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+    .parent()
+    .expect("the workspace folder");
+  let text = |path: &PathBuf| fs::read_to_string(path).expect("a readable file");
+  let (mut sources, mut manifests) = (Vec::new(), Vec::new());
+
+  let build_output = root.join("target");
+
+  files_in(root, &build_output, &["rs", "wgsl"], &mut sources);
+  files_in(root, &build_output, &["toml"], &mut manifests);
+  manifests.retain(|path| path.ends_with("Cargo.toml") && text(path).contains("[package]"));
+
+  let long: Vec<_> = sources
+    .iter()
+    .filter(|path| text(path).lines().count() > MAX_LINES)
+    .filter(|path| {
+      !KEPT_WHOLE
+        .iter()
+        .any(|(kept, _reason)| path.ends_with(kept))
+    })
+    .collect();
+  let unlinted: Vec<_> = manifests
+    .iter()
+    .filter(|path| !text(path).contains("[lints]\nworkspace = true"))
+    .collect();
+
+  assert!(
+    sources.len() >= FEWEST_SOURCES,
+    "only {} source files were checked",
+    sources.len()
+  );
+  assert_eq!(manifests.len(), CRATES, "crate manifests checked");
+  assert!(long.is_empty(), "files over {MAX_LINES} lines: {long:?}");
+  assert!(
+    unlinted.is_empty(),
+    "crates that skip the workspace lints: {unlinted:?}"
+  );
+}

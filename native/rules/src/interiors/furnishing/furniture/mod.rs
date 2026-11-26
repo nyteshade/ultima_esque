@@ -1,0 +1,58 @@
+//! Everything a room or dungeon can be furnished with, one builder to a file. Mirrors
+//! `renderer/interiors/furniture/`.
+
+mod altar;
+mod banner;
+mod barrel;
+mod bed;
+mod bench;
+mod bones;
+mod boulder;
+mod brazier;
+mod candle;
+mod cat;
+mod chest;
+mod counter;
+mod crate_of;
+mod hearth;
+mod mushrooms;
+mod person;
+mod pillar;
+mod rack;
+mod rug;
+mod sconce;
+mod shelves;
+mod stalagmite;
+mod stool;
+mod table;
+mod tableware;
+mod throne;
+mod tomb;
+
+pub use altar::altar;
+pub use banner::banner;
+pub use barrel::barrel;
+pub use bed::bed;
+pub use bench::bench;
+pub use bones::bones;
+pub use boulder::boulder;
+pub use brazier::brazier;
+pub use candle::candle;
+pub use cat::cat;
+pub use chest::chest;
+pub use counter::counter;
+pub use crate_of::crate_of;
+pub use hearth::hearth;
+pub use mushrooms::mushrooms;
+pub use person::{Habits, person};
+pub use pillar::pillar;
+pub use rack::rack;
+pub use rug::rug;
+pub use sconce::sconce;
+pub use shelves::shelves;
+pub use stalagmite::stalagmite;
+pub use stool::stool;
+pub use table::table;
+pub use tableware::tableware;
+pub use throne::throne;
+pub use tomb::tomb;

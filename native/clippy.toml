@@ -1,0 +1,7 @@
+# A type that outgrows one file moves into a folder named for it, base file included
+# (chunk_mesh/chunk_mesh.rs), so a module may hold a module of its own name.
+allow-private-module-inception = true
+# Tests may stop at the first failure; only shipped code must return its errors.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

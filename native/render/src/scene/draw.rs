@@ -1,0 +1,108 @@
+//! The passes that draw a frame.
+
+use super::depth_buffer::DepthBuffer;
+use super::scene::Scene;
+use crate::pass_timer::{FrameTiming, SpanPart, TimedPass, writes_of};
+use crate::shadow::CASCADE_COUNT;
+
+impl Scene {
+  /// Begins the one pass that draws the picture as light: it starts from the backdrop's
+  /// colour with nothing nearer than infinity, and when it ends the samples of each pixel
+  /// are averaged into the picture the later steps read.
+  ///
+  /// The ground, the avatar, the sky and the water are all drawn in this one pass. The
+  /// picture holds several samples a pixel of half-precision colour and of depth, a quarter
+  /// of a gigabyte and an eighth at the display's size, and a pass that ends must write its
+  /// samples out for the next to read back in: drawn as four passes, as they were, that was
+  /// three such round trips a frame, which cost more than the drawing. Within one pass the
+  /// GPU keeps the samples by it, and only the averaged picture and the depth leave it.
+  fn picture_pass<'encoder>(
+    &self,
+    encoder: &'encoder mut wgpu::CommandEncoder,
+    timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+  ) -> wgpu::RenderPass<'encoder> {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+      label: Some("picture pass"),
+      color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+        view: &self.picture.samples,
+        depth_slice: None,
+        resolve_target: Some(&self.picture.resolved),
+        ops: wgpu::Operations {
+          load: wgpu::LoadOp::Clear(self.backdrop),
+          // Only the averaged picture is read afterwards.
+          store: wgpu::StoreOp::Discard,
+        },
+      })],
+      depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+        view: &self.depth.view,
+        depth_ops: Some(wgpu::Operations {
+          load: wgpu::LoadOp::Clear(DepthBuffer::FARTHEST),
+          // The soft-shadow pass reads the depth afterwards.
+          store: wgpu::StoreOp::Store,
+        }),
+        stencil_ops: None,
+      }),
+      timestamp_writes,
+      occlusion_query_set: None,
+      multiview_mask: None,
+    });
+
+    pass.set_bind_group(0, &self.frame.bind_group, &[]);
+
+    pass
+  }
+
+  /// Records every pass of the frame into `encoder`, ending with the one that draws into
+  /// `target`: the four shadow maps; the ground, what stands on it, the avatar, the sky and the water as
+  /// light, in one pass; soft shadow and glow; then the picture for the screen with the
+  /// overlay over it. Each part
+  /// is timed when `timing` is given (see `PassTimer`). `target` must be a view of the
+  /// target this scene was made for.
+  ///
+  /// The window and the picture file both come through here, so they draw the same frame.
+  pub(crate) fn draw(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
+    for cascade in 0..CASCADE_COUNT {
+      if let Some(mut pass) = self.shadows.begin_pass(encoder, cascade, timing) {
+        self.terrain.draw_casters(&mut pass, cascade);
+        self.things.draw_casters(&mut pass, cascade);
+        self.figure.draw_caster(&mut pass);
+      }
+    }
+
+    {
+      let mut pass = self.picture_pass(
+        encoder,
+        writes_of(timing, TimedPass::Picture, SpanPart::Whole),
+      );
+
+      self.terrain.draw(&mut pass, &self.sea);
+      self.things.draw(&mut pass);
+      self.grass.draw(&mut pass);
+      self.figure.draw(&mut pass);
+
+      // The sky is drawn at the farthest depth and passes only where nothing nearer was
+      // drawn, so the GPU shades it for the pixels of the picture that show sky and no
+      // others. Under the sea no sky shows: where nothing was drawn the backdrop is already
+      // the water's own colour.
+      if !self.under_sea {
+        self.sky.draw(&mut pass);
+      }
+
+      // Last, since it is see-through: the bed, the avatar and the sky show through it.
+      self.water.draw(&mut pass, &self.sea);
+    }
+
+    self.occlusion.draw(encoder, &self.frame, timing);
+    self.bloom.draw(encoder, timing);
+
+    let mut pass = self.output.begin(encoder, target, timing);
+
+    pass.set_bind_group(0, &self.frame.bind_group, &[]);
+    self.overlay.draw(&mut pass);
+  }
+}

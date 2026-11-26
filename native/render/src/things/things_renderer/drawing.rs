@@ -1,0 +1,80 @@
+//! Drawing the things that were chosen.
+
+use super::bucket::{Draw, PICTURE, PICTURE_FADING};
+use super::things_renderer::ThingsRenderer;
+
+impl ThingsRenderer {
+  /// Draws `draws` into `pass` with whichever pipeline is already set: the closed part of
+  /// each model's level, or its thin part when `sheets`.
+  fn draw_list(&self, pass: &mut wgpu::RenderPass<'_>, draws: &[Draw], sheets: bool) {
+    let mut bound = None;
+
+    for draw in draws {
+      let Some(model) = self.store.get(draw.model) else {
+        continue;
+      };
+      let Some(level) = model.levels.get(usize::from(draw.level)) else {
+        continue;
+      };
+      let range = if sheets { &level.sheets } else { &level.solid };
+
+      if range.is_empty() {
+        continue;
+      }
+
+      if bound != Some(draw.model) {
+        // `slice(..)` of a whole buffer cannot be out of bounds, and `ModelStore::add`
+        // makes no empty buffer.
+        pass.set_vertex_buffer(0, model.vertices.slice(..));
+        pass.set_index_buffer(model.indices.slice(..), wgpu::IndexFormat::Uint32);
+        bound = Some(draw.model);
+      }
+
+      pass.draw_indexed(range.clone(), 0, draw.first..draw.first + draw.count);
+    }
+  }
+
+  /// Draws what one view was given with its two pipelines.
+  fn draw_view(
+    &self,
+    pass: &mut wgpu::RenderPass<'_>,
+    view: usize,
+    solid: &wgpu::RenderPipeline,
+    sheets: &wgpu::RenderPipeline,
+  ) {
+    let Some(draws) = self.draws.get(view).filter(|draws| !draws.is_empty()) else {
+      return;
+    };
+
+    // The staged copies fit the buffer: `choose` makes it larger first when they do not.
+    pass.set_vertex_buffer(1, self.instances.slice(..));
+    pass.set_pipeline(solid);
+    self.draw_list(pass, draws, false);
+    pass.set_pipeline(sheets);
+    self.draw_list(pass, draws, true);
+  }
+
+  /// Draws the things the camera sees into `pass`, which must already have the frame's
+  /// group bound as group 0.
+  pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    pass.set_bind_group(1, &self.grain.bind_group, &[]);
+    self.draw_view(pass, PICTURE, &self.pipelines.solid, &self.pipelines.sheets);
+    self.draw_view(
+      pass,
+      PICTURE_FADING,
+      &self.pipelines.fading_solid,
+      &self.pipelines.fading_sheets,
+    );
+  }
+
+  /// Draws the things that may cast into shadow map `cascade` into `pass`, which must be
+  /// that map's own pass (`ShadowMaps::begin_pass`).
+  pub(crate) fn draw_casters(&self, pass: &mut wgpu::RenderPass<'_>, cascade: usize) {
+    self.draw_view(
+      pass,
+      1 + cascade,
+      &self.pipelines.shadow_solid,
+      &self.pipelines.shadow_sheets,
+    );
+  }
+}

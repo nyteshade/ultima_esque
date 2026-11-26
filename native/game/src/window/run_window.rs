@@ -1,0 +1,74 @@
+//! Run the window program to its end.
+
+use rules::tide_height::tide_at;
+use std::path::Path;
+use std::sync::Arc;
+
+use winit::event_loop::{ControlFlow, EventLoop};
+use world::World;
+
+use super::app::App;
+use super::pilot::Pilot;
+use super::player_pilot::PlayerPilot;
+use crate::bench::{BenchPilot, BenchRoute};
+use crate::game_error::GameError;
+use crate::land::{land_solids, shared_land};
+use crate::options::{Options, ViewKind};
+use crate::player::start_player;
+use crate::starting_camera::starting_camera;
+
+/// The picture's shape before the window has one: square. The window tells the camera its
+/// real shape as soon as it opens.
+const UNKNOWN_ASPECT: f64 = 1.0;
+
+/// Opens the window and runs until it is closed, Escape is pressed, `--frames` frames have
+/// been shown or, with a `route`, the route has been followed. Without a route the player
+/// walks the world; with one the route is followed and its frame times are printed at the
+/// end.
+///
+/// On macOS this must be called on the main thread.
+///
+/// # Errors
+///
+/// Any [`GameError`]: the world, the route, the window, the GPU or the drawing failed.
+pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameError> {
+  let world = Arc::new(World::load(&options.world)?);
+  // One land for the picture and for the avatar: what is drawn is what stops it.
+  let land = shared_land(&world, &options.land);
+  let solids = land_solids(&world, land.as_ref());
+  let pilot = match route {
+    Some(path) => Pilot::Route {
+      // A route's hour stands still, and its tide with it.
+      pilot: BenchPilot::new(
+        BenchRoute::load(path)?,
+        Arc::clone(&world),
+        solids,
+        UNKNOWN_ASPECT,
+        tide_at(options.hour),
+      )?,
+      record: Box::default(),
+    },
+    None => {
+      let free_camera = match options.view {
+        Some(ViewKind::Fly) => Some(starting_camera(options, &world)?),
+        Some(ViewKind::Third | ViewKind::First) | None => None,
+      };
+
+      Pilot::Player(Box::new(PlayerPilot::new(
+        start_player(options, &world, solids, UNKNOWN_ASPECT)?,
+        free_camera,
+      )))
+    }
+  };
+
+  let event_loop = EventLoop::new().map_err(GameError::EventLoop)?;
+  // Run the loop continuously instead of sleeping until the next OS event.
+  event_loop.set_control_flow(ControlFlow::Poll);
+
+  let mut app = App::new(options.clone(), world, land, pilot);
+
+  event_loop.run_app(&mut app).map_err(GameError::EventLoop)?;
+
+  // winit's callbacks return nothing, so a failure inside one is carried out through `app`.
+  app.into_result()
+}

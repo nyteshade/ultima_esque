@@ -1,0 +1,53 @@
+//! Everything in `game` that needs no window and no GPU: reading the command line and route
+//! files, flying and walking a route, the player's frame, the marks a swimmer leaves, the
+//! keys, the flight controls, and the figures a bench reports.
+//!
+//! Each module is marked `#[cfg(test)]`, which is always true in this crate, so that Clippy's
+//! `allow-unwrap-in-tests` and its siblings cover the helpers the tests call.
+
+#[cfg(test)]
+mod bench_record;
+#[cfg(test)]
+mod bench_route;
+#[cfg(test)]
+mod controls;
+#[cfg(test)]
+mod detail_governor;
+#[cfg(test)]
+mod fly_controls;
+#[cfg(test)]
+mod frame_budget;
+#[cfg(test)]
+mod frame_line;
+#[cfg(test)]
+mod frame_meter;
+#[cfg(test)]
+mod frame_stats;
+#[cfg(test)]
+mod frame_target;
+#[cfg(test)]
+mod grass_route;
+#[cfg(test)]
+mod land;
+#[cfg(test)]
+mod land_sites;
+#[cfg(test)]
+mod land_solids;
+#[cfg(test)]
+mod meridian;
+#[cfg(test)]
+mod obstacles;
+#[cfg(test)]
+mod options;
+#[cfg(test)]
+mod outdoors;
+#[cfg(test)]
+mod player;
+#[cfg(test)]
+mod route;
+#[cfg(test)]
+mod route_flight;
+#[cfg(test)]
+mod starting_camera;
+#[cfg(test)]
+mod swimmer;

@@ -1,0 +1,279 @@
+//! What every shader of the picture is told each frame, and the bind group that carries it.
+
+use rules::grass::{QUICK_GUST, SLOW_GUST};
+use rules::post::{OCCLUSION_RESOLUTION, occlusion_fade};
+use world::wrap::wrap_coord;
+
+use super::dfg_table::{dfg_sampler, dfg_texture};
+use super::light::Light;
+use super::scene_air::SceneAir;
+use super::target_shape::TargetShape;
+use crate::camera::{Camera, NEAR_METERS};
+use crate::narrow::narrow;
+use crate::post::scaled;
+use crate::shadow::ShadowMaps;
+use crate::things::{FLUTTER_RATE, HEAVE_RATE};
+
+/// The WGSL declaration of group 0, for [`crate::shader_source::shader_module`] to put ahead
+/// of each shader that reads it.
+pub(crate) const FRAME_WGSL: &str = include_str!("frame.wgsl");
+
+/// The WGSL of how much of the sun reaches a point through the shadow maps, to follow
+/// [`FRAME_WGSL`] in the shaders of what stands out of doors.
+pub(crate) const LIT_WGSL: &str = include_str!("lit.wgsl");
+
+/// The WGSL of how a surface is lit and hazed, to follow [`LIT_WGSL`] in the shaders of the
+/// ground, the avatar, the water and what floats in it: the one lighting function. It
+/// needs the constants of [`super::gloss_constants`] written ahead of it.
+pub(crate) const GLOSSY_WGSL: &str = include_str!("glossy.wgsl");
+
+/// The values of one frame, laid out exactly as the uniform buffer stores them. The fields and
+/// their order must match `Frame` in frame.wgsl, where each is described.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct FrameValues {
+  /// Takes a point given relative to the camera's place on the map to clip space.
+  view_projection: [[f32; 4]; 4],
+  /// Unit vector to the right of the view, then an unused 0.
+  camera_right: [f32; 4],
+  /// Unit vector toward the top of the picture, then an unused 0.
+  camera_up: [f32; 4],
+  /// Unit vector along the view, then an unused 0.
+  camera_forward: [f32; 4],
+  /// Where the camera is relative to its own place on the map, then an unused 0.
+  camera_position: [f32; 4],
+  /// The camera's place on the map, in meters east and south of its north-west corner and
+  /// within the map, then two unused 0s.
+  place: [f32; 4],
+  /// The view's two half-extents and its nearest distance, then an unused 0.
+  lens: [f32; 4],
+  /// Unit vector from the ground toward the sun, or the moon at night, then an unused 0.
+  sun_direction: [f32; 4],
+  /// The sun's light off a matt white surface facing it, then an unused 0.
+  sun_light: [f32; 4],
+  /// The sky's light off one that faces up, then an unused 0.
+  sky_light: [f32; 4],
+  /// The ground's light off one that faces down, then an unused 0.
+  ground_light: [f32; 4],
+  /// The colour the distance fades to, then an unused 0.
+  haze_color: [f32; 4],
+  /// Where the haze begins and is complete, then where soft shadow fades and is gone.
+  haze_range: [f32; 4],
+  /// The target's width and height in pixels, then those of the smaller picture soft shadow
+  /// is worked out in.
+  viewport: [f32; 4],
+  /// Where the leaves' slow heave and quick flutter are in their waves, in radians, how
+  /// hard the wind blows, then an unused 0.
+  wind: [f32; 4],
+  /// Where the grass's quick and slow gusts are in their waves, in radians, then two
+  /// unused 0s.
+  gusts: [f32; 4],
+  /// The colour of window glass at this hour, then how strongly a lit window glows.
+  lamp: [f32; 4],
+}
+
+/// The phase of a wave that turns `rate` radians a second, `seconds` in, brought within one
+/// turn in doubles: a single-precision float would lose the wave's place within minutes.
+fn phase(seconds: f64, rate: f64) -> f32 {
+  narrow((seconds * rate).rem_euclid(std::f64::consts::TAU))
+}
+
+/// Pads three values to the four floats a WGSL `vec4` holds.
+fn padded([x, y, z]: [f64; 3]) -> [f32; 4] {
+  [narrow(x), narrow(y), narrow(z), 0.0]
+}
+
+/// A buffer binding for a uniform some stages read.
+fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
+  wgpu::BindGroupLayoutEntry {
+    binding,
+    visibility,
+    ty: wgpu::BindingType::Buffer {
+      ty: wgpu::BufferBindingType::Uniform,
+      has_dynamic_offset: false,
+      min_binding_size: None,
+    },
+    count: None,
+  }
+}
+
+/// Group 0 of every pipeline that draws the picture: the frame's values, the shadow maps
+/// with what reads them, and the table a surface with a sheen is lit through.
+pub(crate) struct FrameUniform {
+  /// The layout of group 0, for building pipelines.
+  pub(crate) layout: wgpu::BindGroupLayout,
+  /// Group 0 itself, for drawing.
+  pub(crate) bind_group: wgpu::BindGroup,
+  /// The buffer the frame's values are written to.
+  buffer: wgpu::Buffer,
+  /// The map's width and depth, in meters: where the camera's place wraps.
+  map_meters: (f64, f64),
+}
+
+impl FrameUniform {
+  /// Creates the buffer, the layout and the bind group, which also carries `shadows`, for
+  /// a map `map_meters` wide and deep.
+  pub(crate) fn new(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    shadows: &ShadowMaps,
+    map_meters: (f64, f64),
+  ) -> Self {
+    let mirror_shares = dfg_texture(device, queue);
+    let mirror_sampler = dfg_sampler(device);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+      label: Some("frame uniform"),
+      size: size_of::<FrameValues>() as wgpu::BufferAddress,
+      usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+      mapped_at_creation: false,
+    });
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+      label: Some("frame layout"),
+      entries: &[
+        uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
+        uniform_entry(1, wgpu::ShaderStages::FRAGMENT),
+        wgpu::BindGroupLayoutEntry {
+          binding: 2,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Depth,
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+          },
+          count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+          binding: 3,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+          count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+          binding: 4,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+          },
+          count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+          binding: 5,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+          count: None,
+        },
+      ],
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+      label: Some("frame"),
+      layout: &layout,
+      entries: &[
+        wgpu::BindGroupEntry {
+          binding: 0,
+          resource: buffer.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+          binding: 1,
+          resource: shadows.uniform.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+          binding: 2,
+          resource: wgpu::BindingResource::TextureView(&shadows.all_layers),
+        },
+        wgpu::BindGroupEntry {
+          binding: 3,
+          resource: wgpu::BindingResource::Sampler(&shadows.sampler),
+        },
+        wgpu::BindGroupEntry {
+          binding: 4,
+          resource: wgpu::BindingResource::TextureView(&mirror_shares),
+        },
+        wgpu::BindGroupEntry {
+          binding: 5,
+          resource: wgpu::BindingResource::Sampler(&mirror_sampler),
+        },
+      ],
+    });
+
+    Self {
+      layout,
+      bind_group,
+      buffer,
+      map_meters,
+    }
+  }
+
+  /// Sends this frame's camera, light, haze, wind and target size to the GPU. `seconds` is
+  /// how long the wind has been blowing: the water's own clock. Returns the camera's place on
+  /// the map and the wind as they were sent, for the shadow maps' casters to be told the same.
+  pub(crate) fn write(
+    &self,
+    queue: &wgpu::Queue,
+    camera: &Camera,
+    air: &SceneAir,
+    shape: TargetShape,
+    seconds: f64,
+  ) -> ([f32; 4], [f32; 4]) {
+    let light = Light::under(air);
+    let (across, up_and_down) = Camera::half_extents(shape.aspect());
+    let (fade_from, fade_gone) = occlusion_fade(&air.fog);
+    let (width, depth) = self.map_meters;
+    let values = FrameValues {
+      view_projection: camera.view_projection(shape.aspect()).to_cols_array_2d(),
+      camera_right: padded(camera.right()),
+      camera_up: padded(camera.up()),
+      camera_forward: padded(camera.forward()),
+      camera_position: padded([0.0, camera.height_meters, 0.0]),
+      // Brought onto the map here, in doubles, whether or not the camera's own place was:
+      // a place many laps out would lose its millimeters as a single-precision float.
+      place: padded([
+        wrap_coord(camera.east_meters, width),
+        wrap_coord(camera.south_meters, depth),
+        0.0,
+      ]),
+      lens: padded([across, up_and_down, NEAR_METERS]),
+      sun_direction: padded(air.daylight.light_direction),
+      sun_light: padded(light.sun),
+      sky_light: padded(light.sky),
+      ground_light: padded(light.ground),
+      haze_color: padded(air.haze_color),
+      haze_range: [
+        narrow(air.fog.near_meters),
+        narrow(air.fog.far_meters),
+        narrow(fade_from),
+        narrow(fade_gone),
+      ],
+      viewport: [
+        shape.width,
+        shape.height,
+        scaled(shape.width, OCCLUSION_RESOLUTION),
+        scaled(shape.height, OCCLUSION_RESOLUTION),
+      ]
+      .map(|pixels| narrow(f64::from(pixels))),
+      wind: [
+        phase(seconds, HEAVE_RATE),
+        phase(seconds, FLUTTER_RATE),
+        narrow(air.wind),
+        0.0,
+      ],
+      gusts: [
+        phase(seconds, QUICK_GUST[0]),
+        phase(seconds, SLOW_GUST[0]),
+        0.0,
+        0.0,
+      ],
+      lamp: [
+        narrow(air.glass_color[0]),
+        narrow(air.glass_color[1]),
+        narrow(air.glass_color[2]),
+        narrow(air.window_glow),
+      ],
+    };
+
+    queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&values));
+
+    (values.place, values.wind)
+  }
+}

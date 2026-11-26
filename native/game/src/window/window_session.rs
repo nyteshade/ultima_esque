@@ -1,0 +1,120 @@
+//! The window with everything that draws into it.
+
+use std::sync::Arc;
+
+use render::{Gpu, PassTimer, Scene, WindowSurface};
+use winit::dpi::PhysicalSize;
+use winit::event_loop::ActiveEventLoop;
+use winit::window::{Fullscreen, Window};
+use world::World;
+
+use super::grab_cursor::grab_cursor;
+use crate::game_error::GameError;
+use crate::land::{Land, MoverTurns, new_scene};
+use crate::options::Options;
+
+/// Title-bar text of the window.
+const WINDOW_TITLE: &str = "Overland";
+
+/// An open window, the GPU device that presents to it, its surface, and the scene drawn there.
+pub(super) struct WindowSession {
+  /// The window.
+  pub(super) window: Arc<Window>,
+  /// The device that draws.
+  pub(super) gpu: Gpu,
+  /// What frames are presented to.
+  pub(super) surface: WindowSurface<Arc<Window>>,
+  /// What is drawn.
+  pub(super) scene: Scene,
+  /// The doors, sails and lamps of the land, turned for each frame.
+  pub(super) movers: MoverTurns,
+  /// Times each frame's pass on the GPU, where the GPU can.
+  pub(super) timer: Option<PassTimer>,
+}
+
+impl WindowSession {
+  /// Opens the window the options ask for (borderless fullscreen unless `--windowed`), and
+  /// builds the surface and the scene for `world` with `land` on it (`shared_land`: the land
+  /// the avatar is stopped by). With `grab` the cursor is locked and
+  /// hidden for mouse look.
+  ///
+  /// # Errors
+  ///
+  /// [`GameError::CreateWindow`] or [`GameError::Render`]. A cursor that cannot be grabbed
+  /// is not an error: the session opens without, and prints one line saying so.
+  pub(super) fn open(
+    event_loop: &ActiveEventLoop,
+    options: &Options,
+    world: Arc<World>,
+    land: Option<Arc<Land>>,
+    grab: bool,
+  ) -> Result<Self, GameError> {
+    let mut attributes = Window::default_attributes().with_title(WINDOW_TITLE);
+
+    if options.windowed {
+      if let Some((width, height)) = options.size {
+        attributes = attributes.with_inner_size(PhysicalSize::new(width, height));
+      }
+    } else {
+      // `None` is the monitor the window opens on. Borderless keeps the desktop's own
+      // resolution, and on macOS it leaves task switching working, which exclusive
+      // fullscreen does not.
+      attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
+    }
+
+    // Hides the menu bar and Dock in borderless fullscreen on macOS.
+    #[cfg(target_os = "macos")]
+    let attributes = {
+      use winit::platform::macos::WindowAttributesExtMacOS;
+
+      attributes.with_borderless_game(!options.windowed)
+    };
+
+    let window = Arc::new(
+      event_loop
+        .create_window(attributes)
+        .map_err(GameError::CreateWindow)?,
+    );
+
+    if grab {
+      println!("{}", grab_cursor(&window).describe());
+    }
+
+    let size = window.inner_size();
+    let (gpu, surface) = WindowSurface::open(
+      event_loop.owned_display_handle(),
+      Arc::clone(&window),
+      size.width,
+      size.height,
+      options.vsync,
+    )?;
+    let movers = MoverTurns::new(land.clone());
+    let scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
+    let timer = PassTimer::new(&gpu);
+
+    println!("gpu: {}", gpu.describe());
+    println!("surface: {}", surface.describe());
+
+    Ok(Self {
+      window,
+      gpu,
+      surface,
+      scene,
+      movers,
+      timer,
+    })
+  }
+
+  /// Follows the window to a new size, in physical pixels. Also called after a change of
+  /// scale factor and on entering or leaving fullscreen.
+  ///
+  /// # Errors
+  ///
+  /// [`GameError::Render`] if wgpu rejected the new size.
+  pub(super) fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), GameError> {
+    self.surface.resize(&self.gpu, size.width, size.height)?;
+    self.scene.resize(&self.gpu, self.surface.shape())?;
+
+    Ok(())
+  }
+}

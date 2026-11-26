@@ -1,0 +1,13 @@
+[package]
+name = "fixture_support"
+description = "Reads the JS fixtures for the parity tests of world and rules. Tests only."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+world.workspace = true

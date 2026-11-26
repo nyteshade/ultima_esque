@@ -1,0 +1,9 @@
+{
+  "kind": "walk",
+  "description": "A walk on foot through the walled town of Ulwick: up its main street from inside the gate to the market square, round the fountain past the stalls, out along the cross street between the houses and back, with the camera low behind the avatar so doors, eaves and lamps pass close by: every building of a town at its near and middle levels of detail.",
+  "running": true,
+  "viewWidthTiles": 2,
+  "pitchDegrees": -6,
+  "mostSeconds": 60,
+  "waypointsTiles": [[148.5, 362.2], [148.5, 359.7], [149.0, 358.95], [152.5, 358.95], [149.0, 358.95], [148.5, 359.7], [148.5, 361.5]]
+}

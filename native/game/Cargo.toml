@@ -1,0 +1,27 @@
+[package]
+name = "game"
+description = "The program: window, input, frame loop, simulation, HUD."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+models.workspace = true
+render.workspace = true
+rules.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winit.workspace = true
+world.workspace = true
+
+[[test]]
+name = "plain"
+path = "tests/plain/main.rs"
+
+# What only the drawn picture can show; draws on this machine's GPU.
+[[test]]
+name = "picture"
+path = "tests/picture/main.rs"

@@ -1,0 +1,5 @@
+# The JavaScript is 100 columns wide with a two-space indent; the Rust matches it.
+edition = "2024"
+max_width = 100
+tab_spaces = 2
+newline_style = "Unix"

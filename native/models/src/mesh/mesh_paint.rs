@@ -1,0 +1,107 @@
+//! Lighting and painting a bare shape into a mesh.
+
+use rules::color::scale;
+
+use crate::math::Vec3;
+use crate::number::{index, narrow, place};
+use crate::shape::{Shape, scatter};
+
+use super::mesh::Mesh;
+use super::paint::Paint;
+use super::shading::Shading;
+use super::vertex::Vertex;
+
+/// Seed of the mottling, so a paint's colour wanders differently from the way a shape is
+/// roughened at the same points. Any fixed number serves.
+const MOTTLE_SEED: u32 = 0x6d6f_7474;
+
+/// Two normals closer than this, as a difference in any part, are one normal: far finer
+/// than the eye or an `f32` can tell apart, and it lets corners that light alike be
+/// shared.
+const SAME_NORMAL: f64 = 1e-6;
+
+impl Mesh {
+  /// Adds `shape`, lit by `shading` and painted with `paint`. Corners where the faces
+  /// around a point light alike are shared; where they do not, the point is given one
+  /// corner per way of lighting, so a hard edge is hard and a round one round.
+  pub fn add(&mut self, shape: &Shape, paint: &Paint, shading: Shading) {
+    let facing: Vec<Vec3> = shape
+      .triangles
+      .iter()
+      .map(|triangle| {
+        let [a, b, c] = triangle.map(|corner| shape.points.get(place(corner)).copied());
+
+        match (a, b, c) {
+          (Some(a), Some(b), Some(c)) => (b - a).cross(c - a),
+          _ => Vec3::ZERO,
+        }
+      })
+      .collect();
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); shape.points.len()];
+
+    for (face, triangle) in shape.triangles.iter().enumerate() {
+      for &corner in triangle {
+        if let Some(faces) = around.get_mut(place(corner)) {
+          faces.push(face);
+        }
+      }
+    }
+
+    let blend = shading.blend_cosine();
+    let mut made: Vec<Vec<(Vec3, u32)>> = vec![Vec::new(); shape.points.len()];
+
+    for (face, triangle) in shape.triangles.iter().enumerate() {
+      let own = facing[face].unit_or(Vec3::Y);
+
+      for &corner in triangle {
+        let at = place(corner);
+        let (Some(&point), Some(faces), Some(known)) =
+          (shape.points.get(at), around.get(at), made.get_mut(at))
+        else {
+          continue;
+        };
+        let normal = faces
+          .iter()
+          .filter(|&&other| other == face || facing[other].unit_or(Vec3::Y).dot(own) >= blend)
+          .fold(Vec3::ZERO, |sum, &other| sum + facing[other])
+          .unit_or(own);
+        let shared = known.iter().find(|(seen, _)| {
+          let apart = *seen - normal;
+
+          apart.x.abs().max(apart.y.abs()).max(apart.z.abs()) < SAME_NORMAL
+        });
+        let vertex = if let Some(&(_, vertex)) = shared {
+          vertex
+        } else {
+          self.vertices.push(paint.vertex(point, normal));
+          known.push((normal, index(self.vertices.len() - 1)));
+
+          index(self.vertices.len() - 1)
+        };
+
+        self.indices.push(vertex);
+      }
+    }
+  }
+}
+
+impl Paint {
+  /// One corner at `point`, facing along `normal`, in this paint.
+  fn vertex(&self, point: Vec3, normal: Vec3) -> Vertex {
+    let downward = (1.0 - normal.y) / 2.0;
+    let wander = if self.mottle == 0.0 {
+      1.0
+    } else {
+      1.0 + self.mottle * scatter(point, MOTTLE_SEED)
+    };
+    let color = scale(self.color, (1.0 - self.shade * downward) * wander);
+
+    Vertex {
+      position: [narrow(point.x), narrow(point.y), narrow(point.z)],
+      normal: [narrow(normal.x), narrow(normal.y), narrow(normal.z)],
+      color: color.map(narrow),
+      surface: self.surface,
+      wind: narrow(self.wind.weight_at(point)),
+    }
+  }
+}

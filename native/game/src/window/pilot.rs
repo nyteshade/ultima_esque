@@ -1,0 +1,59 @@
+//! Who moves the camera.
+
+use super::player_pilot::PlayerPilot;
+use crate::bench::{BenchFrame, BenchPilot, BenchRecord};
+use crate::game_error::GameError;
+use crate::land::MoverKey;
+
+/// What moves the avatar and the camera from frame to frame in the window.
+pub(super) enum Pilot {
+  /// The player, with keys and mouse. Boxed: it carries the whole of the avatar's state.
+  Player(Box<PlayerPilot>),
+  /// A bench route, followed by itself and measured.
+  Route {
+    /// The route's progress.
+    pilot: BenchPilot,
+    /// Every frame's times so far. Boxed: it holds a list of times for every part of a
+    /// frame.
+    record: Box<BenchRecord>,
+  },
+}
+
+impl Pilot {
+  /// The view for the next frame. `seconds` is the time since the frame before, which the
+  /// player's movement covers, and `tide_meters` how far the tide of the hour now stands
+  /// above mean sea level; a route ignores both, moving one fixed step in the sea of the
+  /// hour it was started at, so that every run draws the same frames. `None` once a route
+  /// has been followed to its end.
+  ///
+  /// # Errors
+  ///
+  /// [`GameError::World`] or [`GameError::Rules`] when the avatar cannot be moved.
+  pub(super) fn frame(
+    &mut self,
+    seconds: f64,
+    tide_meters: f64,
+  ) -> Result<Option<BenchFrame>, GameError> {
+    match self {
+      Self::Player(player) => player.frame(seconds, tide_meters).map(Some),
+      Self::Route { pilot, .. } => pilot.next_frame(),
+    }
+  }
+
+  /// How far open each door near the player's avatar stands, 0-1 of its swing. A route
+  /// opens none.
+  pub(super) fn doors_open(&self) -> Vec<(MoverKey, f64)> {
+    match self {
+      Self::Player(player) => player.doors_open(),
+      Self::Route { .. } => Vec::new(),
+    }
+  }
+
+  /// Tells the avatar's camera the picture's shape: `aspect` is its width over its height.
+  pub(super) fn resize(&mut self, aspect: f64) {
+    match self {
+      Self::Player(player) => player.resize(aspect),
+      Self::Route { pilot, .. } => pilot.resize(aspect),
+    }
+  }
+}

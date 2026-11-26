@@ -1,0 +1,83 @@
+// What every shader of the picture is told each frame. Put ahead of each shader's own text by
+// shader_source.rs. The fields and their order must match FrameValues in frame_uniform.rs and
+// ShadowValues in shadow/shadow_maps.rs. SHADOW_MAPS is written ahead of this text from
+// ShadowMaps::wgsl_constants.
+
+struct Frame {
+  // Takes a point given relative to the camera's place on the map to clip space.
+  view_projection: mat4x4<f32>,
+  // xyz: unit vector to the right of the view. w is unused.
+  camera_right: vec4<f32>,
+  // xyz: unit vector toward the top of the picture. w is unused.
+  camera_up: vec4<f32>,
+  // xyz: unit vector along the view. w is unused.
+  camera_forward: vec4<f32>,
+  // xyz: where the camera is, relative to its own place on the map: 0, its height, 0.
+  camera_position: vec4<f32>,
+  // xy: the camera's place on the map, in meters east and south of its north-west corner,
+  // within the map. A point `p` given relative to the camera's place is at `place.xy +
+  // p.xz` on the map, or a whole number of maps from there. zw are unused.
+  place: vec4<f32>,
+  // x, y: tangents of half the angles the view spans across and up and down. z: nearest
+  // distance that is drawn, in meters. w is unused.
+  lens: vec4<f32>,
+  // xyz: unit vector from the ground toward the sun, or the moon at night. w is unused.
+  sun_direction: vec4<f32>,
+  // rgb: what a matt white surface facing the sun sends back of its light. a is unused.
+  sun_light: vec4<f32>,
+  // rgb: the same for the sky's light, on a surface that faces up. a is unused.
+  sky_light: vec4<f32>,
+  // rgb: the same for the light off the ground, on a surface that faces down. a is unused.
+  ground_light: vec4<f32>,
+  // rgb: the colour the distance fades to: the air's haze, or the sea's colour seen from
+  // under it. a is unused.
+  haze_color: vec4<f32>,
+  // x, y: where the haze begins and where it is complete, in meters from the eye in any
+  // direction. z, w: where soft shadow begins to fade and where it is gone, likewise.
+  haze_range: vec4<f32>,
+  // xy: the picture's width and height, in pixels. zw: those of the smaller picture soft
+  // shadow is worked out in.
+  viewport: vec4<f32>,
+  // The wind as leaves feel it. x: where the slow heave of whole crowns is in its wave, in
+  // radians. y: the same for the quick flutter of each cluster. z: how hard the wind
+  // blows, 0-1. w is unused.
+  wind: vec4<f32>,
+  // The wind as grass feels it: where its quick gust (x) and its slow one (y) are in their
+  // waves, in radians. zw are unused.
+  gusts: vec4<f32>,
+  // rgb: the colour of window glass at this hour. a: how strongly a lit window glows.
+  lamp: vec4<f32>,
+}
+
+struct Shadows {
+  // For each shadow map: takes a point given relative to the camera's place on the map to
+  // the map: x and y run 0 to 1 across and down it, z is the depth it was drawn at.
+  to_map: array<mat4x4<f32>, SHADOW_MAPS>,
+  // For each shadow map: the side of one texel, in meters.
+  texel_meters: vec4<f32>,
+}
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var<uniform> shadows: Shadows;
+@group(0) @binding(2) var shadow_maps: texture_depth_2d_array;
+@group(0) @binding(3) var shadow_sampler: sampler_comparison;
+// What a surface with a sheen mirrors, by its roughness across and by the cosine of the
+// angle it faces the eye at down (scene/dfg_table.rs); scene/glossy.wgsl reads it.
+@group(0) @binding(4) var mirror_shares: texture_2d<f32>;
+@group(0) @binding(5) var mirror_sampler: sampler;
+
+// How much of a point the haze hides: 0 for none of it, 1 where it is lost in the haze.
+// `position` is relative to the camera's place on the map. The haze is measured by how far
+// the point is from the eye, whichever way the eye looks: the ground is built out to a
+// distance round the camera (ChunkGrid::view_tiles), so the haze must be complete by a
+// distance round it too. Measured by how far ahead of the camera the point is, as three.js
+// measures its own fog, a point toward a corner of the picture is hazed less than one as
+// far off in the middle, and the ground's far edge shows there. Everything that fades into
+// the haze asks this one function; main.js gives the browser version's fog the same measure.
+fn haze_at(position: vec3<f32>) -> f32 {
+  return smoothstep(
+    frame.haze_range.x,
+    frame.haze_range.y,
+    distance(position, frame.camera_position.xyz),
+  );
+}
