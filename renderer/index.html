@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meridian overland</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c6e8; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    #hud {
+      position: fixed; top: 12px; left: 12px; padding: 10px 12px; border-radius: 8px;
+      background: rgb(16 22 30 / 72%); color: #eef3f8; white-space: pre;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none;
+    }
+    #help {
+      position: fixed; bottom: 12px; left: 12px; padding: 6px 10px; border-radius: 8px;
+      background: rgb(16 22 30 / 60%); color: #d5dee8;
+      font: 12px/1.5 system-ui, sans-serif; pointer-events: none;
+    }
+    #status {
+      position: fixed; inset: 0; display: grid; place-items: center; color: #1c2a3a;
+      font: 16px system-ui, sans-serif; pointer-events: none; white-space: pre-wrap;
+      text-align: center;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.webgpu.js",
+        "three/webgpu": "/node_modules/three/build/three.webgpu.js",
+        "three/tsl": "/node_modules/three/build/three.tsl.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="status">Loading world…</div>
+  <div id="hud" hidden></div>
+  <div id="help" hidden>WASD / arrows: move · Shift: run / boost · Space twice: fly · Ctrl: land · C: dive · E: enter, leave or talk · F: first person · T: weather · G: +2 hours · M: mute · H: hide text · drag: orbit · scroll: zoom · 1 / 2 / 3: near / middle / far</div>
+  <script type="module" src="/renderer/main.js"></script>
+</body>
+</html>

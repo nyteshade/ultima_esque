@@ -1,0 +1,52 @@
+{
+  "game": "meridian",
+  "maps": [
+    {
+      "id": "world",
+      "source": {
+        "path": "data/worlds/meridian.json",
+        "key": "world",
+        "encoding": "base64",
+        "width": 512,
+        "height": 512,
+        "layout": "rowMajor"
+      },
+      "wrap": {
+        "x": true,
+        "y": true
+      }
+    }
+  ],
+  "tiles": {
+    "0": {"terrain": "deep_water", "sourceName": "OPEN_SEA", "walk": "swim", "verified": true},
+    "1": {"terrain": "water", "sourceName": "COASTAL_WATER", "walk": "swim", "verified": true},
+    "2": {"terrain": "shallows", "sourceName": "SHALLOWS", "walk": "swim", "verified": true},
+    "3": {"terrain": "swamp", "sourceName": "FEN", "walk": "verySlow", "hazard": "poison", "verified": true},
+    "4": {"terrain": "grass", "sourceName": "MEADOW", "walk": "open", "verified": true},
+    "5": {"terrain": "scrub", "sourceName": "HEATH", "walk": "open", "verified": true},
+    "6": {"terrain": "forest", "sourceName": "WOODLAND", "walk": "slow", "verified": true},
+    "7": {"terrain": "hills", "sourceName": "DOWNS", "walk": "slow", "verified": true},
+    "8": {"terrain": "mountains", "sourceName": "CRAGS", "walk": "blocked", "verified": true},
+    "9": {"terrain": "lava", "sourceName": "EMBERFIELD", "walk": "open", "hazard": "burn", "verified": true},
+    "10": {"terrain": "desert", "sourceName": "DESERT", "walk": "open", "verified": true},
+    "11": {"terrain": "savanna", "sourceName": "SAVANNA", "walk": "open", "verified": true},
+    "12": {"terrain": "jungle", "sourceName": "JUNGLE", "walk": "verySlow", "verified": true},
+    "13": {"terrain": "taiga", "sourceName": "TAIGA", "walk": "slow", "verified": true},
+    "14": {"terrain": "tundra", "sourceName": "TUNDRA", "walk": "open", "verified": true},
+    "15": {"terrain": "snow", "sourceName": "SNOWFIELD", "walk": "slow", "verified": true},
+    "16": {"terrain": "bridge", "sourceName": "BRIDGE", "walk": "open", "verified": true},
+    "17": {"terrain": "road", "sourceName": "ROAD", "walk": "open", "verified": true},
+    "18": {"terrain": "river", "sourceName": "RIVER", "walk": "swim", "verified": true},
+    "19": {"terrain": "farmland", "sourceName": "FARMLAND", "walk": "open", "verified": true},
+    "32": {"terrain": "grass", "sourceName": "TOWN", "walk": "open", "landmark": "town", "verified": true},
+    "33": {"terrain": "grass", "sourceName": "VILLAGE", "walk": "open", "landmark": "village", "verified": true},
+    "34": {"terrain": "grass", "sourceName": "KEEP", "walk": "open", "landmark": "castle", "verified": true},
+    "35": {"terrain": "grass", "sourceName": "SHRINE", "walk": "open", "landmark": "shrine", "verified": true},
+    "36": {"terrain": "hills", "sourceName": "CAVE", "walk": "slow", "landmark": "cave", "verified": true},
+    "37": {"terrain": "scrub", "sourceName": "RUINS", "walk": "open", "landmark": "ruins", "verified": true},
+    "38": {"terrain": "grass", "sourceName": "MENHIR", "walk": "open", "landmark": "menhir", "verified": true},
+    "40": {"terrain": "grass", "sourceName": "CITADEL_WEST", "walk": "open", "landmark": "citadel", "landmarkPart": "west", "verified": true},
+    "41": {"terrain": "grass", "sourceName": "CITADEL_GATE", "walk": "open", "landmark": "citadel", "landmarkPart": "gate", "verified": true},
+    "42": {"terrain": "grass", "sourceName": "CITADEL_EAST", "walk": "open", "landmark": "citadel", "landmarkPart": "east", "verified": true}
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-manifest.schema.json",
+  "title": "World manifest",
+  "description": "Index of one precomputed world file. The renderer reads only this and its binaries.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format", "version", "game", "map", "widthTiles", "heightTiles", "tileSizeMeters",
+    "verticesPerTile", "vertexWidth", "vertexHeight", "seaLevel", "wrap", "chunkTiles",
+    "terrains", "speedClasses", "models", "landmarks", "bridges", "files", "propChunks",
+    "propRecordBytes", "inputs"
+  ],
+  "definitions": {
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "bytes", "sha256", "format"],
+      "properties": {
+        "path": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "format": { "type": "string" }
+      }
+    },
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "properties": {
+    "format": { "const": "overland-world" },
+    "version": { "const": 1 },
+    "game": { "type": "string" },
+    "map": { "type": "string" },
+    "widthTiles": { "type": "integer", "minimum": 1 },
+    "heightTiles": { "type": "integer", "minimum": 1 },
+    "tileSizeMeters": { "type": "number", "exclusiveMinimum": 0 },
+    "verticesPerTile": { "type": "integer", "minimum": 1 },
+    "vertexWidth": { "type": "integer", "minimum": 1 },
+    "vertexHeight": { "type": "integer", "minimum": 1 },
+    "seaLevel": { "type": "number" },
+    "wrap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": { "x": { "type": "boolean" }, "y": { "type": "boolean" } }
+    },
+    "chunkTiles": { "type": "integer", "minimum": 1 },
+    "terrains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "material", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "material": { "type": "string" },
+          "color": { "type": "string" },
+          "water": { "type": "object" }
+        }
+      }
+    },
+    "speedClasses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "multiplier"],
+        "properties": { "id": { "type": "string" }, "multiplier": { "type": "number" } }
+      }
+    },
+    "models": { "type": "array", "items": { "type": "string" } },
+    "landmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "model", "name", "x", "y", "rotation", "height", "footprintTiles",
+          "collisionRadiusTiles", "visibleFromTiles", "tiles"],
+        "properties": {
+          "kind": { "type": "string" },
+          "model": { "type": "string" },
+          "name": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "rotation": { "type": "number" },
+          "height": { "type": "number" },
+          "footprintTiles": { "type": "number" },
+          "collisionRadiusTiles": { "type": "number" },
+          "visibleFromTiles": { "type": "number" },
+          "tiles": { "type": "integer" }
+        }
+      }
+    },
+    "bridges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "y", "axis", "deckHeight"],
+        "properties": {
+          "x": { "type": "integer" },
+          "y": { "type": "integer" },
+          "axis": { "enum": ["ew", "ns"] },
+          "deckHeight": { "type": "number" }
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heights", "materials", "walk", "props"],
+      "properties": {
+        "heights": { "$ref": "#/definitions/file" },
+        "materials": { "$ref": "#/definitions/file" },
+        "walk": { "$ref": "#/definitions/file" },
+        "props": { "$ref": "#/definitions/file" }
+      }
+    },
+    "propChunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cx", "cy", "offset", "count"],
+        "properties": {
+          "cx": { "type": "integer" },
+          "cy": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "count": { "type": "integer" }
+        }
+      }
+    },
+    "propRecordBytes": { "const": 10 },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mapSha256", "tileTableSha256", "catalogSha256", "configSha256", "source"],
+      "properties": {
+        "mapSha256": { "$ref": "#/definitions/sha" },
+        "tileTableSha256": { "$ref": "#/definitions/sha" },
+        "catalogSha256": { "$ref": "#/definitions/sha" },
+        "configSha256": { "$ref": "#/definitions/sha" },
+        "source": { "type": "object" }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "tile-table.schema.json",
+  "title": "Tile table",
+  "description": "Maps one game's tile numbers to shared terrain types and rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["game", "maps", "tiles"],
+  "properties": {
+    "game": { "type": "string", "minLength": 1 },
+    "maps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source", "wrap"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "key", "encoding", "width", "height", "layout"],
+            "properties": {
+              "repo": { "type": "string" },
+              "commit": { "type": "string" },
+              "path": { "type": "string", "minLength": 1 },
+              "key": { "type": "string", "minLength": 1 },
+              "encoding": { "const": "base64" },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 },
+              "layout": { "const": "rowMajor" }
+            }
+          },
+          "wrap": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "boolean" },
+              "y": { "type": "boolean" }
+            }
+          },
+          "seaLevel": { "type": "number" }
+        }
+      }
+    },
+    "tiles": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["terrain", "sourceName", "walk", "verified"],
+        "properties": {
+          "terrain": { "type": "string", "minLength": 1 },
+          "sourceName": { "type": "string", "minLength": 1 },
+          "variant": { "type": "string" },
+          "shape": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "connects": {
+                "type": "array",
+                "items": { "enum": ["n", "ne", "e", "se", "s", "sw", "w", "nw"] }
+              },
+              "waterSide": { "enum": ["n", "ne", "e", "se", "s", "sw", "w", "nw"] }
+            }
+          },
+          "walk": { "enum": ["open", "slow", "verySlow", "blocked", "swim"] },
+          "hazard": { "type": "string" },
+          "landmark": { "type": "string" },
+          "landmarkPart": { "type": "string" },
+          "verified": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

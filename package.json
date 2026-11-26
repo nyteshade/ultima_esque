@@ -1,0 +1,28 @@
+{
+  "name": "overland-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Third-person 3D overland world generated from 2D tile-map metadata.",
+  "scripts": {
+    "worldgen": "node tools/worldgen/generate.mjs",
+    "validate": "node tools/precompute/validate.mjs",
+    "build:world": "node tools/precompute/build.mjs metadata/config/world.meridian.json",
+    "serve": "node tools/serve.mjs",
+    "test": "node --test tests/",
+    "lint": "eslint .",
+    "fixtures": "node tools/fixtures/generate.mjs",
+    "fixtures:check": "node tools/fixtures/generate.mjs --check",
+    "native": "cargo run --manifest-path native/Cargo.toml -p game",
+    "native:test": "npm run fixtures && cargo test --manifest-path native/Cargo.toml --workspace",
+    "native:lint": "cargo fmt --manifest-path native/Cargo.toml --all -- --check && cargo clippy --manifest-path native/Cargo.toml --workspace --all-targets -- -D warnings"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^6.0.1",
+    "eslint": "^10.15.0"
+  }
+}

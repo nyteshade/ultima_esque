@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "terrain-catalog.schema.json",
+  "title": "Terrain catalog",
+  "description": "How each shared terrain type and landmark kind is built in 3D.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seaLevel", "terrains", "landmarks"],
+  "definitions": {
+    "range": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "prop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "models", "densityPer100m2", "scale", "tint"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "models": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "densityPer100m2": { "$ref": "#/definitions/range" },
+        "scale": { "$ref": "#/definitions/range" },
+        "tint": { "$ref": "#/definitions/range" },
+        "edgeFalloffTiles": { "type": "number", "minimum": 0 },
+        "maxSlopeDeg": { "type": "number", "minimum": 0, "maximum": 90 },
+        "allowBlocked": { "type": "boolean" },
+        "minHeightTiles": { "type": "number" },
+        "maxHeightTiles": { "type": "number" }
+      }
+    }
+  },
+  "properties": {
+    "seaLevel": { "type": "number" },
+    "terrains": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["height", "ground"],
+        "properties": {
+          "height": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["base", "noise"],
+            "properties": {
+              "base": { "type": "number" },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "noise": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["amplitude", "wavelengthTiles", "octaves", "style"],
+                "properties": {
+                  "amplitude": { "type": "number", "minimum": 0 },
+                  "wavelengthTiles": { "type": "number", "exclusiveMinimum": 0 },
+                  "octaves": { "type": "integer", "minimum": 1, "maximum": 8 },
+                  "style": { "enum": ["rolling", "ridged", "dunes", "flat"] }
+                }
+              }
+            }
+          },
+          "ground": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["material", "color", "blendPriority"],
+            "properties": {
+              "material": { "type": "string", "minLength": 1 },
+              "color": { "$ref": "#/definitions/color" },
+              "blendPriority": { "type": "number" }
+            }
+          },
+          "water": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["color", "opacity"],
+            "properties": {
+              "color": { "$ref": "#/definitions/color" },
+              "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
+          "props": { "type": "array", "items": { "$ref": "#/definitions/prop" } },
+          "variants": { "type": "object" }
+        }
+      }
+    },
+    "landmarks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["model", "footprintTiles", "flattenRadiusTiles", "visibleFromTiles"],
+        "properties": {
+          "model": { "type": "string", "minLength": 1 },
+          "footprintTiles": { "type": "number", "exclusiveMinimum": 0 },
+          "flattenRadiusTiles": { "type": "number", "minimum": 0 },
+          "visibleFromTiles": { "type": "number", "exclusiveMinimum": 0 },
+          "collisionRadiusTiles": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

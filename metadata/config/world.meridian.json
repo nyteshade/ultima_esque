@@ -1,0 +1,24 @@
+{
+  "game": "meridian",
+  "map": "world",
+  "tileTable": "metadata/games/meridian.tiles.json",
+  "catalog": "metadata/terrain-catalog.json",
+  "output": "build/worlds/meridian",
+  "tileSizeMeters": 10,
+  "seed": 1337,
+  "verticesPerTile": 4,
+  "chunkTiles": 32,
+  "blurRadiusTiles": 1.5,
+  "materialBlurTiles": 0.6,
+  "walkBlurTiles": 0.5,
+  "warp": { "amplitudeTiles": 0.6, "wavelengthTiles": 3 },
+  "bridgeDeckHeightTiles": 0.12,
+  "gateLandmark": "waystone",
+  "speedClasses": [
+    { "id": "open", "multiplier": 1 },
+    { "id": "slow", "multiplier": 0.7 },
+    { "id": "verySlow", "multiplier": 0.45 },
+    { "id": "blocked", "multiplier": 0 },
+    { "id": "swim", "multiplier": 0.6 }
+  ]
+}

@@ -1,0 +1,1555 @@
+{
+  "seaLevel": 0,
+  "terrains": {
+    "deep_water": {
+      "height": {
+        "base": -1.5,
+        "max": -0.9,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 8,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "seabed",
+        "color": "#8f8a6e",
+        "blendPriority": 0
+      },
+      "water": {
+        "color": "#0f3d63",
+        "opacity": 0.9
+      },
+      "props": [
+        {
+          "kind": "sea_rock",
+          "models": [
+            "rock_b",
+            "boulder_a"
+          ],
+          "densityPer100m2": [
+            0.02,
+            0.12
+          ],
+          "scale": [
+            0.7,
+            1.8
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 34,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.5
+        },
+        {
+          "kind": "kelp",
+          "models": [
+            "kelp_a"
+          ],
+          "densityPer100m2": [
+            0.02,
+            0.15
+          ],
+          "scale": [
+            1.0,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 60,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.5
+        }
+      ]
+    },
+    "water": {
+      "height": {
+        "base": -0.8,
+        "max": -0.4,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 8,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "seabed",
+        "color": "#a39c7a",
+        "blendPriority": 0
+      },
+      "water": {
+        "color": "#1f6a94",
+        "opacity": 0.8
+      },
+      "props": [
+        {
+          "kind": "kelp",
+          "models": [
+            "kelp_a"
+          ],
+          "densityPer100m2": [
+            0.4,
+            1.2
+          ],
+          "scale": [
+            0.7,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 60,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.35
+        },
+        {
+          "kind": "coral",
+          "models": [
+            "coral_a",
+            "coral_b"
+          ],
+          "densityPer100m2": [
+            0.1,
+            0.5
+          ],
+          "scale": [
+            0.6,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 60,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.2
+        },
+        {
+          "kind": "sea_rock",
+          "models": [
+            "rock_b",
+            "boulder_a"
+          ],
+          "densityPer100m2": [
+            0.05,
+            0.3
+          ],
+          "scale": [
+            0.6,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 34,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.2
+        }
+      ]
+    },
+    "shallows": {
+      "height": {
+        "base": -0.25,
+        "max": -0.06,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 8,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "sand",
+        "color": "#c9b98a",
+        "blendPriority": 1
+      },
+      "water": {
+        "color": "#4aa3b8",
+        "opacity": 0.6
+      },
+      "props": [
+        {
+          "kind": "coral",
+          "models": [
+            "coral_a",
+            "coral_b"
+          ],
+          "densityPer100m2": [
+            0.4,
+            1.2
+          ],
+          "scale": [
+            0.6,
+            1.5
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 60,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.1
+        },
+        {
+          "kind": "sea_rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0.1,
+            0.5
+          ],
+          "scale": [
+            0.6,
+            1.8
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 34,
+          "allowBlocked": true,
+          "minHeightTiles": -3,
+          "maxHeightTiles": -0.1
+        }
+      ]
+    },
+    "bridge": {
+      "height": {
+        "base": -0.25,
+        "max": -0.06,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 8,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "sand",
+        "color": "#c9b98a",
+        "blendPriority": 1
+      }
+    },
+    "swamp": {
+      "height": {
+        "base": 0.02,
+        "min": -0.06,
+        "noise": {
+          "amplitude": 0.07,
+          "wavelengthTiles": 2,
+          "octaves": 2,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "mud",
+        "color": "#55603a",
+        "blendPriority": 2
+      },
+      "props": [
+        {
+          "kind": "reeds",
+          "models": [
+            "reed_a"
+          ],
+          "densityPer100m2": [
+            3,
+            6
+          ],
+          "scale": [
+            0.8,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 30,
+          "minHeightTiles": -0.06
+        },
+        {
+          "kind": "dead_tree",
+          "models": [
+            "deadtree_a"
+          ],
+          "densityPer100m2": [
+            0,
+            1
+          ],
+          "scale": [
+            0.8,
+            1.3
+          ],
+          "tint": [
+            0.8,
+            1.05
+          ],
+          "edgeFalloffTiles": 0.4,
+          "maxSlopeDeg": 30
+        }
+      ]
+    },
+    "grass": {
+      "height": {
+        "base": 0.15,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.05,
+          "wavelengthTiles": 6,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "grass",
+        "color": "#6f9a47",
+        "blendPriority": 3
+      },
+      "props": [
+        {
+          "kind": "grass_tuft",
+          "models": [
+            "tuft_a",
+            "tuft_b"
+          ],
+          "densityPer100m2": [
+            2,
+            6
+          ],
+          "scale": [
+            0.7,
+            1.5
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.8,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0,
+            1
+          ],
+          "scale": [
+            0.5,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.8,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "scrub": {
+      "height": {
+        "base": 0.2,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.08,
+          "wavelengthTiles": 5,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "heath",
+        "color": "#8a8f4c",
+        "blendPriority": 3
+      },
+      "props": [
+        {
+          "kind": "shrub",
+          "models": [
+            "shrub_a",
+            "shrub_b"
+          ],
+          "densityPer100m2": [
+            2,
+            4
+          ],
+          "scale": [
+            0.7,
+            1.5
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "small_tree",
+          "models": [
+            "broadleaf_b"
+          ],
+          "densityPer100m2": [
+            0,
+            1
+          ],
+          "scale": [
+            0.5,
+            0.8
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.4,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "forest": {
+      "height": {
+        "base": 0.25,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.08,
+          "wavelengthTiles": 5,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "forest_floor",
+        "color": "#4d6b34",
+        "blendPriority": 4
+      },
+      "props": [
+        {
+          "kind": "tree",
+          "models": [
+            "conifer_a",
+            "conifer_b",
+            "broadleaf_a",
+            "broadleaf_b"
+          ],
+          "densityPer100m2": [
+            3,
+            5
+          ],
+          "scale": [
+            0.8,
+            1.5
+          ],
+          "tint": [
+            0.8,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "shrub",
+          "models": [
+            "shrub_a",
+            "shrub_b"
+          ],
+          "densityPer100m2": [
+            1,
+            2
+          ],
+          "scale": [
+            0.6,
+            1.2
+          ],
+          "tint": [
+            0.8,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.7,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "deadwood",
+          "models": [
+            "log_a",
+            "stump_a",
+            "stump_a"
+          ],
+          "densityPer100m2": [
+            0.15,
+            0.45
+          ],
+          "scale": [
+            0.7,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "fungi",
+          "models": [
+            "toadstool_a",
+            "toadstool_b"
+          ],
+          "densityPer100m2": [
+            0.2,
+            0.6
+          ],
+          "scale": [
+            0.7,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "hills": {
+      "height": {
+        "base": 1.3,
+        "min": 0.1,
+        "noise": {
+          "amplitude": 0.75,
+          "wavelengthTiles": 6,
+          "octaves": 5,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "upland",
+        "color": "#8c8b5a",
+        "blendPriority": 4
+      },
+      "props": [
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            1,
+            2
+          ],
+          "scale": [
+            0.8,
+            2.2
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "shrub",
+          "models": [
+            "shrub_a",
+            "shrub_b"
+          ],
+          "densityPer100m2": [
+            0,
+            2
+          ],
+          "scale": [
+            0.6,
+            1.2
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 40
+        }
+      ]
+    },
+    "mountains": {
+      "height": {
+        "base": 5.2,
+        "min": 0.5,
+        "noise": {
+          "amplitude": 4.4,
+          "wavelengthTiles": 7,
+          "octaves": 6,
+          "style": "ridged"
+        }
+      },
+      "ground": {
+        "material": "rock",
+        "color": "#8a857c",
+        "blendPriority": 5
+      },
+      "props": [
+        {
+          "kind": "large_rock",
+          "models": [
+            "boulder_a"
+          ],
+          "densityPer100m2": [
+            0.1,
+            0.4
+          ],
+          "scale": [
+            0.4,
+            1.2
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 36,
+          "allowBlocked": true
+        }
+      ]
+    },
+    "lava": {
+      "height": {
+        "base": 0.5,
+        "min": 0.1,
+        "noise": {
+          "amplitude": 0.15,
+          "wavelengthTiles": 3,
+          "octaves": 3,
+          "style": "ridged"
+        }
+      },
+      "ground": {
+        "material": "ember",
+        "color": "#b5391b",
+        "blendPriority": 6
+      },
+      "props": [
+        {
+          "kind": "glowing_rock",
+          "models": [
+            "ember_rock_a"
+          ],
+          "densityPer100m2": [
+            1,
+            2
+          ],
+          "scale": [
+            0.7,
+            1.6
+          ],
+          "tint": [
+            0.9,
+            1.2
+          ],
+          "edgeFalloffTiles": 0.4,
+          "maxSlopeDeg": 60,
+          "allowBlocked": true
+        }
+      ]
+    },
+    "desert": {
+      "height": {
+        "base": 0.3,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.28,
+          "wavelengthTiles": 7,
+          "octaves": 2,
+          "style": "dunes"
+        }
+      },
+      "ground": {
+        "material": "sand",
+        "color": "#d8c078",
+        "blendPriority": 3
+      },
+      "props": [
+        {
+          "kind": "cactus",
+          "models": [
+            "cactus_a"
+          ],
+          "densityPer100m2": [
+            0.12,
+            0.4
+          ],
+          "scale": [
+            0.7,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "dry_tuft",
+          "models": [
+            "drytuft_a"
+          ],
+          "densityPer100m2": [
+            0.3,
+            1
+          ],
+          "scale": [
+            0.7,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0,
+            0.4
+          ],
+          "scale": [
+            0.5,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "savanna": {
+      "height": {
+        "base": 0.2,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.06,
+          "wavelengthTiles": 7,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "dry_grass",
+        "color": "#b3a653",
+        "blendPriority": 3
+      },
+      "props": [
+        {
+          "kind": "acacia",
+          "models": [
+            "acacia_a"
+          ],
+          "densityPer100m2": [
+            0.12,
+            0.4
+          ],
+          "scale": [
+            0.8,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.4,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "dry_tuft",
+          "models": [
+            "drytuft_a"
+          ],
+          "densityPer100m2": [
+            2,
+            5
+          ],
+          "scale": [
+            0.8,
+            1.5
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.8,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a"
+          ],
+          "densityPer100m2": [
+            0,
+            0.4
+          ],
+          "scale": [
+            0.5,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "jungle": {
+      "height": {
+        "base": 0.3,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.1,
+          "wavelengthTiles": 5,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "jungle_floor",
+        "color": "#3d6a2b",
+        "blendPriority": 4
+      },
+      "props": [
+        {
+          "kind": "tree",
+          "models": [
+            "palm_a",
+            "jungle_a",
+            "jungle_a",
+            "broadleaf_a"
+          ],
+          "densityPer100m2": [
+            3.5,
+            5.5
+          ],
+          "scale": [
+            0.8,
+            1.4
+          ],
+          "tint": [
+            0.8,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "fern",
+          "models": [
+            "fern_a"
+          ],
+          "densityPer100m2": [
+            2,
+            4
+          ],
+          "scale": [
+            0.7,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.7,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "deadwood",
+          "models": [
+            "log_a",
+            "stump_a",
+            "stump_a"
+          ],
+          "densityPer100m2": [
+            0.15,
+            0.45
+          ],
+          "scale": [
+            0.7,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "fungi",
+          "models": [
+            "toadstool_a",
+            "toadstool_b"
+          ],
+          "densityPer100m2": [
+            0.2,
+            0.6
+          ],
+          "scale": [
+            0.7,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "taiga": {
+      "height": {
+        "base": 0.3,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.1,
+          "wavelengthTiles": 5,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "needle_floor",
+        "color": "#5b6e4f",
+        "blendPriority": 4
+      },
+      "props": [
+        {
+          "kind": "tree",
+          "models": [
+            "conifer_snow_a",
+            "conifer_b",
+            "conifer_a"
+          ],
+          "densityPer100m2": [
+            3,
+            5
+          ],
+          "scale": [
+            0.8,
+            1.5
+          ],
+          "tint": [
+            0.8,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0,
+            0.6
+          ],
+          "scale": [
+            0.6,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "deadwood",
+          "models": [
+            "log_a",
+            "stump_a",
+            "stump_a"
+          ],
+          "densityPer100m2": [
+            0.15,
+            0.45
+          ],
+          "scale": [
+            0.7,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "fungi",
+          "models": [
+            "toadstool_a",
+            "toadstool_b"
+          ],
+          "densityPer100m2": [
+            0.2,
+            0.6
+          ],
+          "scale": [
+            0.7,
+            1.6
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35
+        },
+        {
+          "kind": "driftwood",
+          "models": [
+            "log_a",
+            "rock_a",
+            "rock_b",
+            "log_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.2
+          ],
+          "scale": [
+            0.5,
+            1.1
+          ],
+          "tint": [
+            0.95,
+            1.25
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 25,
+          "minHeightTiles": 0.012,
+          "maxHeightTiles": 0.05
+        }
+      ]
+    },
+    "tundra": {
+      "height": {
+        "base": 0.25,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.06,
+          "wavelengthTiles": 6,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "tundra",
+        "color": "#8e9477",
+        "blendPriority": 3
+      },
+      "props": [
+        {
+          "kind": "rock",
+          "models": [
+            "rock_a",
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0.3,
+            1
+          ],
+          "scale": [
+            0.5,
+            1.8
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "shrub",
+          "models": [
+            "shrub_b"
+          ],
+          "densityPer100m2": [
+            0,
+            0.6
+          ],
+          "scale": [
+            0.5,
+            0.9
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 40
+        },
+        {
+          "kind": "dry_tuft",
+          "models": [
+            "drytuft_a"
+          ],
+          "densityPer100m2": [
+            0.5,
+            1.5
+          ],
+          "scale": [
+            0.6,
+            1.1
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.8,
+          "maxSlopeDeg": 40
+        }
+      ]
+    },
+    "snow": {
+      "height": {
+        "base": 0.4,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.12,
+          "wavelengthTiles": 8,
+          "octaves": 3,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "snow",
+        "color": "#edf1f4",
+        "blendPriority": 5
+      },
+      "props": [
+        {
+          "kind": "rock",
+          "models": [
+            "rock_b"
+          ],
+          "densityPer100m2": [
+            0,
+            0.4
+          ],
+          "scale": [
+            0.6,
+            1.8
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.6,
+          "maxSlopeDeg": 34
+        },
+        {
+          "kind": "tree",
+          "models": [
+            "conifer_snow_a"
+          ],
+          "densityPer100m2": [
+            0,
+            0.3
+          ],
+          "scale": [
+            0.7,
+            1.2
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.4,
+          "maxSlopeDeg": 35
+        }
+      ]
+    },
+    "road": {
+      "height": {
+        "base": 0.2,
+        "min": 0.06,
+        "noise": {
+          "amplitude": 0.02,
+          "wavelengthTiles": 6,
+          "octaves": 2,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "dirt",
+        "color": "#a48d64",
+        "blendPriority": 7
+      }
+    },
+    "river": {
+      "height": {
+        "base": -0.7,
+        "max": -0.14,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 8,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "riverbed",
+        "color": "#9a8f6c",
+        "blendPriority": 2
+      },
+      "water": {
+        "color": "#3d8fa8",
+        "opacity": 0.7
+      },
+      "props": [
+        {
+          "kind": "reeds",
+          "models": [
+            "reed_a"
+          ],
+          "densityPer100m2": [
+            1,
+            3
+          ],
+          "scale": [
+            0.8,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 1,
+          "maxSlopeDeg": 40,
+          "allowBlocked": true,
+          "minHeightTiles": -0.08,
+          "maxHeightTiles": 0.06
+        }
+      ]
+    },
+    "farmland": {
+      "height": {
+        "base": 0.16,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0.01,
+          "wavelengthTiles": 6,
+          "octaves": 1,
+          "style": "rolling"
+        }
+      },
+      "ground": {
+        "material": "tilled",
+        "color": "#bfa24e",
+        "blendPriority": 6
+      },
+      "props": [
+        {
+          "kind": "wheat",
+          "models": [
+            "wheat_a"
+          ],
+          "densityPer100m2": [
+            3,
+            6
+          ],
+          "scale": [
+            0.85,
+            1.2
+          ],
+          "tint": [
+            0.9,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.2,
+          "maxSlopeDeg": 30
+        },
+        {
+          "kind": "haystack",
+          "models": [
+            "haystack_a"
+          ],
+          "densityPer100m2": [
+            0.02,
+            0.1
+          ],
+          "scale": [
+            0.8,
+            1.2
+          ],
+          "tint": [
+            0.9,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.2,
+          "maxSlopeDeg": 30
+        }
+      ]
+    }
+  },
+  "landmarks": {
+    "town": {
+      "model": "town",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.4,
+      "visibleFromTiles": 96,
+      "collisionRadiusTiles": 0.42
+    },
+    "village": {
+      "model": "village",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.3,
+      "visibleFromTiles": 80,
+      "collisionRadiusTiles": 0.38
+    },
+    "castle": {
+      "model": "keep",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.4,
+      "visibleFromTiles": 110,
+      "collisionRadiusTiles": 0.42
+    },
+    "shrine": {
+      "model": "shrine",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.1,
+      "visibleFromTiles": 70,
+      "collisionRadiusTiles": 0.3
+    },
+    "cave": {
+      "model": "cave",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 0.8,
+      "visibleFromTiles": 60,
+      "collisionRadiusTiles": 0.32
+    },
+    "ruins": {
+      "model": "ruins",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.2,
+      "visibleFromTiles": 70,
+      "collisionRadiusTiles": 0.3
+    },
+    "menhir": {
+      "model": "menhir",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 1.0,
+      "visibleFromTiles": 90,
+      "collisionRadiusTiles": 0.15
+    },
+    "citadel": {
+      "model": "citadel",
+      "footprintTiles": 3,
+      "flattenRadiusTiles": 2.6,
+      "visibleFromTiles": 120,
+      "collisionRadiusTiles": 1.3
+    },
+    "waystone": {
+      "model": "waystone",
+      "footprintTiles": 1,
+      "flattenRadiusTiles": 0.9,
+      "visibleFromTiles": 70,
+      "collisionRadiusTiles": 0.12
+    }
+  }
+}
