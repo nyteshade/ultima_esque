@@ -1,0 +1,5 @@
+# Same settings as docs/rust-guidelines.md section 6 (the JS is 100 columns, two-space indent).
+edition = "2024"
+max_width = 100
+tab_spaces = 2
+newline_style = "Unix"
