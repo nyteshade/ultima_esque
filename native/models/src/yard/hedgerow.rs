@@ -13,7 +13,8 @@ use crate::landmark::palette::DARK_TIMBER;
 
 use super::billow::Billow;
 use super::hedge_growth::HedgeGrowth;
-use super::hedgerow_layout::{GAP_HALF, hedge_billows, summed_billows, summed_billows_up};
+use super::hedgerow_layout::{GAP_HALF, hedge_billows, summed_billows};
+use super::hedgerow_ridge::horizon_billows;
 use super::hedgerow_tree::{Standout, grow_standout};
 
 /// How far from the middle of a stretch what stands out of it may be, as a share of
@@ -36,21 +37,6 @@ const STEM_TAPER: f64 = 0.5;
 
 /// How far apart the billows the far level sums the hedge into stand, in metres.
 const SUMMED: f64 = 0.8;
-
-/// How far apart the billows the horizon level sums the hedge into stand, in metres:
-/// three along a 10 m stretch, each standing for several of the far level's, so that
-/// the stand-in is a handful of rounded masses and not one ridge.
-const HORIZON_SUMMED: f64 = 3.4;
-
-/// How far a horizon billow reaches up from its middle, as a share of its top: flatter
-/// than a far level's, so that the stand-in shows the hedge's outline and not a row of
-/// bright domes.
-const HORIZON_UP: f64 = 0.55;
-
-/// How far a horizon billow reaches along the hedge, as a share of the spacing between
-/// them: shorter than a far level's, so that three rounded masses read as a hedge and
-/// not as one long loaf.
-const HORIZON_LONG: f64 = 0.55;
 
 /// How many leaves cover each square metre of a billow's outside, up close: each 9 by
 /// 6 cm leaf (a sprig of several) covers 27 cm², and they overlap a little.
@@ -176,15 +162,10 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, detail: Detail) -> Mode
     // From beyond half a kilometre the hedge is a few billows, each standing for
     // several of the far level's: the same rounded masses, fewer and larger, so that
     // the stand-in is lit as the hedge it stands for is.
-    // A stretch with a hawthorn or a tree in it gives the crown a billow of its own, so
-    // the hedge itself is summed into fewer: the stand-in is given 64 triangles.
-    let spacing = if crown.is_empty() {
-      HORIZON_SUMMED
-    } else {
-      HORIZON_SUMMED * 2.0
-    };
-
-    billows = summed_billows_up(&billows, depth, spacing, HORIZON_UP, HORIZON_LONG);
+    // From beyond half a kilometre the hedge is a few rounded masses standing for the
+    // far level's many billows: the same shape, fewer and larger, so that the stand-in
+    // is lit as the hedge it stands for is.
+    billows = horizon_billows(&billows, depth, !crown.is_empty());
   } else if !kit.is_close() {
     billows = summed_billows(&billows, depth, SUMMED);
   }

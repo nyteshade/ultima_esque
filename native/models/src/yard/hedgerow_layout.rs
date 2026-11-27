@@ -165,8 +165,9 @@ pub(super) fn summed_billows(billows: &[Billow], depth: f64, spacing: f64) -> Ve
   summed_billows_up(billows, depth, spacing, UP.0, SUMMED_LONG)
 }
 
-/// The hedge's billows summed as [`summed_billows`] does, each reaching `up` times its
-/// top above its middle: a flatter billow for a level that shows only its outline.
+/// The hedge's billows summed as [`summed_billows`] does, each reaching `up_share` times
+/// its top above its middle and `long_share` times its span along the hedge: a flatter,
+/// shorter billow for a level that shows only the hedge's outline.
 pub(super) fn summed_billows_up(
   billows: &[Billow],
   depth: f64,
