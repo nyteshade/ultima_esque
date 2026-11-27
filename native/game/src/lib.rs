@@ -51,7 +51,8 @@
 //! - `outdoors.rs`: [`outdoors`], the light, the haze and the reach of the view for a frame,
 //!   and `standpoint.rs`: [`Standpoint`], where it is seen from.
 //! - `weather/`: [`WeatherRun`], the weather of a run, stepped frame by frame, with
-//!   [`WeatherNow`], what the light reads of it; [`ChimneySmoke`], the chimneys' smoke;
+//!   [`WeatherNow`], what the light reads of it; [`ChimneySmoke`], the chimneys' smoke, and
+//!   [`HearthSmoke`], the smoke of the fires inside the rooms near the camera;
 //!   [`weather_frame`] and [`weather_ahead`], how every way of drawing a frame steps them.
 //! - `bench/`: [`BenchRoute`], [`Route`], [`WalkRoute`], [`BenchPilot`], [`RouteFlight`],
 //!   [`RouteWalk`], [`BenchFrame`], [`Followed`], [`FrameWater`], [`FrameLine`], [`FrameLog`],
@@ -136,7 +137,9 @@ pub use sound::{
 };
 pub use standpoint::Standpoint;
 pub use starting_camera::starting_camera;
-pub use weather::{ChimneySmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame};
+pub use weather::{
+  ChimneySmoke, HearthSmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame,
+};
 pub use window::{
   BOOST_METERS_PER_SECOND, Command, FlyControls, FlyKey, FrameMeter, FrameSummary, HeldKeys, Key,
   KeyBindings, MOST_WINDOW_PIXELS, MouseAction, MouseCue, MouseHold, fitted_render_scale,

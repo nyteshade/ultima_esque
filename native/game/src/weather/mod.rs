@@ -5,11 +5,13 @@
 //!   frame by frame; `weather_scene.rs`: what a frame draws of it (`WeatherRun::scene`);
 //!   `strike.rs`: `Strike`, the bolt of the last strike and where it fell.
 //! - `weather_now.rs`: [`WeatherNow`], what the light and the haze read of it.
-//! - `chimney_smoke.rs`: [`ChimneySmoke`], the smoke of the chimneys near the camera.
+//! - `chimney_smoke.rs`: [`ChimneySmoke`], the smoke of the chimneys near the camera;
+//!   `hearth_smoke.rs`: [`HearthSmoke`], the smoke of the fires inside the rooms near it.
 //! - `weather_frame.rs`: [`weather_frame`], one frame's weather and light, and
 //!   [`weather_ahead`], the weather run on before the first frame.
 
 mod chimney_smoke;
+mod hearth_smoke;
 mod strike;
 mod weather_frame;
 mod weather_now;
@@ -17,6 +19,7 @@ mod weather_run;
 mod weather_scene;
 
 pub use chimney_smoke::ChimneySmoke;
+pub use hearth_smoke::HearthSmoke;
 pub use weather_frame::{weather_ahead, weather_frame};
 pub use weather_now::WeatherNow;
 pub use weather_run::WeatherRun;

@@ -27,9 +27,13 @@ impl PuffInstance {
   /// deep, the farthest from the camera first: each is laid over what is behind it, so
   /// the nearer must come after.
   #[must_use]
-  pub fn shown(puffs: &[SmokePuff], camera: &Camera, (width, depth): (f64, f64)) -> Vec<Self> {
+  pub fn shown<'puff>(
+    puffs: impl IntoIterator<Item = &'puff SmokePuff>,
+    camera: &Camera,
+    (width, depth): (f64, f64),
+  ) -> Vec<Self> {
     let mut placed: Vec<(f64, Self)> = puffs
-      .iter()
+      .into_iter()
       .map(|puff| {
         let [east, up, south] = puff.at;
         let across = nearest_wrapped_delta(east, camera.east_meters, width);

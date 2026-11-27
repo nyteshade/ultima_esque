@@ -21,7 +21,7 @@ use crate::game_error::GameError;
 use crate::land::{at_landmark, land_solids, shared_land};
 use crate::player::{DIVE, Player, pose_for_picture, start_player};
 use crate::standpoint::Standpoint;
-use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
+use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun, weather_ahead, weather_frame};
 
 /// Samples a second the file is written at: the rate of most audio devices today, and
 /// cpal's own first choice.
@@ -103,6 +103,7 @@ pub fn render_sound(options: &crate::options::Options, output: &Path) -> Result<
   let start = view_of(&player);
   let mut weather = WeatherRun::new(&options.weather, &Standpoint::of(&world, &start, ASPECT)?);
   let mut smoke = ChimneySmoke::new(land.clone());
+  let mut hearths = HearthSmoke::new(land.clone());
 
   weather_ahead(
     &world,
@@ -157,7 +158,7 @@ pub fn render_sound(options: &crate::options::Options, output: &Path) -> Result<
       ASPECT,
       FIXED_STEP_SECONDS,
       &mut weather,
-      &mut smoke,
+      (&mut smoke, &mut hearths),
     )?;
     let hearer = Hearer::avatar(&player, air.under_sea);
     let scene = hearer.scene(&world, &clock, &weather.now().conditions)?;

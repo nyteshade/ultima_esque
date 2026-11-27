@@ -145,11 +145,13 @@ impl ChimneySmoke {
     Ok(())
   }
 
-  /// The smoke as the last step left it, for the frame to draw.
+  /// The smoke as the last step left it, for the frame to draw, with `hearths` rising from
+  /// the fires inside the rooms near the camera.
   #[must_use]
-  pub fn scene(&self) -> SceneSmoke<'_> {
+  pub fn scene<'frame>(&'frame self, hearths: &'frame [SmokePuff]) -> SceneSmoke<'frame> {
     SceneSmoke {
       puffs: &self.puffs,
+      hearths,
       opacity: self.opacity,
     }
   }

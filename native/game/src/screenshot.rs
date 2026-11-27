@@ -26,7 +26,7 @@ use crate::player::{pose_for_picture, start_player};
 use crate::sound::inside_building;
 use crate::standpoint::Standpoint;
 use crate::starting_camera::starting_camera;
-use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
+use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun, weather_ahead, weather_frame};
 
 /// Size of a screenshot when `--size` is not given, in pixels: full HD, large enough to judge
 /// the ground by and small enough to read at a glance.
@@ -164,6 +164,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   // The weather as `--weather` and its companions leave it at the moment of the picture.
   let mut weather = WeatherRun::new(&options.weather, &Standpoint::of(&world, &view, aspect)?);
   let mut smoke = ChimneySmoke::new(land.clone());
+  let mut hearths = HearthSmoke::new(land.clone());
 
   weather_ahead(
     &world,
@@ -174,7 +175,15 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     &mut weather,
   )?;
 
-  let air = weather_frame(&world, &clock, &view, aspect, 0.0, &mut weather, &mut smoke)?;
+  let air = weather_frame(
+    &world,
+    &clock,
+    &view,
+    aspect,
+    0.0,
+    &mut weather,
+    (&mut smoke, &mut hearths),
+  )?;
   let mut lights = RoomLights::new(land.clone());
 
   lights.step(
@@ -238,7 +247,12 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   }
 
   let water = view.water.drawn(weather.surface());
-  let scene_weather = weather.scene(&air, &view.camera, &world.manifest, smoke.scene());
+  let scene_weather = weather.scene(
+    &air,
+    &view.camera,
+    &world.manifest,
+    smoke.scene(hearths.puffs()),
+  );
   // Under the ground only the level's own torches shine, in the one room the level is.
   let (lamps, rooms) = match &below {
     Some(below) => (below.lamps.clone(), vec![below.room]),

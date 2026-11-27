@@ -170,7 +170,7 @@ impl App<'_> {
       aspect,
       weather_step,
       weather,
-      &mut session.smoke,
+      (&mut session.smoke, &mut session.hearths),
     )?;
     session.lights.step(
       &view.camera,
@@ -262,7 +262,12 @@ impl App<'_> {
         camera: &view.camera,
         air: &air,
         water: &view.water.drawn(weather.surface()),
-        weather: &weather.scene(&air, &view.camera, manifest, session.smoke.scene()),
+        weather: &weather.scene(
+          &air,
+          &view.camera,
+          manifest,
+          session.smoke.scene(session.hearths.puffs()),
+        ),
         figure: view.figure.as_ref(),
         life: self.life.living(),
         loose: &loose,

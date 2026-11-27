@@ -32,6 +32,8 @@ mod gates;
 #[cfg(test)]
 mod grass_route;
 #[cfg(test)]
+mod hearth_smoke;
+#[cfg(test)]
 mod hud;
 #[cfg(test)]
 mod indoors;
