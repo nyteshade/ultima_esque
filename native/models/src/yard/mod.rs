@@ -29,7 +29,6 @@ mod hedge;
 mod hedge_growth;
 mod hedgerow;
 mod hedgerow_layout;
-mod hedgerow_ridge;
 mod hedgerow_tree;
 mod hen_coop;
 mod hitching_rail;
@@ -74,4 +73,5 @@ mod woodpile;
 mod yard_item;
 
 pub use hedge_growth::HedgeGrowth;
+pub(crate) use hedgerow::stray;
 pub use yard_item::YardItem;

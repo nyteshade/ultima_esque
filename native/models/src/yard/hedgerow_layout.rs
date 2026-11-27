@@ -79,7 +79,7 @@ const SUMMED_LONG: f64 = 0.85;
 /// How much thicker a summed billow is than the billows it stands for reach: an
 /// ellipse's cross-section is under four fifths of the box round it, and the crowd of
 /// billows up close fills more of theirs.
-const SUMMED_FULL: f64 = 1.08;
+const SUMMED_FULL: f64 = 1.04;
 
 /// Seed of the summed billows' lumps. Any fixed number serves.
 const SUMMED_SEED: u32 = 0x7375_6d64;
@@ -162,6 +162,18 @@ pub(super) fn hedge_billows(
 /// each as long as its span, reaching the highest top and the farthest sides within
 /// it, the first and the last as far as the billows they stand for. A hedge seen across a field is its outline, and its outline is its top.
 pub(super) fn summed_billows(billows: &[Billow], depth: f64, spacing: f64) -> Vec<Billow> {
+  summed_billows_up(billows, depth, spacing, UP.0, SUMMED_LONG)
+}
+
+/// The hedge's billows summed as [`summed_billows`] does, each reaching `up` times its
+/// top above its middle: a flatter billow for a level that shows only its outline.
+pub(super) fn summed_billows_up(
+  billows: &[Billow],
+  depth: f64,
+  spacing: f64,
+  up_share: f64,
+  long_share: f64,
+) -> Vec<Billow> {
   // The summed billows reach exactly as far each way as the billows they stand for.
   let west = billows
     .iter()
@@ -173,7 +185,7 @@ pub(super) fn summed_billows(billows: &[Billow], depth: f64, spacing: f64) -> Ve
     .fold(f64::NEG_INFINITY, f64::max);
   let span = (east - west).max(spacing);
   let count = nearest(span / spacing).max(2);
-  let along = span / real(count) * SUMMED_LONG;
+  let along = span / real(count) * long_share;
   let step = (span - along * 2.0) / real(count - 1);
 
   (0..count)
@@ -205,7 +217,7 @@ pub(super) fn summed_billows(billows: &[Billow], depth: f64, spacing: f64) -> Ve
       } else {
         (-depth / 2.0, depth / 2.0)
       };
-      let up = top * UP.0;
+      let up = top * up_share;
 
       Billow {
         middle: Vec3::new(x, top - up, f64::midpoint(north, south)),

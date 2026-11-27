@@ -8,7 +8,7 @@
 
 use crate::landmark::Monument;
 use crate::prop::PropSpecies;
-use crate::yard::YardItem;
+use crate::yard::{HedgeGrowth, YardItem, stray};
 
 /// The box a thing fits in seen from above, before it is turned or placed: its least
 /// and greatest x and its least and greatest z, in metres from its own origin.
@@ -41,7 +41,28 @@ pub(super) fn yard_box(item: &YardItem) -> GroundBox {
     YardItem::Cart => (-1.13, 1.13, -1.2, 3.2),
     YardItem::Lamp => about(0.3, 0.23),
     YardItem::Fence { length } => (-length / 2.0, length / 2.0, -0.08, 0.09),
-    YardItem::Hedge { width, depth, .. } => about(width / 2.0 + 0.03, depth / 2.0 + 0.03),
+    YardItem::Hedge {
+      width,
+      depth,
+      growth: HedgeGrowth::Clipped,
+    } => about(width / 2.0 + 0.03, depth / 2.0 + 0.03),
+    // A field's hedgerow strays past the length and thickness the rule asks for: its
+    // billows wander either side of the line, run on into the next stretch, and a
+    // hawthorn's or a tree's crown stands out of it.
+    YardItem::Hedge {
+      width,
+      depth,
+      growth: HedgeGrowth::Grown { stretch },
+    } => {
+      let (west, east, north, south) = stray(stretch);
+
+      (
+        -width / 2.0 - west,
+        width / 2.0 + east,
+        -depth / 2.0 - north,
+        depth / 2.0 + south,
+      )
+    }
     YardItem::Paving { width, depth, .. }
     | YardItem::Plot { width, depth }
     | YardItem::Pond { width, depth }

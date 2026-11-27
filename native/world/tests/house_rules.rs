@@ -19,8 +19,9 @@ const MAX_LINES: usize = 400;
 /// the 11 of the frame-rate and look work (render's `flame/` (4), `keeping.rs`,
 /// `between_frames.rs`, `worker_priority.rs`; game's `frame_steps.rs`, `found.rs`,
 /// `making.rs`, `fitted_render_scale.rs`); and the 10 of the look fixes: the field
-/// hedgerow (6), the trees' variety (3) and the inside-size test.
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 10;
+/// hedgerow (6), the trees' variety (3) and the inside-size test; and the one the
+/// furniture's flame test was split into.
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 10 + 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

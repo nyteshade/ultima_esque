@@ -77,6 +77,12 @@ const ONE_BILLOW: f64 = 0.9;
 /// How tall a crown's billow is beside its width: the least and the most.
 const BILLOW_UP: (f64, f64) = (0.75, 0.95);
 
+/// How far a hawthorn's crown drawn as one billow reaches across, as a share of its
+/// width: the crown's several billows leave gaps between them, and one billow that
+/// covered their full spread would stand wider than they do seen from the side. A
+/// tree's crown is a spread of leaves and not a ball, so it keeps its full width.
+const ONE_BILLOW_ACROSS: f64 = 0.8;
+
 /// Adds what stands out of the hedge at `place` metres along: its stems or trunk as
 /// solids, its collider, and returns the billows of its crown for the hedge to clothe.
 /// From far off the crown is fewer, larger billows of the same spread.
@@ -118,6 +124,7 @@ pub(super) fn grow_standout(
         ((radius.0 * grown, radius.1 * grown), radius.1),
         count,
         HAWTHORN_SHRUB,
+        ONE_BILLOW_ACROSS,
         chance,
       )
     }
@@ -163,6 +170,7 @@ pub(super) fn grow_standout(
         ((radius.0 * grown, radius.1 * grown), radius.1),
         count,
         TREE_SHRUB,
+        1.0,
         chance,
       )
     }
@@ -196,6 +204,7 @@ fn crown_billows(
   (radius, largest): ((f64, f64), f64),
   count: usize,
   shrub: usize,
+  one_across: f64,
   chance: &mut Chance,
 ) -> Vec<Billow> {
   let reach_out = spread.0 * CROWN_SCATTER.0;
@@ -223,7 +232,11 @@ fn crown_billows(
             chance.about(spread.1 * CROWN_SCATTER.1) * share,
             angle.sin() * out,
           ),
-        reach: Vec3::new(size, size * chance.between(BILLOW_UP.0, BILLOW_UP.1), size),
+        reach: Vec3::new(
+          size,
+          size * chance.between(BILLOW_UP.0, BILLOW_UP.1),
+          if count == 1 { size * one_across } else { size },
+        ),
         shrub,
         seed: chance.seed(),
       }
