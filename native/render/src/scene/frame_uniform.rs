@@ -11,6 +11,7 @@ use super::light_list::LightList;
 use super::scene_air::SceneAir;
 use super::target_shape::TargetShape;
 use crate::camera::{Camera, NEAR_METERS};
+use crate::flame::FLAME_CLOCK_SECONDS;
 use crate::narrow::narrow;
 use crate::post::scaled;
 use crate::shadow::ShadowMaps;
@@ -112,12 +113,13 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
   }
 }
 
-/// A read-only storage buffer the fragment stage reads: a list of the frame's lamps or
+/// A read-only storage buffer the vertex and fragment stages read: a list of the frame's lamps or
 /// rooms.
 fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
   wgpu::BindGroupLayoutEntry {
     binding,
-    visibility: wgpu::ShaderStages::FRAGMENT,
+    // The flames are placed from the lamps in their vertex shader (`flame/`).
+    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
     ty: wgpu::BindingType::Buffer {
       ty: wgpu::BufferBindingType::Storage { read_only: true },
       has_dynamic_offset: false,
@@ -274,7 +276,8 @@ impl FrameUniform {
 
   /// Sends this frame's camera, light, haze, wind, clouds and target size to the GPU, with
   /// the counts of the `lights` it lights with (`LightList::write`). `seconds` is how
-  /// long the wind has been blowing: the water's own clock. Returns the
+  /// long the wind has been blowing: the water's own clock. `screen_per_picture` is how many
+  /// of the screen's pixels one of the picture's spans along each side. Returns the
   /// camera's place on the map and the wind as they were sent, for the shadow maps' casters
   /// to be told the same.
   #[expect(
@@ -290,6 +293,7 @@ impl FrameUniform {
     shape: TargetShape,
     seconds: f64,
     lights: [u32; 4],
+    screen_per_picture: f64,
   ) -> ([f32; 4], [f32; 4]) {
     let light = Light::under(air);
     let (across, up_and_down) = Camera::half_extents(shape.aspect());
@@ -315,9 +319,14 @@ impl FrameUniform {
       place: padded([
         wrap_coord(camera.east_meters, width),
         wrap_coord(camera.south_meters, depth),
-        0.0,
+        seconds.rem_euclid(FLAME_CLOCK_SECONDS),
       ]),
-      lens: padded([across, up_and_down, NEAR_METERS]),
+      lens: [
+        narrow(across),
+        narrow(up_and_down),
+        narrow(NEAR_METERS),
+        narrow(screen_per_picture),
+      ],
       sun_direction: padded(air.daylight.light_direction),
       sun_light: padded(light.sun),
       sky_light: padded(light.sky),

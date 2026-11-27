@@ -2,14 +2,50 @@
 
 use models::{BuildingPlan, MarkerKind, Vec3, WallRef};
 use render::LitRoom;
-use rules::interiors::room_light::{DAY_IN_HEIGHT, DAY_IN_INSIDE};
+use rules::interiors::room_light::DAY_IN_INSIDE;
 
 use crate::game_error::GameError;
-use crate::land::{Land, Subject};
+use crate::land::{Land, Making, Subject};
 
-/// A room's box reaches this share of its walls' thickness into them: half, so that the
-/// wall's inside face is in the room and its outside face is not.
-const INTO_THE_WALLS: f64 = 0.5;
+/// The radius of a small flame's light, in meters: a candle's, a sconce's or a lamp's
+/// flame, two or three centimeters across its glow.
+const FLAME_SOURCE_RADIUS: f64 = 0.03;
+
+/// The radius of a street lamp's light, in meters: the glass of a lantern, about sixteen
+/// centimeters across, glows as a whole.
+const STREET_SOURCE_RADIUS: f64 = 0.08;
+
+/// A flame this strong or stronger, as three.js counts a light, is a fire on a hearth or in
+/// a brazier (13 in the models), and a weaker one a candle's, a sconce's or a lamp's (1.6
+/// to 4).
+const FIRE_FROM_POWER: f64 = 8.0;
+
+/// How wide and tall a fire's flames are, in meters: a hearth's fire bed is about half a
+/// meter across and its flames rise about as high.
+const FIRE_FLAME: [f64; 2] = [0.5, 0.45];
+
+/// How wide and tall a small flame is, in meters: a candle's is about a centimeter across
+/// and three and a half tall.
+const SMALL_FLAME: [f64; 2] = [0.012, 0.035];
+
+/// How wide and tall the flame in a lantern is, in meters: an oil lamp's wick flame.
+const LANTERN_FLAME: [f64; 2] = [0.02, 0.05];
+
+/// How wide and tall the flame of a light of `power` is, in meters.
+fn flame_of(power: f64) -> [f64; 2] {
+  if power >= FIRE_FROM_POWER {
+    FIRE_FLAME
+  } else {
+    SMALL_FLAME
+  }
+}
+
+/// A room's box reaches this share of its walls' thickness into them: all of it, so that
+/// the sides of a doorway or a window's opening, as deep as the wall, are the room's and
+/// lit by its light (a keep's walls are thick enough that half left a door's recess lit by
+/// the moon); the wall's outside face is still the street's, as the shaders count only a
+/// surface that faces into a room as its own (`room_of_surface` in glossy.wgsl).
+const INTO_THE_WALLS: f64 = 1.0;
 
 /// What a lamp is, which says how its brightness goes with the hour.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,6 +80,10 @@ pub(super) struct ListedLamp {
   pub(super) kind: LampKind,
   /// The room it lights, as a place in the list of rooms, or `None` out of doors.
   pub(super) room: Option<usize>,
+  /// How large its source is, as a ball's radius in meters (`render::Lamp::radius`).
+  pub(super) radius: f64,
+  /// How wide and tall its flame is, in meters, 0 for none (`render::Lamp::flame`).
+  pub(super) flame: [f64; 2],
 }
 
 /// One building's rooms on the map, and how to tell which holds a point.
@@ -70,24 +110,29 @@ impl PlacedBuilding<'_> {
   }
 
   /// Which of the plan's rooms holds the building's own point `local`, if any: the room of
-  /// that storey whose floor it is over.
+  /// that storey whose floor it is over, reaching as far into its walls as its lit box does
+  /// (`INTO_THE_WALLS`), so that a lamp hung on a wall, whose light comes from at or just
+  /// inside the wall's face, is the room's and not taken for a lamp of the street.
   fn room_holding(&self, local: Vec3) -> Option<usize> {
     let plan = self.plan;
+    let into = plan.wall_thickness * INTO_THE_WALLS;
 
     plan.rooms.iter().position(|room| {
       let floor = plan.floor_level(room.storey);
 
-      local.y >= floor
-        && local.y <= floor + plan.headroom(room.storey)
-        && (room.west..=room.east).contains(&local.x)
-        && (room.north..=room.south).contains(&local.z)
+      local.y >= floor - into
+        && local.y <= floor + plan.headroom(room.storey) + into
+        && (room.west - into..=room.east + into).contains(&local.x)
+        && (room.north - into..=room.south + into).contains(&local.z)
     })
   }
 }
 
 /// The rooms of every building within `reach` meters of (`x`, `z`) on `land`'s map, the
 /// nearest first, with the lamps that light them and those out of doors; at most `most`
-/// rooms are kept, and a lamp of a room left out is left out with it.
+/// rooms are kept, and a lamp of a room left out is left out with it. Only what the chunk
+/// builder's threads have built is listed (`Making::OnlyBuilt`); the last part of the
+/// answer is false when something was left out for that, to be listed again soon.
 ///
 /// # Errors
 ///
@@ -97,14 +142,17 @@ pub(super) fn listed_lights(
   (x, z): (f64, f64),
   reach: f64,
   most: usize,
-) -> Result<(Vec<LitRoom>, Vec<ListedLamp>), GameError> {
+) -> Result<(Vec<LitRoom>, Vec<ListedLamp>, bool), GameError> {
   let tile = land.world().manifest.tile_size_meters;
   let mut rooms: Vec<(f64, LitRoom)> = Vec::new();
   let mut lamps: Vec<(f64, ListedLamp, Option<usize>)> = Vec::new();
-  let markers = land.markers_near(x / tile, z / tile, reach)?;
+  let markers = land.markers_near_by(x / tile, z / tile, reach, Making::OnlyBuilt)?;
+  let sites = land.sites_near_by(x, z, reach, Making::OnlyBuilt)?;
+  let whole = markers.whole && sites.whole;
+  let markers = markers.items;
   let mut street = 0.0;
 
-  for near in land.sites_near(x, z, reach)? {
+  for near in sites.items {
     for (standing, stood) in near.site.standings.iter().enumerate() {
       let Subject::Building { plan, .. } = &stood.subject else {
         continue;
@@ -137,6 +185,8 @@ pub(super) fn listed_lights(
               (room.south - room.north) / 2.0 + into,
             ],
             turn: stood.turn,
+            wall: plan.wall_thickness,
+            all_round: 1.0,
           },
         ));
       }
@@ -171,6 +221,8 @@ pub(super) fn listed_lights(
               sleepers,
             },
             room: None,
+            radius: FLAME_SOURCE_RADIUS,
+            flame: flame_of(power),
           },
           Some(first_room + room),
         ));
@@ -197,6 +249,8 @@ pub(super) fn listed_lights(
           power,
           kind: LampKind::Street { index: street },
           room: None,
+          radius: STREET_SOURCE_RADIUS,
+          flame: LANTERN_FLAME,
         },
         None,
       ));
@@ -233,11 +287,15 @@ pub(super) fn listed_lights(
     })
     .collect();
 
-  Ok((order.into_iter().map(|at| rooms[at].1).collect(), lamps))
+  Ok((
+    order.into_iter().map(|at| rooms[at].1).collect(),
+    lamps,
+    whole,
+  ))
 }
 
 /// Adds the day coming in at each room's largest opening in an outside wall: a lamp
-/// [`DAY_IN_INSIDE`] in from it and [`DAY_IN_HEIGHT`] above the floor, as the browser
+/// [`DAY_IN_INSIDE`] in from it and level with its middle, much as the browser
 /// version hangs one inside a room's door. `first_room` is the place of the building's
 /// first room in the list being made; distances are from (`x`, `z`).
 fn day_at_openings(
@@ -248,7 +306,7 @@ fn day_at_openings(
   lamps: &mut Vec<(f64, ListedLamp, Option<usize>)>,
 ) {
   let plan = building.plan;
-  let mut largest: Vec<Option<(f64, Vec3)>> = vec![None; plan.rooms.len()];
+  let mut largest: Vec<Option<(f64, Vec3, f64)>> = vec![None; plan.rooms.len()];
 
   for opening in plan
     .openings
@@ -259,23 +317,29 @@ fn day_at_openings(
       continue;
     };
     let inward = frame.z * -(plan.wall_thickness / 2.0 + DAY_IN_INSIDE);
+    // The day comes in through the whole opening, so its light hangs level with the
+    // opening's middle. The browser version's height
+    // (`rules::interiors::room_light::DAY_IN_HEIGHT`) is for its own rooms; in a cottage it
+    // put the light a hand under the ceiling, which it burnt to a bright spot.
+    let middle = opening.sill + opening.height / 2.0;
     let at = frame.origin
       + inward
-      + Vec3::Y * (plan.floor_level(opening.storey) + DAY_IN_HEIGHT - frame.origin.y);
+      + Vec3::Y * (plan.floor_level(opening.storey) + middle - frame.origin.y);
     let Some(room) = building.room_holding(at) else {
       continue;
     };
     let size = opening.width * opening.height;
 
     if let Some(slot) = largest.get_mut(room)
-      && slot.is_none_or(|(kept, _)| size > kept)
+      && slot.is_none_or(|(kept, _, _)| size > kept)
     {
-      *slot = Some((size, at));
+      // The day comes in through the whole opening: a source as wide as its narrower side.
+      *slot = Some((size, at, opening.width.min(opening.height) / 2.0));
     }
   }
 
   for (room, chosen) in largest.into_iter().enumerate() {
-    let Some((_, at)) = chosen else {
+    let Some((_, at, radius)) = chosen else {
       continue;
     };
     let at = building.placed(at);
@@ -288,6 +352,8 @@ fn day_at_openings(
         power: 0.0,
         kind: LampKind::Day,
         room: None,
+        radius,
+        flame: [0.0; 2],
       },
       Some(first_room + room),
     ));

@@ -4,5 +4,5 @@
 mod townsfolk_walks;
 mod townsperson;
 
-pub use townsfolk_walks::TownsfolkWalks;
+pub use townsfolk_walks::{HAIR, SKIN, TUNICS, TownsfolkWalks};
 pub use townsperson::Townsperson;

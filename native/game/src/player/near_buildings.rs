@@ -6,7 +6,7 @@ use models::{BuildingPlan, Collider, Motion, Vec3};
 use world::js_number::hypot;
 
 use crate::game_error::GameError;
-use crate::land::{Land, Mover, MoverKey, Subject};
+use crate::land::{Land, Making, Mover, MoverKey, Subject};
 
 /// How far the avatar moves before the buildings round it are listed again, in meters:
 /// a few seconds' walk, so listing them is never a frame's work twice running.
@@ -155,7 +155,12 @@ impl NearBuildings {
 
     self.buildings.clear();
 
-    for near in land.sites_near(east, south, reach)? {
+    // Only what the chunk builder's threads have built: the rest is listed once a step
+    // finds it built.
+    let sites = land.sites_near_by(east, south, reach, Making::OnlyBuilt)?;
+    let doors = land.movers_near_by(east / tile, south / tile, reach, Making::OnlyBuilt)?;
+
+    for near in sites.items {
       for stood in &near.site.standings {
         if let Subject::Building { plan, .. } = &stood.subject {
           let place = [stood.x + near.shift.0, stood.y, stood.z + near.shift.1];
@@ -171,13 +176,13 @@ impl NearBuildings {
       }
     }
 
-    self.doors = land
-      .movers_near(east / tile, south / tile, reach)?
+    self.doors = doors
+      .items
       .iter()
       .filter(|mover| matches!(mover.motion, Motion::Door { .. }))
       .filter_map(shut_leaf)
       .collect();
-    self.listed_at = Some((east, south));
+    self.listed_at = (sites.whole && doors.whole).then_some((east, south));
 
     Ok(())
   }

@@ -16,10 +16,12 @@ struct Frame {
   camera_position: vec4<f32>,
   // xy: the camera's place on the map, in meters east and south of its north-west corner,
   // within the map. A point `p` given relative to the camera's place is at `place.xy +
-  // p.xz` on the map, or a whole number of maps from there. zw are unused.
+  // p.xz` on the map, or a whole number of maps from there. z: the seconds flames flicker
+  // by, counting round every FLAME_CLOCK_SECONDS. w is unused.
   place: vec4<f32>,
   // x, y: tangents of half the angles the view spans across and up and down. z: nearest
-  // distance that is drawn, in meters. w is unused.
+  // distance that is drawn, in meters. w: how many of the screen's pixels one of the
+  // picture's spans along each side, 1 or more (`Scene::set_render_scale`).
   lens: vec4<f32>,
   // xyz: unit vector from the ground toward the sun, or the moon at night. w is unused.
   sun_direction: vec4<f32>,
@@ -78,7 +80,8 @@ struct Lamp {
   // rgb: what a matt white surface facing it one meter off sends back before it falls off.
   // w: the power its light falls off by.
   light_decay: vec4<f32>,
-  // x: the room it lights, or -1 out of doors.
+  // x: the room it lights, or -1 out of doors. y: the radius of its source, in meters.
+  // z, w: the width and height of its flame, in meters, 0 for none.
   room: vec4<f32>,
 }
 
@@ -90,6 +93,9 @@ struct Room {
   axes: vec4<f32>,
   // xyz: half its width, height and depth, in meters. w: how many lamps it has.
   half: vec4<f32>,
+  // x: how thick its walls are, in meters. y: how much of its full light all round it has,
+  // 0-1. zw are unused.
+  wall: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

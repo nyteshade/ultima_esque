@@ -2,7 +2,8 @@
 //! No GPU: the renderer asks [`Land`] chunk by chunk from its builder threads.
 //!
 //! - `model_book.rs`: [`ModelBook`], every model under one number, built the first time
-//!   it is asked for.
+//!   it is asked for; `making.rs`: [`Making`], whether a question may build what is
+//!   missing; `found.rs`: [`Found`], an answer from what is built and whether it was all.
 //! - `land.rs`: [`Land`], what stands in each chunk of a world, where a landmark has
 //!   built on the ground, and the moving parts and marked points near a place.
 //! - `new_scene.rs`: [`new_scene`], the scene of a world with its land on it.
@@ -37,12 +38,14 @@ mod chunk_fixtures;
 mod chunk_props;
 mod footing;
 mod footing_report;
+mod found;
 mod ground;
 mod indoor_floors;
 mod land;
 mod land_solids;
 mod landmark_site;
 mod landmark_view;
+mod making;
 mod model_book;
 mod model_view;
 mod mover;
@@ -65,11 +68,13 @@ mod subject;
 pub use built::{BridgeDeck, DoorSteps, Plinth, WallStretch};
 pub use footing::{DRY_ABOVE_SEA, FOOTING_STONE, Flight, Footing, MOST_FALL, PLINTH_PROUD, Unfit};
 pub use footing_report::FootingReport;
+pub use found::Found;
 pub use ground::GroundSpan;
 pub use land::{Land, PROP_CLEAR, SITE_REACH};
 pub use land_solids::LandSolids;
-pub use landmark_site::LandmarkSite;
+pub use landmark_site::{LandmarkSite, SiteGrounds};
 pub use landmark_view::{at_landmark, list_landmarks};
+pub use making::Making;
 pub use model_book::ModelBook;
 pub use model_view::{ModelView, model_view};
 pub use mover::{Mover, MoverKey};
@@ -77,6 +82,7 @@ pub use mover_turns::MoverTurns;
 pub use near_site::NearSite;
 pub use new_scene::new_scene;
 pub use placed_marker::PlacedMarker;
+pub(crate) use quaternion::{about, after};
 pub use solid_chunk::SolidChunk;
 pub use solid_ground::BuiltGround;
 pub use solid_hit::SolidHit;

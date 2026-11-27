@@ -16,7 +16,7 @@ const PAUSE_LINE: &str = "mouse: let go with Escape, and the world runs on. Clic
 const UNBOUND_LINE: &str = "mouse: the buttons do nothing yet; the click was taken by the game and went nowhere \
                             else";
 
-impl App {
+impl App<'_> {
   /// Tells the mouse rule what happened and does what it decides: takes the mouse, lets it
   /// go, or ends the run.
   pub(super) fn mouse_cue(&mut self, event_loop: &ActiveEventLoop, cue: MouseCue) {

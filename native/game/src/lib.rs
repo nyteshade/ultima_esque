@@ -33,6 +33,10 @@
 //!   seen from a place on the wrapping map. [`Mover`], [`MoverKey`] and [`MoverTurns`] are the
 //!   parts that turn, [`PlacedMarker`] a model's marked point, and [`at_landmark`] with
 //!   [`list_landmarks`] is `--landmark`.
+//! - `life/`: [`LifeRun`], everything alive in the world, stepped once a frame from a
+//!   [`LifeMoment`]: [`WildLife`], [`RoadLife`] with its [`CampFire`]s, [`SeaLife`],
+//!   [`WorkingLife`], [`TownLife`], [`Households`], [`DungeonLife`]; [`Look`] and [`hex_color`], what a
+//!   person wears; [`FigureGaits`]; [`Hail`], who E speaks to; [`turned_yxz`].
 //! - `options/`: [`Options`], [`LandOptions`], [`SoundOptions`], [`Mode`], [`ViewKind`], [`WeatherOptions`] and [`USAGE`]: the command
 //!   line.
 //! - `starting_camera.rs`: [`starting_camera`], where the free camera starts.
@@ -66,12 +70,14 @@ mod day_passes;
 mod detail_governor;
 mod frame_budget;
 mod frame_limit;
+mod frame_steps;
 mod frame_target;
 mod game_error;
 mod gates;
 mod grass_focus;
 mod hud;
 mod land;
+mod life;
 mod lights;
 mod main_display;
 mod options;
@@ -95,6 +101,7 @@ pub use day_passes::day_passes;
 pub use detail_governor::DetailGovernor;
 pub use frame_budget::FrameBudget;
 pub use frame_limit::FrameLimit;
+pub use frame_steps::{FrameSteps, LOGGED_FROM_MILLISECONDS};
 pub use frame_target::{Display, FrameTarget, TargetSource};
 pub use game_error::GameError;
 pub use gates::{GateFrame, GateSight, GateWalk};
@@ -102,10 +109,14 @@ pub use grass_focus::grass_focus;
 pub use hud::{GameHud, HELP_TEXT, HudFacts, PICTURE_SCALE, building_words, room_path, room_word};
 pub use land::{
   BridgeDeck, BuiltGround, DRY_ABOVE_SEA, DoorSteps, FOOTING_STONE, Flight, Footing, FootingReport,
-  GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, ModelBook, ModelView, Mover, MoverKey,
-  MoverTurns, NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth, SITE_REACH, SolidChunk,
-  SolidHit, SolidOutline, Standing, Subject, Unfit, Walker, WallStretch, at_landmark, land_solids,
-  list_landmarks, model_view, new_scene, shared_land,
+  Found, GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, Making, ModelBook, ModelView,
+  Mover, MoverKey, MoverTurns, NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth,
+  SITE_REACH, SolidChunk, SolidHit, SolidOutline, Standing, Subject, Unfit, Walker, WallStretch,
+  at_landmark, land_solids, list_landmarks, model_view, new_scene, shared_land,
+};
+pub use life::{
+  CampFire, DungeonLife, DungeonView, FigureGaits, Hail, Households, LifeMoment, LifeRun, Look,
+  RoadLife, SeaLife, TownLife, WildLife, WorkingLife, below_landmark, hex_color, turned_yxz,
 };
 pub use lights::RoomLights;
 pub use main_display::main_display_millihertz;
@@ -128,5 +139,6 @@ pub use starting_camera::starting_camera;
 pub use weather::{ChimneySmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame};
 pub use window::{
   BOOST_METERS_PER_SECOND, Command, FlyControls, FlyKey, FrameMeter, FrameSummary, HeldKeys, Key,
-  KeyBindings, MouseAction, MouseCue, MouseHold, run_window,
+  KeyBindings, MOST_WINDOW_PIXELS, MouseAction, MouseCue, MouseHold, fitted_render_scale,
+  run_window,
 };

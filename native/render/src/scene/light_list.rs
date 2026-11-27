@@ -23,7 +23,8 @@ struct GpuLamp {
   /// rgb: its colour times its strength over pi, what a matt white surface facing it one
   /// meter off sends back before it falls off. w: the power its light falls off by.
   light_decay: [f32; 4],
-  /// x: the room it lights, as a place in the rooms, or -1 out of doors. yzw are unused.
+  /// x: the room it lights, as a place in the rooms, or -1 out of doors. y: the radius of
+  /// its source, in meters. z, w: the width and height of its flame, in meters, 0 for none.
   room: [f32; 4],
 }
 
@@ -38,6 +39,9 @@ struct GpuRoom {
   axes: [f32; 4],
   /// xyz: half its width, height and depth, in meters. w: how many lamps it has.
   half: [f32; 4],
+  /// x: how thick its walls are, in meters. y: how much of its full light all round it
+  /// has, 0-1. zw are unused.
+  wall: [f32; 4],
 }
 
 /// The frame's lamps and rooms, in the two storage buffers group 0 of every picture's
@@ -147,6 +151,7 @@ impl LightList {
           narrow(room.half[2]),
           exact(count),
         ],
+        wall: [narrow(room.wall), narrow(room.all_round), 0.0, 0.0],
       };
     }
 
@@ -168,9 +173,9 @@ impl LightList {
             .room
             .and_then(|room| u16::try_from(room).ok())
             .map_or(-1.0, f32::from),
-          0.0,
-          0.0,
-          0.0,
+          narrow(lamp.radius),
+          narrow(lamp.flame[0]),
+          narrow(lamp.flame[1]),
         ],
       };
     }

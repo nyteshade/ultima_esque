@@ -34,10 +34,12 @@ pub fn run(arguments: impl Iterator<Item = String>) -> Result<(), GameError> {
     Mode::Bench {
       route,
       in_window: false,
-    } => offscreen_bench(&options, route),
+      part_by_part,
+    } => offscreen_bench(&options, route, *part_by_part),
     Mode::Bench {
       route,
       in_window: true,
+      ..
     } => run_window(&options, Some(route)),
     Mode::Play => run_window(&options, None),
     Mode::RenderSound(output) => render_sound(&options, output),

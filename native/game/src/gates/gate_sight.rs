@@ -67,13 +67,16 @@ impl GateSight {
     let turned = landmark
       .and_then(|index| world.manifest.landmarks.get(index))
       .map_or(0.0, |landmark| landmark.rotation);
+    // A waystone the chunk builder's threads have not laid out yet keeps the rule's height
+    // until they have.
     let stood = match (&self.land, landmark) {
-      (Some(land), Some(index)) => land
-        .site(index)?
-        .standings
-        .iter()
-        .find(|stood| matches!(stood.subject, Subject::Monument(Monument::Waystone)))
-        .map(|stood| (stood.y + GATE_LIFT, stood.turn)),
+      (Some(land), Some(index)) => land.site_built(index).and_then(|site| {
+        site
+          .standings
+          .iter()
+          .find(|stood| matches!(stood.subject, Subject::Monument(Monument::Waystone)))
+          .map(|stood| (stood.y + GATE_LIFT, stood.turn))
+      }),
       _ => None,
     };
     let (height, turn) = stood.unwrap_or((height, turned));

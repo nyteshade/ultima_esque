@@ -4,7 +4,7 @@ use models::Vec3;
 
 /// The turn `second` after the turn `first`, as one turn: the product of the two.
 #[must_use]
-pub(super) fn after(second: [f64; 4], first: [f64; 4]) -> [f64; 4] {
+pub(crate) fn after(second: [f64; 4], first: [f64; 4]) -> [f64; 4] {
   let ([ax, ay, az, aw], [bx, by, bz, bw]) = (second, first);
 
   [
@@ -18,7 +18,7 @@ pub(super) fn after(second: [f64; 4], first: [f64; 4]) -> [f64; 4] {
 /// The turn of `angle` radians about `axis` (one metre long), by the right-hand rule:
 /// what three.js's `setFromAxisAngle` gives.
 #[must_use]
-pub(super) fn about(axis: Vec3, angle: f64) -> [f64; 4] {
+pub(crate) fn about(axis: Vec3, angle: f64) -> [f64; 4] {
   let (sin, cos) = (angle / 2.0).sin_cos();
 
   [axis.x * sin, axis.y * sin, axis.z * sin, cos]

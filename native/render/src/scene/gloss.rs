@@ -35,6 +35,13 @@ const LEAST_SHADOWING: f32 = 1e-6;
 /// millimeter, far nearer than any surface stands to a flame.
 const LAMP_NEAREST_METERS: f32 = 0.001;
 
+/// How far a surface within a wall's thickness of a room's side must face out through that
+/// side to be taken as the wall's outside face and lit as out of doors: the cosine of the
+/// angle between its normal and the side's, here 60 degrees. A wall's faces are square to
+/// it (cosine 1), the sides of a window's opening run across it (cosine 0), and anything
+/// between that leans out more than it lies along is outside.
+const ROOM_FACES_OUT: f32 = 0.5;
+
 /// The figures glossy.wgsl needs, as WGSL `const` lines.
 pub(crate) fn gloss_constants() -> Vec<WgslConstant> {
   vec![
@@ -46,6 +53,7 @@ pub(crate) fn gloss_constants() -> Vec<WgslConstant> {
     WgslConstant::F32("PI", std::f32::consts::PI),
     WgslConstant::F32("LAMP_NEAREST_METERS", LAMP_NEAREST_METERS),
     WgslConstant::F32("LAMP_NEAREST_FALLOFF", narrow(NEAREST_FALLOFF)),
+    WgslConstant::F32("ROOM_FACES_OUT", ROOM_FACES_OUT),
     // What a matt white surface sends back of the room's light all round, facing up and
     // facing down: its strength over pi, as `Light` sets the sky's.
     WgslConstant::Vec3(

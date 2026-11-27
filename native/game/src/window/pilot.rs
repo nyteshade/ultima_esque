@@ -71,6 +71,15 @@ impl Pilot {
     }
   }
 
+  /// Whether the avatar is in the air, where nobody of the open world is spoken to. A
+  /// route's avatar never speaks.
+  pub(super) fn flying(&self) -> bool {
+    match self {
+      Self::Player(player) => player.player().avatar().flying,
+      Self::Route { .. } => true,
+    }
+  }
+
   /// What the readout is told of whoever this frame, `view`, follows: the player's avatar
   /// (whether or not the free camera is flying), the avatar a route walks, or the camera
   /// a route flies, in a picture whose width over height is `aspect` on a map of

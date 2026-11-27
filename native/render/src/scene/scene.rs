@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use models::LodChain;
 use world::World;
 
 use super::depth_buffer::DepthBuffer;
 use super::frame_uniform::FrameUniform;
+use super::ground_readiness::GroundReadiness;
 use super::hdr_target::HdrTarget;
 use super::light_list::LightList;
 use super::scene_frame::SceneFrame;
@@ -15,17 +15,18 @@ use super::target_shape::TargetShape;
 use crate::camera::{Camera, Frustum};
 use crate::detail::{HazeClarity, ViewScale};
 use crate::figure::FigureRenderer;
+use crate::flame::FlameRenderer;
 use crate::gate::GateRenderer;
 use crate::gpu::Gpu;
 use crate::grass::{GrassRenderer, GrassView};
-use crate::overlay::{OverlayRenderer, TextPanel};
+use crate::overlay::OverlayRenderer;
 use crate::post::{BloomPass, OcclusionPass, OutputPass};
 use crate::render_error::RenderError;
 use crate::shadow::{ShadowMaps, shadow_cascades, shadow_reach};
 use crate::sky::SkyRenderer;
 use crate::terrain::TerrainRenderer;
 use crate::things::ThingLevels;
-use crate::things::{ModelId, SeenFrom, ThingSource, ThingsRenderer, ThingsView};
+use crate::things::{SeenFrom, ThingSource, ThingsRenderer, ThingsView};
 use crate::water::{SeaFigures, SeaGroup, WaterRenderer};
 use crate::weather::{CloudMap, WeatherRenderer};
 
@@ -48,12 +49,14 @@ pub struct Scene {
   /// The water's clock at the last frame prepared, in seconds: what a change of level of
   /// detail moves on by. `None` before the first frame.
   last_seconds: Option<f64>,
-  /// The avatar.
+  /// The avatar, and everyone and everything else alive.
   pub(super) figure: FigureRenderer,
   /// The sky.
   pub(super) sky: SkyRenderer,
   /// The gates of light at the waystones.
   pub(super) gates: GateRenderer,
+  /// The flames of the frame's lamps, and how many lamps the frame lights with.
+  pub(super) flames: (FlameRenderer, u32),
   /// The sea of this world as plain numbers.
   sea_figures: SeaFigures,
   /// What the ground's and the water's shaders are told of the sea, and the textures both
@@ -81,8 +84,13 @@ pub struct Scene {
   pub(super) bloom: BloomPass,
   /// Brings the picture onto the screen.
   pub(super) output: OutputPass,
-  /// The size and format of the target this scene draws into.
+  /// The size of the picture as it is drawn, before it is brought up to the screen's size:
+  /// the screen's, or a share of it (`render_scale`). Every pass but the last draws at it.
   pub(super) shape: TargetShape,
+  /// The size and format of the target this scene draws into.
+  pub(super) screen: TargetShape,
+  /// What share of the screen's size the picture is drawn at, along each side, 0-1.
+  pub(super) render_scale: f64,
 }
 
 impl Scene {
@@ -116,6 +124,7 @@ impl Scene {
     let terrain = TerrainRenderer::new(gpu, world, &frame, &shadows, &sea, &sea_figures, things)?;
     let sky = SkyRenderer::new(gpu, &frame);
     let gates = GateRenderer::new(gpu, &frame);
+    let flames = (FlameRenderer::new(gpu, &frame), 0);
     let weather = WeatherRenderer::new(gpu, &frame);
     let overlay = OverlayRenderer::new(gpu, &frame, shape.format);
     let picture = HdrTarget::new(device, shape.width, shape.height);
@@ -151,6 +160,7 @@ impl Scene {
       figure,
       sky,
       gates,
+      flames,
       sea_figures,
       sea,
       water,
@@ -164,6 +174,8 @@ impl Scene {
       bloom,
       output,
       shape,
+      screen: shape,
+      render_scale: 1.0,
     })
   }
 
@@ -173,7 +185,11 @@ impl Scene {
   /// # Errors
   ///
   /// [`RenderError::Gpu`] if wgpu rejected a picture of the new size.
-  pub fn resize(&mut self, gpu: &Gpu, shape: TargetShape) -> Result<(), RenderError> {
+  pub fn resize(&mut self, gpu: &Gpu, screen: TargetShape) -> Result<(), RenderError> {
+    let shape = screen.scaled(self.render_scale);
+
+    self.screen = screen;
+
     if shape != self.shape {
       let device = &gpu.device;
       let size = (shape.width, shape.height);
@@ -216,10 +232,18 @@ impl Scene {
         .terrain
         .take_in(gpu, camera, air.fog.far_meters, frame.ground)?;
     for (position, things) in self.terrain.take_things() {
-      self.things.keep(gpu, position, things);
+      self.things.keep(position, things);
     }
 
     self.things.let_go(|position| self.terrain.holds(position));
+
+    let uploads = self
+      .things
+      .upload_models(gpu, frame.ground == GroundReadiness::WholeView)?;
+
+    report.models_uploaded = uploads.models;
+    report.model_bytes_uploaded = uploads.bytes;
+    report.model_upload_microseconds = uploads.microseconds;
     let (models, model_bytes) = self.things.models_held();
 
     report.models_held = u32::try_from(models).unwrap_or(u32::MAX);
@@ -228,7 +252,7 @@ impl Scene {
     let (figure_triangles, span) =
       self
         .figure
-        .prepare(gpu, camera, frame.figure, self.things.span(ground));
+        .prepare(gpu, frame, self.shape, self.things.span(ground));
     // What the camera looks at: as far ahead as the camera rig keeps the avatar.
     let [ahead_east, ahead_up, ahead_south] =
       camera.forward().map(|part| part * air.view_distance_meters);
@@ -242,6 +266,7 @@ impl Scene {
       ShadowMaps::map_texels(),
     );
 
+    report.draw_calls += self.figure.draw_count();
     report.triangles_drawn += figure_triangles
       + self
         .water
@@ -322,6 +347,8 @@ impl Scene {
       frame.lamps,
       frame.rooms,
     );
+
+    self.flames.1 = counts[0];
     let (place, wind) = self.frame.write(
       &gpu.queue,
       camera,
@@ -330,6 +357,7 @@ impl Scene {
       self.shape,
       seconds,
       counts,
+      f64::from(self.screen.height) / f64::from(self.shape.height),
     );
 
     self.shadows.write(&gpu.queue, &cascades, place, wind);
@@ -344,49 +372,5 @@ impl Scene {
     gpu.check_errors()?;
 
     Ok(report)
-  }
-
-  /// Replaces the panels of text shown over the picture, sized for a display of `scale`
-  /// pixels per CSS pixel: the window's own scale factor, 2 on a Retina display. No panels
-  /// shows nothing.
-  pub fn show_text(&mut self, gpu: &Gpu, panels: &[TextPanel], scale: f64) {
-    self
-      .overlay
-      .show(gpu, panels, self.shape.width, self.shape.height, scale);
-  }
-
-  /// How many copies of models, and how many triangles of them, the last frame drawn put
-  /// into the picture once what the frame before hid was left out: read back from the GPU,
-  /// blocking until it has finished. For a bench with no window, between frames; what a
-  /// frame chose before culling is in its [`SceneReport`].
-  ///
-  /// # Errors
-  ///
-  /// Any error of waiting for the GPU or reading the counts back.
-  pub fn kept_after_culling(&self, gpu: &Gpu) -> Result<(u64, u64), RenderError> {
-    self.things.kept_after_culling(gpu)
-  }
-
-  /// Hands over a model for the frame's loose things to be drawn from
-  /// (`SceneFrame::loose`), under the number they name it by. A number already taken keeps
-  /// the model it has.
-  ///
-  /// # Errors
-  ///
-  /// [`RenderError::Gpu`] if wgpu rejected the upload.
-  pub fn add_model(&mut self, gpu: &Gpu, id: ModelId, chain: &LodChain) -> Result<(), RenderError> {
-    let store = self.things.store_mut();
-
-    store.add(gpu, id, chain);
-    store.pin(id);
-
-    gpu.check_errors()
-  }
-
-  /// Sets how far off each level of detail of what stands on the land is kept: 1 changes
-  /// level where the models were built to change, 2 keeps each level out to twice the
-  /// distance (`ThingLevels::new`).
-  pub fn set_detail(&mut self, detail: f64) {
-    self.things.set_detail(detail);
   }
 }

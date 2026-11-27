@@ -26,6 +26,19 @@ const LISTED_REACH: f64 = 120.0;
 /// walks through a building.
 const LISTED_AGAIN_AFTER: f64 = 6.0;
 
+/// The strength of lamps, as three.js counts a light, for each square meter of a room's
+/// floor that lights the room all round as fully as the browser version's room light
+/// (`rules::interiors::room_light::ROOM_AMBIENT` and `ROOM_HEMISPHERE`): a cottage's
+/// hearth (13) over its 25 square meters, or a tap room's hearth and candles (about 20)
+/// over 80, light their rooms fully; a great hall of 360 square meters by its hearth,
+/// chandelier and candles (about 32) is lit a third as much all round.
+const FULL_LIGHT_PER_SQUARE_METER: f64 = 0.25;
+
+/// The least a room is lit all round, as a share of full: a room with no lamp lit and no
+/// day coming in is all but dark, lit by what the night lets through its windows and what
+/// spills in from its neighbours.
+const LEAST_ROOM_LIGHT: f64 = 0.04;
+
 /// The lamps and the rooms near the camera, each frame lit as the browser version lights
 /// a place (`renderer/interiors/build-plan.js`): flames that waver (`flicker_level`) and
 /// burn low while a household sleeps (`fires_fed`), the day at each room's largest opening
@@ -87,11 +100,12 @@ impl RoomLights {
     });
 
     if stale {
-      let (rooms, lamps) = listed_lights(land, (east, south), LISTED_REACH, MOST_ROOMS)?;
+      let (rooms, lamps, whole) = listed_lights(land, (east, south), LISTED_REACH, MOST_ROOMS)?;
 
       self.rooms = rooms;
       self.listed_lamps = lamps;
-      self.listed = Some((east, south));
+      // What was not built yet is listed when the frame after finds it built.
+      self.listed = whole.then_some((east, south));
     }
 
     let night = 1.0 - day;
@@ -100,18 +114,25 @@ impl RoomLights {
     self
       .lamps
       .extend(self.listed_lamps.iter().filter_map(|listed| {
-        let (power, reach, decay) = match listed.kind {
-          LampKind::Flame { index, sleepers } => (
-            listed.power * flicker_level(seconds, index) * fires_fed(sleepers, hour),
-            FLAME_REACH,
-            FLAME_DECAY,
-          ),
-          LampKind::Street { index } => (
-            street_lamp(seconds, index, night),
-            STREET_LAMP_REACH,
-            STREET_LAMP_DECAY,
-          ),
-          LampKind::Day => (door_daylight(day, sun), DAY_IN_REACH, DAY_IN_DECAY),
+        // Its strength now, how much of its full strength that is, its reach and falloff.
+        let (power, share, reach, decay) = match listed.kind {
+          LampKind::Flame { index, sleepers } => {
+            let share = flicker_level(seconds, index) * fires_fed(sleepers, hour);
+
+            (listed.power * share, share, FLAME_REACH, FLAME_DECAY)
+          }
+          LampKind::Street { index } => {
+            let full = street_lamp(seconds, index, 1.0);
+            let power = street_lamp(seconds, index, night);
+
+            (
+              power,
+              power / full.max(f64::MIN_POSITIVE),
+              STREET_LAMP_REACH,
+              STREET_LAMP_DECAY,
+            )
+          }
+          LampKind::Day => (door_daylight(day, sun), 1.0, DAY_IN_REACH, DAY_IN_DECAY),
         };
 
         (power > 0.0).then_some(Lamp {
@@ -121,8 +142,27 @@ impl RoomLights {
           reach,
           decay,
           room: listed.room,
+          radius: listed.radius,
+          // The flame grows and shrinks with the light it gives, as it wavers and as the
+          // fire is banked: its area with the light, so each side with the root of it.
+          flame: listed.flame.map(|side| side * share.max(0.0).sqrt()),
         })
       }));
+
+    // A room is lit all round by its own lamps' light, thrown back from its walls, floor and
+    // ceiling: as much as its lamps give for its floor's size.
+    for (place, room) in self.rooms.iter_mut().enumerate() {
+      let power: f64 = self
+        .lamps
+        .iter()
+        .filter(|lamp| lamp.room == Some(place))
+        .map(|lamp| lamp.power)
+        .sum();
+      let floor = (room.half[0] - room.wall) * (room.half[2] - room.wall) * 4.0;
+
+      room.all_round =
+        (power / (FULL_LIGHT_PER_SQUARE_METER * floor.max(1.0))).clamp(LEAST_ROOM_LIGHT, 1.0);
+    }
 
     Ok(())
   }

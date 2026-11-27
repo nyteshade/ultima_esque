@@ -57,7 +57,9 @@ impl Scene {
   /// light, in one pass; soft shadow and glow; then the picture for the screen with the
   /// overlay over it. Each part
   /// is timed when `timing` is given (see `PassTimer`). `target` must be a view of the
-  /// target this scene was made for.
+  /// target this scene was made for. `between` is called with the encoder after each part
+  /// but the last, and may hand what is recorded so far to the GPU and put a fresh encoder
+  /// in its place.
   ///
   /// The window and the picture file both come through here, so they draw the same frame.
   pub(crate) fn draw(
@@ -65,6 +67,22 @@ impl Scene {
     encoder: &mut wgpu::CommandEncoder,
     target: &wgpu::TextureView,
     timing: Option<&FrameTiming<'_>>,
+    between: &mut dyn FnMut(&mut wgpu::CommandEncoder),
+  ) {
+    self.draw_picture(encoder, timing, between);
+    between(encoder);
+    self.draw_output(encoder, target, timing);
+  }
+
+  /// Records every pass of the frame but the last: everything [`Scene::draw`] records up to
+  /// the picture for the screen, which needs nothing from the screen. A window records and
+  /// submits this before it asks the display for a frame to draw into, so the GPU is at
+  /// work on the frame while the display hands one over.
+  pub(crate) fn draw_picture(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    timing: Option<&FrameTiming<'_>>,
+    between: &mut dyn FnMut(&mut wgpu::CommandEncoder),
   ) {
     for cascade in 0..CASCADE_COUNT {
       if let Some(mut pass) = self.shadows.begin_pass(encoder, cascade, timing) {
@@ -72,10 +90,13 @@ impl Scene {
         self.things.draw_casters(&mut pass, cascade);
         self.figure.draw_caster(&mut pass);
       }
+
+      between(encoder);
     }
 
     // What the last frame's surfaces hid is left out of the picture before it is drawn.
-    self.things.cull(encoder);
+    self.things.cull(encoder, timing);
+    between(encoder);
 
     {
       let mut pass = self.picture_pass(
@@ -99,6 +120,9 @@ impl Scene {
         self.weather.draw_sky(&mut pass);
       }
 
+      // The flames of the lamps: light added to what is there, the sky too, so after it.
+      self.flames.0.draw(&mut pass, self.flames.1);
+
       // The gates are light added to what is there, the sky too. Neither they nor the water
       // write depth, so whichever is nearer the eye is drawn last. A gate stands on dry
       // land: from above the sea no water lies between it and the eye, and the sea beyond
@@ -121,11 +145,23 @@ impl Scene {
       self.weather.draw_over(&mut pass);
     }
 
+    between(encoder);
     self.occlusion.draw(encoder, &self.frame, timing);
+    between(encoder);
     // The picture's depth is what the next frame culls by.
-    self.things.remember_surfaces(encoder);
+    self.things.remember_surfaces(encoder, timing);
+    between(encoder);
     self.bloom.draw(encoder, timing);
+  }
 
+  /// Records the last pass of the frame: the picture for the screen, with the overlay over
+  /// it, into `target`.
+  pub(crate) fn draw_output(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
     let mut pass = self.output.begin(encoder, target, timing);
 
     pass.set_bind_group(0, &self.frame.bind_group, &[]);

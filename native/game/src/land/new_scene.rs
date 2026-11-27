@@ -27,6 +27,7 @@ pub fn new_scene(
   let mut scene = Scene::new(gpu, Arc::clone(world), shape, source)?;
 
   scene.set_detail(options.detail.starting());
+  scene.set_render_scale(gpu, options.render_scale.unwrap_or(1.0))?;
 
   Ok(scene)
 }

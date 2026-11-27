@@ -54,8 +54,12 @@ const NIGHT_TURNS_AT = 0.5
 export const GLOW_NEW_MOON = [0.22, 0.12, 0.62]
 export const GLOW_FULL_MOON = [0.78, 0.86, 1]
 
-/** How near a waystone the HUD speaks of its gate, in meters. */
-export const GATE_NOTICED_WITHIN = 14
+/**
+ * How near a waystone the HUD speaks of its gate, in meters: three tiles, about as far as
+ * its oval stands out from the ground round it in the middle zoom's view of eleven tiles.
+ * At 14 m a traveller looking straight at a gate a pace and a half off was told nothing.
+ */
+export const GATE_NOTICED_WITHIN = 30
 
 /**
  * @typedef {object} GateStone

@@ -52,6 +52,11 @@ sound = { path = "sound" }
 # Linux) and calls the mixer for each buffer. Named only by sound. 0.18 returns every stream
 # paused and reports all failures as one `Error` with a `kind()`.
 cpal = "0.18.2"
+# The system's own calls, for one thing: on macOS, setting the builder threads' quality of
+# service below the frame's own thread (`pthread_set_qos_class_self_np`), so building
+# chunks, models and grass never keeps the frame waiting for a processor. Named only by
+# render, and only on macOS. Already in the lock through wgpu and winit.
+libc = "0.2.191"
 # The command line is parsed by hand in game/src/options: about a dozen flags do not justify
 # a parser crate and its dependency tree.
 

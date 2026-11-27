@@ -66,7 +66,7 @@ pub(super) const BOOT_FORWARD: f64 = 0.06;
 /// Height of the hips above the soles, in meters: a thigh, a shin and what the boot adds
 /// under the ankle, so that the soles are at the figure's own zero, which is what is put
 /// on the ground. Same sum as `HIP_HEIGHT` in character.js.
-const HIP_HEIGHT: f64 = LEG_HALF + LEG_HALF + SOLE_BELOW_ANKLE;
+pub(super) const HIP_HEIGHT: f64 = LEG_HALF + LEG_HALF + SOLE_BELOW_ANKLE;
 /// Height of the shoulders above the soles, in meters. Same value as the `1.48`.
 const SHOULDER_HEIGHT: f64 = 1.48;
 /// How far each shoulder is from the middle of the body, in meters. Same value as
@@ -83,7 +83,7 @@ const CLOAK_BEHIND: f64 = -0.15;
 impl Joint {
   /// Where this joint is in [`JOINTS`].
   #[must_use]
-  pub fn index(self) -> usize {
+  pub const fn index(self) -> usize {
     match self {
       Self::Body => 0,
       Self::Hip0 => 1,

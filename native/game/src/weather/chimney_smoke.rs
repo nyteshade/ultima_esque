@@ -12,7 +12,7 @@ use rules::weather::DOWNWIND;
 use world::wrap::nearest_wrapped_delta;
 
 use crate::game_error::GameError;
-use crate::land::Land;
+use crate::land::{Land, Making};
 
 /// How far the camera moves before the chimneys round it are listed again, in meters: a
 /// few seconds' flight, so listing them is never a frame's work twice running.
@@ -96,7 +96,11 @@ impl ChimneySmoke {
       let mut last_landmark = None;
       let mut order = 0.0;
 
-      for marker in land.markers_near(east / tile, south / tile, wide)? {
+      // Only chimneys the chunk builder's threads have built: the rest are listed once a
+      // frame finds them built.
+      let found = land.markers_near_by(east / tile, south / tile, wide, Making::OnlyBuilt)?;
+
+      for marker in found.items {
         if marker.kind == MarkerKind::Smoke {
           if last_landmark != Some(marker.landmark) {
             last_landmark = Some(marker.landmark);
@@ -114,7 +118,7 @@ impl ChimneySmoke {
       }
 
       self.chimneys = chimneys;
-      self.listed = Some((east, south, wide));
+      self.listed = found.whole.then_some((east, south, wide));
     }
 
     self.opacity = smoke_opacity(smoke_strength(abed(hour)));

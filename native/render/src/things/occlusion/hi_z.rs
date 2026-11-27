@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::camera::NEAR_METERS;
 use crate::narrow::narrow;
+use crate::pass_timer::{FrameTiming, TimedPass, compute_writes_of};
 use crate::scene::HdrTarget;
 use crate::shader_source::{WgslConstant, shader_module};
 
@@ -274,10 +275,15 @@ impl HiZ {
 
   /// Records the building of every size from the picture's depth as it stands, and notes
   /// that frame `frame` is what it then holds.
-  pub(crate) fn build(&self, encoder: &mut wgpu::CommandEncoder, frame: u32) {
+  pub(crate) fn build(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    frame: u32,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
     let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
       label: Some("farthest surface pass"),
-      timestamp_writes: None,
+      timestamp_writes: compute_writes_of(timing, TimedPass::Depths),
     });
 
     for (level, (group, (width, height))) in self.steps.iter().enumerate() {

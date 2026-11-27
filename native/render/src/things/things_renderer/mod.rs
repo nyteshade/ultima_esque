@@ -1,6 +1,7 @@
 //! Things on the land on the GPU.
 //!
-//! - `things_renderer.rs`: `ThingsRenderer`, what it holds and how chunks' things come and go.
+//! - `things_renderer.rs`: `ThingsRenderer`, what it holds.
+//! - `keeping.rs`: how chunks' things come and go, their models uploaded a few a frame.
 //! - `pipelines.rs`: `ThingPipelines`, the four pipelines things are drawn with.
 //! - `choosing.rs`: which things each view draws this frame, and at which level of detail.
 //! - `bucket.rs`: `Buckets`, the copies of each model at each level a view draws.
@@ -11,6 +12,7 @@
 mod bucket;
 mod choosing;
 mod drawing;
+mod keeping;
 mod kept;
 mod pipelines;
 mod sending;

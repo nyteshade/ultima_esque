@@ -127,17 +127,26 @@ one of four levels of detail by its size on screen, dissolving from one to the n
                   regard to case, or by its start if only one begins so; one that matches
                   none lists them. `--landmark list` draws nothing and prints every
                   landmark with how its buildings were fitted to their ground.
+  --below         with --landmark a cave or ruins: look round the first level of the
+                  dungeon under it, its torches lit and its bats and rats about.
 
 The picture:
   --size WxH      size in pixels. Default 1920x1080 for a screenshot, 3456x2234 for a bench
                   with no window, and the system's choice for --windowed. Ignored in
                   fullscreen, which uses the display's own size.
+  --render-scale S  the share of the screen's size, along each side, the picture is drawn
+                  at before it is brought up to the screen's size, 0.33 to 1. Default: 1
+                  for a screenshot and a bench; in the window, as much as a 4K panel's
+                  3840x2160 pixels hold (a 4K display driven at 6400x3600 is drawn at 0.6).
   --windowed      an ordinary window instead of borderless fullscreen.
   --hud           with --screenshot: draw the text on screen over the picture as the window
                   shows it (the readout top left, the help line bottom left), sized for the
                   built-in Retina panel. The window always shows it; H hides it there.
   --no-vsync      present frames as soon as they are drawn instead of waiting for the display.
   --frames N      stop by itself after N frames (window and bench).
+  --pass-costs    with --bench and no window: hand the GPU each part of every frame alone and
+                  wait for it before the next, so each part's time is its own and not shared
+                  with the part it overlapped. The frames are slower; for measuring.
   --frame-log F   with --bench and no window: write one line per frame to the file F (frame
                   number, when it began by the system's clock and by the steady clock, CPU ms,
                   whole-frame ms, GPU ms of each pass, when the GPU began and ended the frame

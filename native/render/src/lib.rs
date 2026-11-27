@@ -18,6 +18,9 @@
 //!   [`soil_grain_pixel`], [`detail_map`], [`GrainSpans`].
 //! - `detail/`: [`DetailChooser`], [`ViewScale`] and [`HazeClarity`], the level of detail a
 //!   thing is drawn with from its size on screen and what the haze leaves of it.
+//! - `life/`: people, animals, birds, fish and flames, drawn by instance on their bones.
+//!   [`Living`], [`LivingPose`], [`BoneTurn`], [`bone_matrices`], [`LifeGpuVertex`].
+//! - `flame/`: the flame drawn at each of the frame's lamps that has one.
 //! - `figure/`: the avatar. [`FigureMesh`], [`FigureVertex`], [`FigurePlacement`], [`Solid`],
 //!   [`joint_transforms`].
 //! - `overlay/`: panels of text over the picture in a built-in font. [`TextPanel`],
@@ -57,13 +60,17 @@
 //! - `narrow.rs`: [`narrow`], the one place a double becomes an `f32`.
 //! - `shader_source.rs`: `shader_module`, which writes Rust constants into WGSL.
 //! - `srgb.rs` and `srgb.wgsl`: the sRGB curve as shaders read it, both ways.
+//! - `worker_priority.rs`: `yield_to_the_frame`, which keeps the builder threads behind the
+//!   frame's own.
 
 mod camera;
 mod detail;
 mod figure;
+mod flame;
 mod gate;
 mod gpu;
 mod grass;
+mod life;
 mod narrow;
 mod overlay;
 mod pass_timer;
@@ -80,6 +87,7 @@ mod terrain;
 mod things;
 mod water;
 mod weather;
+mod worker_priority;
 
 pub use camera::{Camera, Frustum};
 pub use detail::{DetailChooser, HazeClarity, ViewScale};
@@ -92,6 +100,7 @@ pub use grass::{
   WHOLE_FROM_BLADE_PIXELS, blade_pixels, cell_share, clump_fade, clump_overhang, clump_vertices,
   cover_fade, kept_share, seen_share, widening,
 };
+pub use life::{BoneTurn, LifeGpuVertex, Living, LivingPose, bone_matrices};
 pub use narrow::narrow;
 pub use overlay::{
   OverlayQuad, PanelCorner, PanelStyle, TextPanel, font_characters, glyph_bits, layout_panels,
@@ -101,8 +110,8 @@ pub use pass_timer::{FrameTimes, PassTime, PassTimer, TimedPass};
 pub use post::BloomKernel;
 pub use render_error::RenderError;
 pub use scene::{
-  GroundReadiness, Lamp, LitRoom, MOST_LAMPS, MOST_ROOMS, Scene, SceneAir, SceneFrame, SceneReport,
-  SceneWater, TargetShape,
+  GroundReadiness, LEAST_RENDER_SCALE, Lamp, LitRoom, MOST_LAMPS, MOST_ROOMS, Scene, SceneAir,
+  SceneFrame, SceneReport, SceneWater, TargetShape,
 };
 pub use shadow::{
   CASCADE_COUNT, CASCADE_RATIO, GroundSpan, ShadowCascade, shadow_cascades, shadow_reach,

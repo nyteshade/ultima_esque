@@ -15,8 +15,11 @@ const MAX_LINES: usize = 400;
 /// and the 44 of the sound crate (phase 8) on top, and the 45 the weather (phase 6) added:
 /// render's `weather/` (33), game's `weather/` (7), `standpoint.rs`, `weather_options.rs`
 /// and rules' `wet_ground.rs`, and their tests (3), less the old `options/weather.rs`;
-/// and the 315 the model library's second pass added to `models` (277 to 592 files).
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315;
+/// and the 315 the model library's second pass added to `models` (277 to 592 files); and
+/// the 11 of the frame-rate and look work (render's `flame/` (4), `keeping.rs`,
+/// `between_frames.rs`, `worker_priority.rs`; game's `frame_steps.rs`, `found.rs`,
+/// `making.rs`, `fitted_render_scale.rs`).
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

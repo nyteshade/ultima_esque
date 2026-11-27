@@ -9,15 +9,15 @@ use world::rng::Mulberry32;
 
 /// Colours townsfolk wear: tunics, hose and cloaks are all drawn from these. Same values
 /// as `TUNICS` in townsfolk-walks.js.
-const TUNICS: [&str; 7] = [
+pub const TUNICS: [&str; 7] = [
   "#7a4a3a", "#4a6a4a", "#8a7a4a", "#5a4a7a", "#8a5a2e", "#3f5f7a", "#6a6a6a",
 ];
 
 /// Colours of their hair. Same values as `HAIR`.
-const HAIR: [&str; 5] = ["#2a2018", "#4a3324", "#7a5a34", "#b08a4a", "#8a8a8a"];
+pub const HAIR: [&str; 5] = ["#2a2018", "#4a3324", "#7a5a34", "#b08a4a", "#8a8a8a"];
 
 /// Colours of their skin. Same values as `SKIN`.
-const SKIN: [&str; 5] = ["#d9a07a", "#c68a62", "#a8704a", "#e6b894", "#8a5a3c"];
+pub const SKIN: [&str; 5] = ["#d9a07a", "#c68a62", "#a8704a", "#e6b894", "#8a5a3c"];
 
 /// What they wear on their heads; the empty ones go bareheaded. Same values as `HATS`.
 const HATS: [&str; 6] = ["hood", "straw", "cap", "", "", ""];

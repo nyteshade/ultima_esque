@@ -25,6 +25,13 @@ pub struct SceneReport {
   pub models_held: u32,
   /// Bytes those models take on the GPU.
   pub model_bytes: u64,
+  /// Models of things uploaded this frame: those named by chunks newly built, a few
+  /// megabytes a frame (`MODEL_BYTES_PER_FRAME`).
+  pub models_uploaded: u32,
+  /// Their bytes.
+  pub model_bytes_uploaded: u64,
+  /// How long uploading them took on the frame's own thread, in microseconds.
+  pub model_upload_microseconds: u64,
   /// Triangles the picture is drawn from: the ground's chunks in view, everything that
   /// stands on it, the avatar, and the water's surface with its rings and bubbles. What the shadow maps draw is not in it.
   pub triangles_drawn: u64,

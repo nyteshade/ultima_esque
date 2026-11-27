@@ -10,8 +10,10 @@ use world::wrap::nearest_wrapped_delta;
 
 use super::chunk_fixtures::chunk_fixtures;
 use super::chunk_props::chunk_props;
+use super::found::Found;
 use super::ground::Ground;
 use super::landmark_site::LandmarkSite;
+use super::making::Making;
 use super::model_book::ModelBook;
 use super::mover::Mover;
 use super::near_site::NearSite;
@@ -116,6 +118,31 @@ impl Land {
   ///
   /// As [`Land::site`].
   pub fn sites_near(&self, x: f64, z: f64, reach: f64) -> Result<Vec<NearSite>, RenderError> {
+    self
+      .sites_near_by(x, z, reach, Making::Build)
+      .map(|found| found.items)
+  }
+
+  /// The landmark at `index` laid out, as [`Land::site`] gives it, if it has been laid out
+  /// already; `None` if not, and nothing is laid out.
+  #[must_use]
+  pub fn site_built(&self, index: usize) -> Option<Arc<LandmarkSite>> {
+    self.sites.get(index)?.get()?.as_ref().ok().cloned()
+  }
+
+  /// As [`Land::sites_near`], laying out a landmark not yet laid out only if `making`
+  /// lets it; with [`Making::OnlyBuilt`] those are left out and the answer is not whole.
+  ///
+  /// # Errors
+  ///
+  /// As [`Land::site`].
+  pub fn sites_near_by(
+    &self,
+    x: f64,
+    z: f64,
+    reach: f64,
+    making: Making,
+  ) -> Result<Found<Vec<NearSite>>, RenderError> {
     let manifest = &self.world.manifest;
     let tile = manifest.tile_size_meters;
     let (width, depth) = (
@@ -123,6 +150,7 @@ impl Land {
       f64::from(manifest.height_tiles) * tile,
     );
     let mut near = Vec::new();
+    let mut whole = true;
 
     for (index, landmark) in manifest.landmarks.iter().enumerate() {
       let (own_x, own_z) = (landmark.x * tile, landmark.y * tile);
@@ -130,14 +158,23 @@ impl Land {
       let south = nearest_wrapped_delta(own_z, z, depth);
 
       if east.hypot(south) <= reach + SITE_REACH {
+        let site = match making {
+          Making::Build => Some(self.site(index)?),
+          Making::OnlyBuilt => self.site_built(index),
+        };
+        let Some(site) = site else {
+          whole = false;
+          continue;
+        };
+
         near.push(NearSite {
-          site: self.site(index)?,
+          site,
           shift: (x + east - own_x, z + south - own_z),
         });
       }
     }
 
-    Ok(near)
+    Ok(Found { items: near, whole })
   }
 
   /// True when the place (`x_tiles`, `y_tiles`) is on ground a landmark has built on, or
@@ -180,19 +217,45 @@ impl Land {
     y_tiles: f64,
     reach_meters: f64,
   ) -> Result<Vec<Mover>, RenderError> {
+    self
+      .movers_near_by(x_tiles, y_tiles, reach_meters, Making::Build)
+      .map(|found| found.items)
+  }
+
+  /// As [`Land::movers_near`], building what is missing only if `making` lets it.
+  ///
+  /// # Errors
+  ///
+  /// As [`Land::site`].
+  pub fn movers_near_by(
+    &self,
+    x_tiles: f64,
+    y_tiles: f64,
+    reach_meters: f64,
+    making: Making,
+  ) -> Result<Found<Vec<Mover>>, RenderError> {
     let tile = self.world.manifest.tile_size_meters;
     let (x, z) = (x_tiles * tile, y_tiles * tile);
+    let near = self.sites_near_by(x, z, reach_meters, making)?;
     let mut movers = Vec::new();
+    let mut whole = near.whole;
 
-    for near in self.sites_near(x, z, reach_meters)? {
+    for near in near.items {
+      let found = Mover::of_site(&near.site, &self.book, near.shift, making);
+
+      whole &= found.whole;
       movers.extend(
-        Mover::of_site(&near.site, &self.book, near.shift)
+        found
+          .items
           .into_iter()
           .filter(|mover| (mover.place[0] - x).hypot(mover.place[2] - z) <= reach_meters),
       );
     }
 
-    Ok(movers)
+    Ok(Found {
+      items: movers,
+      whole,
+    })
   }
 
   /// Every marked point (a light, a chimney's top, a way in, a bed, a post) of what
@@ -208,19 +271,45 @@ impl Land {
     y_tiles: f64,
     reach_meters: f64,
   ) -> Result<Vec<PlacedMarker>, RenderError> {
+    self
+      .markers_near_by(x_tiles, y_tiles, reach_meters, Making::Build)
+      .map(|found| found.items)
+  }
+
+  /// As [`Land::markers_near`], building what is missing only if `making` lets it.
+  ///
+  /// # Errors
+  ///
+  /// As [`Land::site`].
+  pub fn markers_near_by(
+    &self,
+    x_tiles: f64,
+    y_tiles: f64,
+    reach_meters: f64,
+    making: Making,
+  ) -> Result<Found<Vec<PlacedMarker>>, RenderError> {
     let tile = self.world.manifest.tile_size_meters;
     let (x, z) = (x_tiles * tile, y_tiles * tile);
+    let near = self.sites_near_by(x, z, reach_meters, making)?;
     let mut markers = Vec::new();
+    let mut whole = near.whole;
 
-    for near in self.sites_near(x, z, reach_meters)? {
+    for near in near.items {
+      let found = PlacedMarker::of_site(&near.site, &self.book, near.shift, making);
+
+      whole &= found.whole;
       markers.extend(
-        PlacedMarker::of_site(&near.site, &self.book, near.shift)
+        found
+          .items
           .into_iter()
           .filter(|marker| (marker.at[0] - x).hypot(marker.at[2] - z) <= reach_meters),
       );
     }
 
-    Ok(markers)
+    Ok(Found {
+      items: markers,
+      whole,
+    })
   }
 }
 

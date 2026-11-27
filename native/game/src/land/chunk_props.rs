@@ -12,6 +12,7 @@ use rules::prop_instances::{
 };
 use world::{World, WorldSampler};
 
+use super::making::Making;
 use super::model_book::ModelBook;
 
 /// What one model of the manifest's list is: its species, and what the rules say of it.
@@ -96,7 +97,7 @@ pub(super) fn chunk_props(
       continue;
     }
 
-    let Some((id, chain)) = book.prop(Prop::of_record(kind.species, &record)) else {
+    let Some((id, chain)) = book.prop(Prop::of_record(kind.species, &record), Making::Build) else {
       continue;
     };
     let (_, casts) = *models.entry(id).or_insert_with(|| {

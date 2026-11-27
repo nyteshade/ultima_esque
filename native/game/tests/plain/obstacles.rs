@@ -85,6 +85,7 @@ fn trunks(things: &ChunkThings, solids: &LandSolids) -> Vec<Trunk> {
   solids
     .chunk(forest())
     .unwrap()
+    .unwrap()
     .outlines()
     .iter()
     .filter_map(|outline| {

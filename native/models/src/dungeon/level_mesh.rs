@@ -50,7 +50,7 @@ const ROCK_MOTTLE: f64 = 0.08;
 const UNEVEN: f64 = 0.1;
 
 impl Modelled for DungeonLevel {
-  /// The level: its floor and its walls as one closed mass of rock (rough and leaning
+  /// The level: its floor, its walls and its roof as one closed mass of rock (rough and leaning
   /// in a cave, square in a crypt), the steps at the way in, the pit at the way down,
   /// and everything lying about. The walls block, as plain outlines a cell at a time.
   fn model(&self, detail: Detail) -> Model {
@@ -67,10 +67,19 @@ impl Modelled for DungeonLevel {
     let mut rises = vec![-FLOOR_THICKNESS];
 
     rises.extend(&heights);
+    rises.push(WALL_HEIGHT + FLOOR_THICKNESS);
 
     let mut rock = Lattice::new(&lines, &rises, &lines);
 
     rock.fill((-half, half), (-FLOOR_THICKNESS, 0.0), (-half, half));
+    // The rock overhead: the browser's level is open to a dark sky, but this one lies
+    // under the hill it is cut into, and its chambers have a roof of rock as thick as
+    // their floor.
+    rock.fill(
+      (-half, half),
+      (WALL_HEIGHT, WALL_HEIGHT + FLOOR_THICKNESS),
+      (-half, half),
+    );
 
     for row in 0..GRID {
       for column in 0..GRID {

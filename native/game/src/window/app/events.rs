@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rules::keys::{KeyAction, action_for};
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
@@ -62,7 +63,7 @@ fn fly_key(code: KeyCode) -> Option<FlyKey> {
   }
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler for App<'_> {
   /// Windows and surfaces are created here, not before the loop runs. On desktop this is
   /// called once at startup; on mobile, on every resume.
   fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -128,6 +129,15 @@ impl ApplicationHandler for App {
           },
         ..
       } => {
+        // E speaks to whoever is near, as `use` in keys.js does out in the world; the
+        // frame does it, which knows who is near.
+        if state == ElementState::Pressed
+          && !repeat
+          && action_for(&format!("{code:?}")) == Some(KeyAction::Use)
+        {
+          self.speak = true;
+        }
+
         if let Pilot::Player(player) = &mut self.pilot {
           let down = state == ElementState::Pressed;
           let now = self.started.elapsed().as_secs_f64() * MILLISECONDS_PER_SECOND;

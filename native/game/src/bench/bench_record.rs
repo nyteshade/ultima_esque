@@ -21,6 +21,9 @@ const BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
 /// Milliseconds in a second, for turning measured durations into the report's unit.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
+/// Microseconds in a millisecond, for the time uploads took.
+const MICROSECONDS_PER_MILLISECOND: f64 = 1000.0;
+
 /// A count as a number the report's statistics take.
 fn count_of(count: u64) -> f64 {
   #[expect(
@@ -80,6 +83,9 @@ pub struct BenchRecord {
   most_ground_bytes: u64,
   /// The most models held on the GPU at once, and the most bytes they took.
   most_models: (u32, u64),
+  /// Models uploaded during the run: how many, their bytes, and the most bytes and the
+  /// longest time, in microseconds, of any one frame's uploads.
+  uploads: (u64, u64, u64, u64),
   /// Copies of models and their triangles the picture drew after culling, each frame.
   kept: Vec<[f64; 2]>,
   /// Triangles of things in the picture, and copies, by level, added over every frame.
@@ -107,6 +113,12 @@ impl BenchRecord {
     self.most_models = (
       self.most_models.0.max(report.models_held),
       self.most_models.1.max(report.model_bytes),
+    );
+    self.uploads = (
+      self.uploads.0 + u64::from(report.models_uploaded),
+      self.uploads.1 + report.model_bytes_uploaded,
+      self.uploads.2.max(report.model_bytes_uploaded),
+      self.uploads.3.max(report.model_upload_microseconds),
     );
     self
       .by_level
@@ -293,6 +305,14 @@ impl BenchRecord {
       "most models of things held on the GPU: {}, taking {:.1} MB",
       self.most_models.0,
       count_of(self.most_models.1) / BYTES_PER_MEGABYTE
+    );
+    let _ = writeln!(
+      text,
+      "models uploaded on the way: {}, {:.1} MB; most in a frame: {:.1} MB, longest {:.2} ms",
+      self.uploads.0,
+      count_of(self.uploads.1) / BYTES_PER_MEGABYTE,
+      count_of(self.uploads.2) / BYTES_PER_MEGABYTE,
+      count_of(self.uploads.3) / MICROSECONDS_PER_MILLISECOND
     );
     for (column, what) in [
       "triangles in the picture, chosen before culling",

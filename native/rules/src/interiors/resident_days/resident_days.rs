@@ -3,7 +3,7 @@
 use super::resident_day::ResidentDay;
 use crate::frame_step::frame_length;
 use crate::interiors::air::Air;
-use crate::interiors::furnishing::{Collider, Point};
+use crate::interiors::furnishing::{Collider, Person, Point};
 use crate::interiors::hours::within_hours;
 use crate::interiors::room_plan::RoomPlan;
 use crate::weather::outlook::DRIVEN_IN;
@@ -89,6 +89,36 @@ impl ResidentDays {
     }
 
     Self { residents }
+  }
+
+  /// The people `plans` names, each with the half width of floor they take up, as
+  /// `createResidentDays` in resident-days.js takes its `ResidentPlan`s: for people who
+  /// are not put in a place by one of the browser's plans (the native buildings mark
+  /// their beds and posts instead). None of them has a collider of a plan's.
+  pub fn of_people(plans: &[(Person, f64)]) -> Self {
+    Self {
+      residents: plans
+        .iter()
+        .map(|&(person, girth)| ResidentDay {
+          x: person.x,
+          z: person.z,
+          trade: person.trade,
+          seat: person.seat,
+          away: false,
+          asleep: false,
+          lying: false,
+          bed_at: person
+            .bed
+            .map(|(x, z)| Point::new(x, BED_TOP, z + BED_FOOT)),
+          facing: person.turn,
+          hw: girth,
+          home: person.turn,
+          hours: person.hours,
+          girth,
+          collider: None,
+        })
+        .collect(),
+    }
   }
 
   /// Everyone, as they are now, in the plan's order.

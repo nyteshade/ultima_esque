@@ -1,6 +1,6 @@
 //! Bring the GPU up to speed before the first frame that counts.
 
-use super::submit_frame::submit_frame;
+use super::submit_frame::{Handing, submit_frame};
 use crate::gpu::Gpu;
 use crate::render_error::RenderError;
 use crate::scene::Scene;
@@ -31,7 +31,7 @@ pub(super) fn warm_up(
   target: &wgpu::TextureView,
 ) -> Result<(), RenderError> {
   for _ in 0..WARM_UP_DRAWS {
-    submit_frame(gpu, scene, target, None);
+    submit_frame(gpu, scene, target, None, Handing::Whole);
     gpu.wait()?;
   }
 

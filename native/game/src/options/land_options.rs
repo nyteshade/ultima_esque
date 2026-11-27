@@ -2,6 +2,7 @@
 
 use crate::detail_governor::DetailGovernor;
 use crate::game_error::GameError;
+use render::LEAST_RENDER_SCALE;
 
 use super::options::{number_in, value_of};
 
@@ -77,6 +78,14 @@ pub struct LandOptions {
   /// For a screenshot: the name of a landmark to stand before and look at, or `list` to
   /// print every landmark's name and how it was fitted to its ground and draw nothing.
   pub landmark: Option<String>,
+  /// For a screenshot with `landmark` a cave or ruins: look round the first level of the
+  /// dungeon under it, and its vermin, instead of the landmark itself.
+  pub below: bool,
+  /// What share of the screen's size along each side the picture is drawn at, before it is
+  /// brought up to it (`Scene::set_render_scale`). `None` is the mode's own: the whole
+  /// screen for a screenshot and a bench, and in the window as much as a 4K panel shows
+  /// (`fitted_render_scale`).
+  pub render_scale: Option<f64>,
 }
 
 impl Default for LandOptions {
@@ -90,6 +99,8 @@ impl Default for LandOptions {
       level: None,
       turn_degrees: 0.0,
       landmark: None,
+      below: false,
+      render_scale: None,
     }
   }
 }
@@ -138,7 +149,17 @@ impl LandOptions {
           )
         };
       }
+      "--render-scale" => {
+        self.render_scale = Some(number_in(
+          "--render-scale",
+          "the share of the screen's size the picture is drawn at, from 0.33 to 1",
+          LEAST_RENDER_SCALE,
+          1.0,
+          rest,
+        )?);
+      }
       "--bare" => self.bare = true,
+      "--below" => self.below = true,
       "--no-grass" => self.no_grass = true,
       "--model" => {
         self.model = Some(value_of(

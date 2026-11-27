@@ -14,6 +14,7 @@ use crate::frame_limit::FrameLimit;
 use crate::frame_target::{Display, FrameTarget};
 use crate::game_error::GameError;
 use crate::land::Land;
+use crate::life::{LifeMoment, LifeRun};
 use crate::options::Options;
 use crate::sound::GameSound;
 use crate::window::frame_meter::FrameMeter;
@@ -25,7 +26,7 @@ use crate::window::window_session::WindowSession;
 const NANOSECONDS_PER_MILLISECOND: f64 = 1_000_000.0;
 
 /// Everything the window program keeps between events.
-pub(in crate::window) struct App {
+pub(in crate::window) struct App<'world> {
   /// What the command line asked for.
   pub(super) options: Options,
   /// The world being walked or flown over.
@@ -64,6 +65,12 @@ pub(in crate::window) struct App {
   pub(super) gpu_passes: (f64, u32),
   /// When the last frame began. `None` before the first.
   pub(super) last_frame: Option<Instant>,
+  /// When the last frame's own work ended: the time from then to the next frame's start
+  /// was spent in the event loop.
+  pub(super) frame_ended: Option<Instant>,
+  /// How long the display took to hand over the last frame's picture to draw into, in
+  /// milliseconds.
+  pub(super) last_waited: f64,
   /// Frames that reached the screen.
   pub(super) frames: u32,
   /// Times a frame was due and the display gave nothing to draw into: the window was hidden
@@ -80,9 +87,15 @@ pub(in crate::window) struct App {
   pub(super) failure: Option<GameError>,
   /// The soundscape, played through the audio device, or silent.
   pub(super) sound: GameSound,
+  /// Everything alive in the world.
+  pub(super) life: LifeRun<'world>,
+  /// What life was last told of a frame: what E speaks by. `None` before the first.
+  pub(super) moment: Option<LifeMoment>,
+  /// Whether E has been pressed since the last frame.
+  pub(super) speak: bool,
 }
 
-impl App {
+impl<'world> App<'world> {
   /// An app that has not yet opened its window. `land` is what stands on the world's land
   /// (`shared_land`), which the pilot's avatar is already stopped by, and `sound` what is
   /// heard.
@@ -92,6 +105,7 @@ impl App {
     land: Option<Arc<Land>>,
     pilot: Pilot,
     sound: GameSound,
+    life: LifeRun<'world>,
   ) -> Self {
     Self {
       clock: DayClock::at_hour(options.hour),
@@ -111,6 +125,8 @@ impl App {
       last_gpu: None,
       gpu_passes: (0.0, 0),
       last_frame: None,
+      frame_ended: None,
+      last_waited: 0.0,
       frames: 0,
       skipped: 0,
       opened: None,
@@ -118,6 +134,9 @@ impl App {
       retry_at: None,
       failure: None,
       sound,
+      life,
+      moment: None,
+      speak: false,
     }
   }
 

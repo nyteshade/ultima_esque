@@ -19,21 +19,26 @@ pub const ROOM_AMBIENT: ([u8; 3], f64) = ([0xff, 0xe9, 0xc8], 0.4);
 /// `new THREE.HemisphereLight('#fff1d6', '#3a2f24', 0.45)`.
 pub const ROOM_HEMISPHERE: ([u8; 3], [u8; 3], f64) = ([0xff, 0xf1, 0xd6], [0x3a, 0x2f, 0x24], 0.45);
 
+/// The power of the distance every lamp's light falls off by: 2, the inverse square, as
+/// light spreading from a small source does. Same value as the decay of every
+/// `THREE.PointLight` in build-plan.js.
+pub const PHYSICAL_DECAY: f64 = 2.0;
+
 /// How far a flame, a candle or a hearth reaches, in meters, and how its light falls off
 /// with distance. Same values as `new THREE.PointLight(item.light.color, item.light.power,
-/// 22, 1.8)`.
+/// 22, 2)`.
 pub const FLAME_REACH: f64 = 22.0;
 /// See [`FLAME_REACH`].
-pub const FLAME_DECAY: f64 = 1.8;
+pub const FLAME_DECAY: f64 = PHYSICAL_DECAY;
 
 /// The colour of the day that comes in at a room's opening, how far it reaches and how it
-/// falls off. Same values as `new THREE.PointLight('#fff4dc', 9, 16, 1.6)`; its brightness
+/// falls off. Same values as `new THREE.PointLight('#fff4dc', 9, 16, 2)`; its brightness
 /// is `place_light::door_daylight`.
 pub const DAY_IN_COLOR: [u8; 3] = [0xff, 0xf4, 0xdc];
 /// See [`DAY_IN_COLOR`].
 pub const DAY_IN_REACH: f64 = 16.0;
 /// See [`DAY_IN_COLOR`].
-pub const DAY_IN_DECAY: f64 = 1.6;
+pub const DAY_IN_DECAY: f64 = PHYSICAL_DECAY;
 
 /// Where the day's light hangs: this high above the floor, in meters, and this far in from
 /// the opening it comes in at. Same values as `daylight.position.set(0, 2.2, halfD - 0.6)`.
@@ -42,13 +47,13 @@ pub const DAY_IN_HEIGHT: f64 = 2.2;
 pub const DAY_IN_INSIDE: f64 = 0.6;
 
 /// The colour of a street lamp, how far it reaches and how it falls off. Same values as
-/// `new THREE.PointLight('#ffc27a', 0, 26, 1.7)`; its brightness is
+/// `new THREE.PointLight('#ffc27a', 0, 26, 2)`; its brightness is
 /// `place_light::street_lamp`.
 pub const STREET_LAMP_COLOR: [u8; 3] = [0xff, 0xc2, 0x7a];
 /// See [`STREET_LAMP_COLOR`].
 pub const STREET_LAMP_REACH: f64 = 26.0;
 /// See [`STREET_LAMP_COLOR`].
-pub const STREET_LAMP_DECAY: f64 = 1.7;
+pub const STREET_LAMP_DECAY: f64 = PHYSICAL_DECAY;
 
 /// What a window pane looks like seen from inside a room, by day and by night, as sRGB
 /// bytes: the bright day beyond it, or the dark. Same colours as `ROOM_PANE` in

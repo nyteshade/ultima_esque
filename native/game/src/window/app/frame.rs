@@ -8,8 +8,10 @@ use render::{GroundReadiness, SceneFrame};
 use super::app::App;
 use crate::bench::FIXED_STEP_SECONDS;
 use crate::day_passes::day_passes;
+use crate::frame_steps::{FrameSteps, LOGGED_FROM_MILLISECONDS};
 use crate::game_error::GameError;
 use crate::grass_focus::grass_focus;
+use crate::life::LifeMoment;
 use crate::standpoint::Standpoint;
 use crate::weather::{WeatherRun, weather_ahead, weather_frame};
 use crate::window::pilot::Pilot;
@@ -37,25 +39,22 @@ pub(super) enum FrameOutcome {
   Finished,
 }
 
-impl App {
+impl App<'_> {
   /// Draws and presents one frame, if the display has one to draw into.
   pub(super) fn frame(&mut self) -> Result<FrameOutcome, GameError> {
     let mut reread_budget = self.frames == 0;
     let Some(session) = self.session.as_mut() else {
       return Ok(FrameOutcome::Skipped);
     };
-    // With vsync on, the wait for the display happens here, before the frame's own work is
-    // timed.
-    let asked = Instant::now();
-    let Some(frame) = session.surface.acquire(&session.gpu)? else {
-      self.skipped += 1;
-
-      return Ok(FrameOutcome::Skipped);
-    };
     let start = Instant::now();
-    // How long the display took to hand over something to draw into: with vsync, the rest
-    // of the refresh; longer when the system itself was late.
-    let waited = start.duration_since(asked).as_secs_f64() * MILLISECONDS_PER_SECOND;
+    let between = self.frame_ended.map_or(0.0, |ended| {
+      start.duration_since(ended).as_secs_f64() * MILLISECONDS_PER_SECOND
+    });
+    let mut steps = FrameSteps::from(start);
+    // How long the display took to hand over the last frame's picture to draw into: with
+    // vsync, the rest of the refresh; longer when the system itself was late. The wait
+    // comes at the end of a frame, once the frame's work is handed to the GPU.
+    let waited = self.last_waited;
     let since_last = self
       .last_frame
       .map(|last| start.duration_since(last).as_secs_f64());
@@ -85,6 +84,8 @@ impl App {
     );
 
     let budget = self.budget;
+
+    steps.end("view");
 
     // A frame that missed its refresh is said as it happens, with what the frame before it
     // did: the wait for it is what made this one late.
@@ -177,6 +178,29 @@ impl App {
       air.daylight.day,
       weather.now().conditions.sun,
     )?;
+    steps.end("weather and lights");
+
+    let moment = LifeMoment::of(
+      &self.world,
+      weather_step,
+      &self.clock,
+      &view,
+      &weather.now(),
+      &air,
+    )?;
+    let flying = self.pilot.flying();
+
+    self.life.step(&moment)?;
+
+    if std::mem::take(&mut self.speak) {
+      self.life.speak(&moment, flying);
+    }
+
+    let words = [self.life.words(&moment, flying), view.gate.notice.clone()].concat();
+
+    self.life.add_models(&session.gpu, &mut session.scene)?;
+    self.moment = Some(moment);
+    steps.end("life");
     // The readout is rewritten five times a second, as the browser version's is.
     if let Some(seconds) = since_last {
       text_changed |= session.hud.frame(
@@ -187,7 +211,7 @@ impl App {
           .hud_facts(&view, manifest.tile_size_meters, aspect),
         weather.name(),
         self.clock.hour,
-        &view.gate.notice,
+        &words,
       )?;
     }
 
@@ -213,19 +237,25 @@ impl App {
       &weather.now(),
       weather.thunder(),
     )?;
+    steps.end("text and sound");
     // The doors the avatar has come up to stand as far open as they stop it.
     for (door, share) in self.pilot.doors_open() {
       session.movers.open_door(door, share);
     }
 
-    let loose = session.movers.loose(
+    let mut loose = session.movers.loose(
       &session.gpu,
       &mut session.scene,
       &view.camera,
       view.water.seconds,
       &air,
     )?;
+
+    loose.extend_from_slice(self.life.loose());
+
+    let lamps = self.life.lamps(session.lights.lamps(), view.camera.place());
     let gates = session.gates.frame(&self.world, &self.clock, &view)?;
+    steps.end("movers and gates");
     let report = session.scene.prepare(
       &session.gpu,
       &SceneFrame {
@@ -234,35 +264,42 @@ impl App {
         water: &view.water.drawn(weather.surface()),
         weather: &weather.scene(&air, &view.camera, manifest, session.smoke.scene()),
         figure: view.figure.as_ref(),
+        life: self.life.living(),
         loose: &loose,
         gates: &gates,
         dark: view.gate.dark,
         grass: grass_focus(&self.world, &self.options.land, &view)?,
         ground,
-        lamps: session.lights.lamps(),
+        lamps: &lamps,
         rooms: session.lights.rooms(),
       },
     )?;
+    steps.end("prepare");
     let window = &session.window;
 
     // The first view: the GPU stood idle while the ground was built and has just been
     // handed all of it. It is drawn until the GPU is up to speed before it is shown, so
-    // that the frames a player sees move are ordinary ones.
-    if self.frames == 0 {
-      session
-        .surface
-        .warm_up(&session.gpu, &session.scene, &frame)?;
-    }
-
-    session.surface.present(
+    // that the frames a player sees move are ordinary ones (`warm`).
+    let shown = session.surface.draw_and_present(
       &session.gpu,
       &session.scene,
-      frame,
       session.timer.as_mut(),
+      self.frames == 0,
       || window.pre_present_notify(),
     )?;
+    let waited_now = shown.map_or(0.0, |waited| waited.as_secs_f64());
 
-    let cpu_seconds = start.elapsed().as_secs_f64();
+    steps.end("draw, wait for the display and present");
+    self.last_waited = waited_now * MILLISECONDS_PER_SECOND;
+
+    let Some(_) = shown else {
+      self.skipped += 1;
+      self.frame_ended = Some(Instant::now());
+
+      return Ok(FrameOutcome::Skipped);
+    };
+    // The frame's own work, without the wait for the display.
+    let cpu_seconds = start.elapsed().as_secs_f64() - waited_now;
 
     self.last_work = (cpu_seconds * MILLISECONDS_PER_SECOND, report.chunks_built);
 
@@ -309,6 +346,17 @@ impl App {
     }
 
     self.take_passes(&times);
+    steps.end("after");
+
+    // A long frame is logged step by step, with the time the event loop took before it.
+    if steps.is_long() || between >= LOGGED_FROM_MILLISECONDS {
+      eprintln!(
+        "{}; {between:.1} ms in the event loop before it",
+        steps.line(u64::from(self.frames), &report)
+      );
+    }
+
+    self.frame_ended = Some(Instant::now());
     self.frames += 1;
 
     if self

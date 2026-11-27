@@ -13,8 +13,10 @@ fn every_part_has_its_own_place_and_name_in_the_order_a_frame_runs_them() {
       "shadow1",
       "shadow2",
       "shadow3",
+      "cull",
       "picture",
       "occlusion",
+      "depths",
       "bloom",
       "output"
     ]

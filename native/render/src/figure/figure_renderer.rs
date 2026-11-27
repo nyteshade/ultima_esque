@@ -1,7 +1,7 @@
 //! The figure on the GPU.
 
 use glam::{Mat4, Vec3};
-use rules::character::{Figure, JOINTS};
+use rules::character::JOINTS;
 use wgpu::util::DeviceExt;
 use world::wrap::nearest_wrapped_delta;
 
@@ -9,12 +9,13 @@ use super::figure_mesh::FigureMesh;
 use super::figure_placement::FigurePlacement;
 use super::figure_vertex::FigureVertex;
 use super::joint_transforms::joint_transforms;
-use crate::camera::Camera;
 use crate::gpu::Gpu;
+use crate::life::LifeRenderer;
 use crate::narrow::narrow;
 use crate::render_error::RenderError;
 use crate::scene::{
-  DepthBuffer, FRAME_WGSL, FrameUniform, GLOSSY_WGSL, HdrTarget, LIT_WGSL, gloss_constants,
+  DepthBuffer, FRAME_WGSL, FrameUniform, GLOSSY_WGSL, HdrTarget, LIT_WGSL, SceneFrame, TargetShape,
+  gloss_constants,
 };
 use crate::shader_source::{WgslConstant, shader_module};
 use crate::shadow::{CASTER_WGSL, GroundSpan, ShadowMaps};
@@ -28,8 +29,11 @@ const INDICES_PER_TRIANGLE: u32 = 3;
 /// One joint's matrix as the uniform buffer stores it.
 type JointMatrix = [[f32; 4]; 4];
 
-/// Draws one jointed figure: the traveller.
+/// Draws the jointed figure of the traveller, and with it everyone and everything else
+/// alive (`LifeRenderer`), which a frame lists beside the avatar.
 pub(crate) struct FigureRenderer {
+  /// Everyone and everything else alive.
+  life: LifeRenderer,
   /// The shader and fixed-function state the figure is drawn into the picture with.
   pipeline: wgpu::RenderPipeline,
   /// The same for drawing it into a shadow map.
@@ -67,7 +71,7 @@ impl FigureRenderer {
     shadows: &ShadowMaps,
     map_meters: (f64, f64),
   ) -> Result<Self, RenderError> {
-    let mesh = FigureMesh::build(&Figure::traveller())?;
+    let mesh = FigureMesh::traveller()?;
     // Ten joints: the count fits any integer type.
     let joint_count = WgslConstant::U32("JOINT_COUNT", u32::try_from(JOINTS.len()).unwrap_or(1));
     let mut constants = ShadowMaps::wgsl_constants();
@@ -212,6 +216,7 @@ impl FigureRenderer {
       });
 
     Ok(Self {
+      life: LifeRenderer::new(gpu, frame, shadows, map_meters)?,
       pipeline,
       shadow_pipeline,
       reach_meters,
@@ -231,14 +236,43 @@ impl FigureRenderer {
     self.shown && self.index_count > 0
   }
 
-  /// Gets the figure ready for the next frame: posed and placed relative to `camera`, at its
-  /// copy nearest the camera, or left out when `figure` is `None`. Returns how many triangles
-  /// the figure will be drawn from (none when it is left out), and `span` widened to hold
-  /// the figure, which may stand above the ground when it flies.
+  /// Gets the avatar and everyone else alive in `frame` ready for the next frame, seen in
+  /// a picture of `shape`. Returns how many triangles they will be drawn from, and `span`
+  /// widened to hold them: the avatar may stand above the ground when it flies.
   pub(crate) fn prepare(
     &mut self,
     gpu: &Gpu,
-    camera: &Camera,
+    frame: &SceneFrame<'_>,
+    shape: TargetShape,
+    span: GroundSpan,
+  ) -> (u64, GroundSpan) {
+    let (avatar, span) = self.prepare_avatar(gpu, frame.camera, frame.figure, span);
+    let (others, span) =
+      self
+        .life
+        .prepare(gpu, frame.camera, (shape, &frame.air.fog), frame.life, span);
+
+    (avatar + others, span)
+  }
+
+  /// How many draws everyone alive takes this frame, the avatar's included.
+  pub(crate) fn draw_count(&self) -> u32 {
+    self.life.draw_count() + u32::from(self.is_shown())
+  }
+
+  /// Sets how far off each step of detail of the living is kept (`Scene::set_detail`).
+  pub(crate) fn set_detail(&mut self, detail: f64) {
+    self.life.set_detail(detail);
+  }
+
+  /// Gets the avatar ready for the next frame: posed and placed relative to `camera`, at
+  /// its copy nearest the camera, or left out when `figure` is `None`. Returns how many
+  /// triangles it will be drawn from (none when it is left out), and `span` widened to
+  /// hold it.
+  fn prepare_avatar(
+    &mut self,
+    gpu: &Gpu,
+    camera: &crate::camera::Camera,
     figure: Option<&FigurePlacement>,
     span: GroundSpan,
   ) -> (u64, GroundSpan) {
@@ -295,6 +329,8 @@ impl FigureRenderer {
   /// Draws the figure, if there is one this frame, into `pass`, which must be a shadow
   /// map's own pass (`ShadowMaps::begin_pass`).
   pub(crate) fn draw_caster(&self, pass: &mut wgpu::RenderPass<'_>) {
+    self.life.draw_casters(pass);
+
     if !self.is_shown() {
       return;
     }
@@ -306,6 +342,8 @@ impl FigureRenderer {
   /// Draws the figure, if the last [`FigureRenderer::prepare`] was given one, into `pass`,
   /// which must already have the frame's group bound as group 0.
   pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    self.life.draw(pass);
+
     if !self.is_shown() {
       return;
     }

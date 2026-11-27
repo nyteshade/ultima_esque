@@ -18,6 +18,8 @@
 //!   inside is the outside less the walls and every door fits its doorway.
 //! - `site` lays buildings out as villages, towns, a keep, a citadel and a harbour;
 //!   `dungeon` builds the levels under caves and ruins.
+//! - `life` is what lives on the land: people and animals as meshes hung on bones, which
+//!   a renderer poses as the rules move them, and the ship and the camp they bring.
 //! - `catalog` lists every model with its triangle count at each level; `export`
 //!   writes a model as a PLY file to look at (and `examples/preview` draws one).
 //!
@@ -31,6 +33,7 @@ mod dungeon;
 mod export;
 mod furniture;
 mod landmark;
+mod life;
 mod math;
 mod mesh;
 mod model;
@@ -53,11 +56,17 @@ pub use building::{
   WallBuild, WallRef, WallSide, WindowFill, house_way,
 };
 pub use catalog::{CatalogEntry, catalog, model_names, named_ladder, named_lods, named_model};
-pub use detail::{Detail, Lod, LodChain, LodLadder, LodRung, Modelled};
+pub use detail::{
+  Detail, FIELD_OF_VIEW_DEGREES, Lod, LodChain, LodLadder, LodRung, Modelled, SCREEN_PIXELS_TALL,
+};
 pub use dungeon::{DungeonKind, DungeonLevel};
 pub use export::{ply_bytes, write_ply};
 pub use furniture::{Extent, Piece, Standing};
 pub use landmark::{MILL_SAIL_LENGTH, Monument};
+pub use life::{
+  Bone, Camp, Cog, Dye, Hung, LifeKind, LifeMesh, LifeModel, LifePiece, LifeRung, LifeVertex,
+  Species, lying_drop,
+};
 pub use math::{Frame, Vec3};
 pub use mesh::{Bounds, Mesh, MeshFault, Paint, Shading, Surface, Vertex, Wind};
 pub use model::{Collider, ColliderShape, Marker, MarkerKind, Model, Motion, MovingPart};

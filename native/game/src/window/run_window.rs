@@ -5,14 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use winit::event_loop::{ControlFlow, EventLoop};
-use world::World;
+use world::{World, WorldSampler};
 
 use super::app::App;
 use super::pilot::Pilot;
 use super::player_pilot::PlayerPilot;
 use crate::bench::{BenchPilot, BenchRoute};
 use crate::game_error::GameError;
-use crate::land::{land_solids, shared_land};
+use crate::land::{LandSolids, shared_land};
+use crate::life::LifeRun;
 use crate::options::{Options, ViewKind};
 use crate::player::start_player;
 use crate::sound::GameSound;
@@ -37,14 +38,21 @@ pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameErr
   let world = Arc::new(World::load(&options.world)?);
   // One land for the picture and for the avatar: what is drawn is what stops it.
   let land = shared_land(&world, &options.land);
-  let solids = land_solids(&world, land.as_ref());
+  // The window's frame never waits for a chunk's outlines: they are worked out aside.
+  let solids = land
+    .as_ref()
+    .map(|land| Arc::new(LandSolids::of_land(&world, land).built_aside()));
+  // The world as life reads it, kept here for as long as the window runs.
+  let lived = Arc::clone(&world);
+  let sampler = WorldSampler::new(&lived)?;
+  let life = LifeRun::new(&lived, &sampler, land.clone(), solids.clone());
   let pilot = match route {
     Some(path) => Pilot::Route {
       // A route's hour stands still, and its tide with it.
       pilot: BenchPilot::new(
         BenchRoute::load(path)?,
         Arc::clone(&world),
-        solids,
+        solids.clone(),
         UNKNOWN_ASPECT,
         tide_at(options.hour),
       )?,
@@ -57,7 +65,7 @@ pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameErr
       };
 
       Pilot::Player(Box::new(PlayerPilot::new(
-        start_player(options, &world, solids, UNKNOWN_ASPECT)?,
+        start_player(options, &world, solids.clone(), UNKNOWN_ASPECT)?,
         free_camera,
       )))
     }
@@ -69,7 +77,7 @@ pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameErr
 
   // Opened before the window, so that what it says comes first in the log.
   let sound = GameSound::start(options, route.is_some());
-  let mut app = App::new(options.clone(), world, land, pilot, sound);
+  let mut app = App::new(options.clone(), world, land, pilot, sound, life);
 
   event_loop.run_app(&mut app).map_err(GameError::EventLoop)?;
 

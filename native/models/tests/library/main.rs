@@ -40,6 +40,8 @@ mod level_colour;
 #[cfg(test)]
 mod level_outline;
 #[cfg(test)]
+mod life;
+#[cfg(test)]
 mod look;
 #[cfg(test)]
 mod props_ground;

@@ -1,6 +1,7 @@
 //! Every part of a figure in one mesh.
 
-use rules::character::Figure;
+use models::{LifeKind, LifeMesh, LifePiece};
+use rules::character::{Figure, Material};
 use rules::color::srgb_to_linear;
 
 use super::figure_vertex::FigureVertex;
@@ -28,6 +29,110 @@ impl FigureMesh {
   /// [`RenderError::UnsupportedWorld`] if the figure has more corners than 16-bit vertex
   /// numbers reach. The traveller has under two thousand.
   pub fn build(figure: &Figure) -> Result<Self, RenderError> {
+    Self::of_parts(figure)
+  }
+
+  /// The traveller the player walks the world as: the person of `models::LifeKind` at its
+  /// nearest step of detail, in the traveller's own colours (`rules::character::Material`,
+  /// the browser's palette), with a cloak and the kit of satchel and lantern.
+  ///
+  /// # Errors
+  ///
+  /// [`RenderError::UnsupportedWorld`] if the person has more corners than 16-bit vertex
+  /// numbers reach. It has about ten thousand.
+  pub fn traveller() -> Result<Self, RenderError> {
+    let model = LifeKind::Person.model(1.0);
+    let Some(near) = model.rungs.first() else {
+      return Ok(Self {
+        vertices: Vec::new(),
+        indices: Vec::new(),
+      });
+    };
+    // In the order of `models::Dye::SLOTS`: skin, hair, tunic, hose, cloak, the lantern.
+    let dyes = [
+      Material::Skin,
+      Material::Hair,
+      Material::Tunic,
+      Material::Hose,
+      Material::Cloak,
+      Material::LampGlass,
+    ]
+    .map(|material| srgb_to_linear(material.color()));
+
+    Self::of_living(
+      &near.mesh,
+      &dyes,
+      LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit]),
+    )
+  }
+
+  /// A living thing's mesh as the figure draws it: only the pieces in `pieces`
+  /// (`LifePiece::mask`), each dyed corner's shading times its dye's colour from `dyes`
+  /// (linear, in the order of `models::Dye::SLOTS`).
+  ///
+  /// # Errors
+  ///
+  /// As [`FigureMesh::traveller`].
+  pub fn of_living(
+    mesh: &LifeMesh,
+    dyes: &[[f64; 3]; 6],
+    pieces: u32,
+  ) -> Result<Self, RenderError> {
+    let shown = |piece: u8| piece == 0 || pieces & (1 << (piece - 1)) != 0;
+    let mut renumbered: Vec<Option<u16>> = Vec::with_capacity(mesh.vertices.len());
+    let mut figure = Self {
+      vertices: Vec::new(),
+      indices: Vec::new(),
+    };
+
+    for vertex in &mesh.vertices {
+      if !shown(vertex.piece) {
+        renumbered.push(None);
+
+        continue;
+      }
+
+      let number =
+        u16::try_from(figure.vertices.len()).map_err(|_| RenderError::UnsupportedWorld {
+          what: "a figure's vertex number",
+          found: figure.vertices.len().to_string(),
+          expected: "at most 65535",
+        })?;
+      let dye = usize::from(vertex.dye)
+        .checked_sub(1)
+        .and_then(|slot| dyes.get(slot));
+      let color = match dye {
+        Some(dye) => [0, 1, 2].map(|channel| vertex.color[channel] * narrow(dye[channel])),
+        None => vertex.color,
+      };
+
+      renumbered.push(Some(number));
+      figure.vertices.push(FigureVertex {
+        position: vertex.position,
+        normal: vertex.normal,
+        color,
+        joint: u32::from(vertex.bone),
+        roughness: vertex.roughness,
+      });
+    }
+
+    for triangle in mesh.indices.as_chunks::<3>().0 {
+      let corners = triangle.map(|corner| {
+        usize::try_from(corner)
+          .ok()
+          .and_then(|at| renumbered.get(at).copied().flatten())
+      });
+
+      if let [Some(a), Some(b), Some(c)] = corners {
+        figure.indices.extend([a, b, c]);
+      }
+    }
+
+    Ok(figure)
+  }
+
+  /// The figure's own parts, as `rules::character` lists them: the browser's figure.
+  fn of_parts(figure: &Figure) -> Result<Self, RenderError> {
     let mut mesh = Self {
       vertices: Vec::new(),
       indices: Vec::new(),

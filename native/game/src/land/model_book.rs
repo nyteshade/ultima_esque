@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use models::{LodChain, Modelled, PROP_VARIANTS, Prop, PropSpecies};
 use render::ModelId;
 
+use super::making::Making;
+
 /// How many individuals of each prop species there are, as a count of places.
 const VARIANTS: usize = PROP_VARIANTS as usize;
 
@@ -70,6 +72,17 @@ impl ModelBook {
     (id, Arc::clone(chain))
   }
 
+  /// The number and the model of anything that is not a prop, as [`ModelBook::extra`]
+  /// gives them, if the model has been built already; `None` if it has not, and nothing
+  /// is built.
+  #[must_use]
+  pub fn extra_built(&self, name: &str) -> Option<(ModelId, Arc<LodChain>)> {
+    let extras = self.extras.lock().unwrap_or_else(PoisonError::into_inner);
+    let (id, cell) = extras.get(name)?;
+
+    cell.get().map(|chain| (*id, Arc::clone(chain)))
+  }
+
   /// How many numbers the props take: the first number free for anything else.
   #[must_use]
   pub fn prop_count() -> u32 {
@@ -78,17 +91,20 @@ impl ModelBook {
   }
 
   /// The number and the model of one prop individual, building the model if this is the
-  /// first time it is asked for. `None` for a species or a variant there is not.
+  /// first time it is asked for and `making` lets it be built. `None` for a species or a
+  /// variant there is not, or for a model not built when `making` is
+  /// [`Making::OnlyBuilt`].
   #[must_use]
-  pub fn prop(&self, prop: Prop) -> Option<(ModelId, Arc<LodChain>)> {
+  pub fn prop(&self, prop: Prop, making: Making) -> Option<(ModelId, Arc<LodChain>)> {
     let species = PropSpecies::ALL
       .iter()
       .position(|known| *known == prop.species)?;
     let place = species * VARIANTS + usize::try_from(prop.variant % PROP_VARIANTS).ok()?;
-    let chain = self
-      .props
-      .get(place)?
-      .get_or_init(|| Arc::new(prop.lods(self.quality)));
+    let cell = self.props.get(place)?;
+    let chain = match making {
+      Making::Build => cell.get_or_init(|| Arc::new(prop.lods(self.quality))),
+      Making::OnlyBuilt => cell.get()?,
+    };
 
     Some((ModelId(u32::try_from(place).ok()?), Arc::clone(chain)))
   }

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::f64::consts::FRAC_1_SQRT_2;
 
-use game::{DetailChoice, Land, ModelBook, Options, Subject};
+use game::{DetailChoice, Land, Making, ModelBook, Options, Subject};
 use models::{PROP_VARIANTS, Prop, PropSpecies};
 use render::{ChunkCoord, ThingSource};
 
@@ -134,7 +134,7 @@ fn every_prop_individual_has_its_own_number_and_a_model_at_four_levels() {
 
   for species in PropSpecies::ALL {
     for variant in 0..PROP_VARIANTS {
-      let (id, chain) = book.prop(Prop { species, variant }).unwrap();
+      let (id, chain) = book.prop(Prop { species, variant }, Making::Build).unwrap();
 
       assert!(numbers.insert(id), "{species:?} {variant} shares a number");
       // The finest level of everything has something to draw.

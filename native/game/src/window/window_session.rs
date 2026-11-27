@@ -8,6 +8,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, Window};
 use world::World;
 
+use super::fitted_render_scale::fitted_render_scale;
 use crate::game_error::GameError;
 use crate::gates::GateSight;
 use crate::hud::GameHud;
@@ -43,6 +44,9 @@ pub(super) struct WindowSession {
   pub(super) lights: RoomLights,
   /// The text on screen: the readout, the help line and the steadiness.
   pub(super) hud: GameHud,
+  /// The share of the screen's size the player chose to draw the picture at, or `None` for
+  /// as much as a 4K panel shows (`fitted_render_scale`), found again as the window changes.
+  pub(super) render_scale: Option<f64>,
 }
 
 impl WindowSession {
@@ -106,7 +110,12 @@ impl WindowSession {
     let smoke = ChimneySmoke::new(land.clone());
     let lights = RoomLights::new(land.clone());
     let gates = GateSight::new(&world, land.clone());
-    let scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
+    let mut scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
+    let render_scale = options.land.render_scale;
+
+    if render_scale.is_none() {
+      scene.set_render_scale(&gpu, fitted_render_scale(surface.shape()))?;
+    }
     let timer = PassTimer::new(&gpu);
     let hud = GameHud::new(&world, gpu.backend_name());
 
@@ -125,6 +134,7 @@ impl WindowSession {
       smoke,
       lights,
       hud,
+      render_scale,
     })
   }
 
@@ -147,6 +157,12 @@ impl WindowSession {
   pub(super) fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), GameError> {
     self.surface.resize(&self.gpu, size.width, size.height)?;
     self.scene.resize(&self.gpu, self.surface.shape())?;
+
+    if self.render_scale.is_none() {
+      self
+        .scene
+        .set_render_scale(&self.gpu, fitted_render_scale(self.surface.shape()))?;
+    }
     // The panels stand in the picture's corners and are sized by the monitor's scale.
     self.show_hud();
 

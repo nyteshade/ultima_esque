@@ -93,16 +93,27 @@ fn a_bench_runs_with_no_window_unless_asked_into_one() {
     unattended.mode,
     Mode::Bench {
       route: PathBuf::from("route.json"),
-      in_window: false
+      in_window: false,
+      part_by_part: false
     }
   );
   assert_eq!(
     on_screen.mode,
     Mode::Bench {
       route: PathBuf::from("route.json"),
-      in_window: true
+      in_window: true,
+      part_by_part: false
     }
   );
+  assert_eq!(
+    parse("--bench route.json --pass-costs").unwrap().mode,
+    Mode::Bench {
+      route: PathBuf::from("route.json"),
+      in_window: false,
+      part_by_part: true
+    }
+  );
+  assert!(parse("--bench route.json --pass-costs --in-window").is_err());
   assert!(!on_screen.vsync);
   assert!(on_screen.windowed);
   assert_eq!(on_screen.frames, Some(90));

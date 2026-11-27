@@ -35,7 +35,8 @@ fn vs_main(in: QuadInput) -> QuadOutput {
   let corner = vec2<f32>(f32(in.corner & 1u), f32(in.corner >> 1u));
   let local = corner * in.rect.zw;
   // Pixels run right and down from the top-left; clip space runs right and up from the centre.
-  let across = (in.rect.xy + local) / frame.viewport.xy;
+  // The overlay is laid out in the screen's pixels, which the picture's may be fewer than.
+  let across = (in.rect.xy + local) / (frame.viewport.xy * frame.lens.w);
 
   var out: QuadOutput;
   out.clip_position = vec4<f32>(across.x + across.x - 1.0, 1.0 - across.y - across.y, 0.0, 1.0);

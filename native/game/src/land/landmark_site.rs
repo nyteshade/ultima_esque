@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use models::{
-  BuildingKind, BuildingPlan, BuildingStyle, Collider, MILL_SAIL_LENGTH, Monument, Site, SiteThing,
-  YardItem,
+  BuildingKind, BuildingPlan, BuildingStyle, Collider, MILL_SAIL_LENGTH, Monument, Site, SiteKind,
+  SiteThing, YardItem,
 };
 use render::RenderError;
 use rules::harbour_site::{harbour_shore, lighthouse_site};
@@ -68,6 +68,24 @@ pub struct LandmarkSite {
   pub claims: Vec<Collider>,
   /// What fitting its buildings to the ground came to.
   pub report: FootingReport,
+  /// The ground inside a settlement's wall, where its townsfolk walk and its animals
+  /// graze; `None` for a monument.
+  pub grounds: Option<SiteGrounds>,
+}
+
+/// The ground inside a settlement's wall: what kind of settlement, how far it reaches
+/// each way from its middle along its own axes, and how it is turned on the map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SiteGrounds {
+  /// What kind of settlement it is.
+  pub kind: SiteKind,
+  /// Half its width inside the wall, along its own x, in metres.
+  pub half_width: f64,
+  /// Half its depth inside the wall, along its own z, in metres.
+  pub half_depth: f64,
+  /// How it is turned about the vertical, in radians: its own x and z are the map's
+  /// turned by this.
+  pub turn: f64,
 }
 
 /// Lays a settlement out: its paved ways first, the later laid over the earlier, then
@@ -174,6 +192,13 @@ impl LandmarkSite {
       "waystone" => Some(Monument::Waystone),
       _ => None,
     };
+
+    let grounds = settlement.as_ref().map(|site| SiteGrounds {
+      kind: site.kind,
+      half_width: site.width / 2.0 - INSIDE_WALL,
+      half_depth: site.depth / 2.0 - INSIDE_WALL,
+      turn: landmark.rotation,
+    });
 
     match (&settlement, monument) {
       (Some(site), _) => {
@@ -297,6 +322,7 @@ impl LandmarkSite {
       claims: fitter.claims(),
       report: fitter.report,
       standings: fitter.standings,
+      grounds,
     })
   }
 }

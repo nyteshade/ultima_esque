@@ -1,14 +1,15 @@
 //! Every model's meshes on the GPU, uploaded once and drawn from by every copy.
 
 use std::ops::Range;
+use std::time::{Duration, Instant};
 
 use models::{LodChain, Mesh, Model};
-use wgpu::util::DeviceExt;
 
 use super::placed_thing::ModelId;
 use super::thing_levels::THING_LEVELS;
 use super::thing_vertex::ThingVertex;
 use crate::gpu::Gpu;
+use crate::render_error::RenderError;
 
 /// One level of one model on the GPU: where its two meshes are in the model's buffers.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -50,18 +51,101 @@ pub(crate) struct StoredModel {
   pub(crate) bounds: ([f64; 3], [f64; 3]),
 }
 
-/// Adds one mesh's corners and triangles to the lists a model is uploaded from, and says
-/// where its indices went.
-fn append(vertices: &mut Vec<ThingVertex>, indices: &mut Vec<u32>, mesh: &Mesh) -> Range<u32> {
+/// Where each of a chain's rungs lies in the model's lists: its solid triangles and its
+/// sheets, each as a span of the indices, and how many corners and indices there are in all.
+/// A rung the chain was not built at repeats the finer one before it.
+fn lay_out(chain: &LodChain) -> (Vec<LevelMesh>, usize, usize) {
   // A model has far fewer than 2^32 corners in all: `models::Mesh` itself indexes by `u32`.
   let count = |length: usize| u32::try_from(length).unwrap_or(u32::MAX);
-  let first_vertex = count(vertices.len());
-  let first_index = count(indices.len());
+  let mut levels: Vec<LevelMesh> = Vec::with_capacity(THING_LEVELS);
+  let (mut corners, mut indices) = (0_usize, 0_usize);
 
-  vertices.extend(mesh.vertices.iter().map(ThingVertex::of));
-  indices.extend(mesh.indices.iter().map(|corner| corner + first_vertex));
+  for rung in 0..THING_LEVELS {
+    let level = match levels.last() {
+      Some(finer) if !chain.is_built_at(rung) => finer.clone(),
+      _ => {
+        let model = chain.rung(rung);
+        let mut span = |mesh: &Mesh| {
+          let first = count(indices);
 
-  first_index..count(indices.len())
+          indices += mesh.indices.len();
+          corners += mesh.vertices.len();
+
+          first..count(indices)
+        };
+
+        LevelMesh {
+          solid: span(&model.solid),
+          sheets: span(&model.sheets),
+        }
+      }
+    };
+
+    levels.push(level);
+  }
+
+  (levels, corners, indices)
+}
+
+/// Bytes in one corner as the GPU stores it.
+const CORNER_BYTES: usize = size_of::<ThingVertex>();
+
+/// Bytes in one index.
+const INDEX_BYTES: usize = size_of::<u32>();
+
+/// Writes every built rung's corners as the GPU stores them into `corners`, and its
+/// triangles into `indices`, each index counted from the start of `corners`, in the order
+/// [`lay_out`] gave them their places. Both are the bytes of buffers made to hold at least
+/// that; what is over is left as it is.
+fn fill(chain: &LodChain, corners: wgpu::WriteOnly<'_, [u8]>, indices: wgpu::WriteOnly<'_, [u8]>) {
+  let mut corner_slots = corners.into_chunks::<CORNER_BYTES>().0.into_iter();
+  let mut index_slots = indices.into_chunks::<INDEX_BYTES>().0.into_iter();
+  let mut first_corner = 0_u32;
+  let mut put = |mesh: &Mesh| {
+    // The mesh's own list first: `zip` asks its first side for an item before the second,
+    // and a slot taken from the buffer's side after the mesh has run out would be lost.
+    for (vertex, slot) in mesh.vertices.iter().zip(corner_slots.by_ref()) {
+      slot.write(bytemuck::cast::<ThingVertex, [u8; CORNER_BYTES]>(
+        ThingVertex::of(vertex),
+      ));
+    }
+
+    for (corner, slot) in mesh.indices.iter().zip(index_slots.by_ref()) {
+      slot.write((corner + first_corner).to_ne_bytes());
+    }
+
+    first_corner += u32::try_from(mesh.vertices.len()).unwrap_or(u32::MAX);
+  };
+
+  for rung in 0..THING_LEVELS {
+    if rung == 0 || chain.is_built_at(rung) {
+      let model = chain.rung(rung);
+
+      put(&model.solid);
+      put(&model.sheets);
+    }
+  }
+}
+
+/// A buffer of `bytes` bytes (at least `least`, as a buffer of no bytes cannot be bound),
+/// made mapped for writing.
+fn mapped_buffer(
+  gpu: &Gpu,
+  label: &str,
+  usage: wgpu::BufferUsages,
+  bytes: usize,
+  least: usize,
+) -> wgpu::Buffer {
+  // A buffer mapped at creation must be a whole number of words long.
+  let size =
+    (bytes.max(least) as wgpu::BufferAddress).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT);
+
+  gpu.device.create_buffer(&wgpu::BufferDescriptor {
+    label: Some(label),
+    size,
+    usage,
+    mapped_at_creation: true,
+  })
 }
 
 /// The ball that holds a model: its radius about the point half its height above its
@@ -81,10 +165,17 @@ fn ball_of(model: &Model) -> (f64, f64) {
   ((east * east + up * up + south * south).sqrt(), middle)
 }
 
+/// How long a model no kept chunk names is kept before it is let go. A walker who turns
+/// back, or a flight that circles, brings back the chunks it left within a few seconds, and
+/// building the models of a town again cost hundreds of megabytes of copying on the frame's
+/// own thread. Half a minute covers turning round at a walk without holding every town a
+/// long flight has passed.
+const MODEL_REST: Duration = Duration::from_secs(30);
+
 /// Every model that has been handed over and is still in use, by its [`ModelId`].
 ///
 /// A model a chunk hands over is held for as long as some chunk kept by the terrain names
-/// it, and let go when the last of them is: each building is a model of its own, so a store
+/// it, and let go [`MODEL_REST`] after the last of them is: each building is a model of its own, so a store
 /// that kept everything ever met would grow with every town the camera passes. A chunk that
 /// comes back hands its models over again. A model the frame hands over itself (a door, a
 /// mill's sails, a model looked at alone) is kept for good.
@@ -97,6 +188,10 @@ pub(crate) struct ModelStore {
   users: Vec<u32>,
   /// Whether each model was handed over by the frame, and so is never let go.
   pinned: Vec<bool>,
+  /// When each model that no kept chunk names any more was last named, or `None` while
+  /// one does (or it was never named): it is let go only once it has rested
+  /// [`MODEL_REST`] unnamed, so a chunk that goes and comes back finds it still there.
+  idle_since: Vec<Option<Instant>>,
   /// The bytes every model held takes on the GPU.
   bytes: u64,
 }
@@ -122,6 +217,10 @@ impl ModelStore {
     if let Some(users) = self.users.get_mut(id.0 as usize) {
       *users += 1;
     }
+
+    if let Some(idle) = self.idle_since.get_mut(id.0 as usize) {
+      *idle = None;
+    }
   }
 
   /// Notes that the frame itself handed `id` over, so it is never let go.
@@ -131,9 +230,10 @@ impl ModelStore {
     }
   }
 
-  /// Notes that a kept chunk naming `id` was let go, and lets the model go when no kept
-  /// chunk names it and the frame did not hand it over.
-  pub(crate) fn release(&mut self, id: ModelId) {
+  /// Notes that a kept chunk naming `id` was let go. When no kept chunk names it any more
+  /// and the frame did not hand it over, it starts to rest, and goes once it has rested
+  /// [`MODEL_REST`] (`settle`).
+  pub(crate) fn release(&mut self, id: ModelId, now: Instant) {
     let place = id.0 as usize;
     let Some(users) = self.users.get_mut(place) else {
       return;
@@ -141,100 +241,122 @@ impl ModelStore {
 
     *users = users.saturating_sub(1);
 
-    if *users == 0
-      && !self.pinned.get(place).copied().unwrap_or(true)
-      && let Some(gone) = self.models.get_mut(place).and_then(Option::take)
+    if *users == 0 {
+      self.rest(id, now);
+    }
+  }
+
+  /// Starts `id` resting from `now` if no kept chunk names it and the frame did not hand
+  /// it over: for a model uploaded for a chunk that was let go before its things were kept.
+  pub(crate) fn rest(&mut self, id: ModelId, now: Instant) {
+    let place = id.0 as usize;
+    let named = self.users.get(place).is_none_or(|users| *users > 0);
+    let pinned = self.pinned.get(place).copied().unwrap_or(true);
+
+    if !named
+      && !pinned
+      && let Some(idle) = self.idle_since.get_mut(place)
     {
-      self.bytes = self
-        .bytes
-        .saturating_sub(gone.vertices.size() + gone.indices.size());
+      idle.get_or_insert(now);
+    }
+  }
+
+  /// Lets go of every model that has rested [`MODEL_REST`] by `now`.
+  pub(crate) fn settle(&mut self, now: Instant) {
+    for (place, idle) in self.idle_since.iter_mut().enumerate() {
+      if idle.is_some_and(|since| now.duration_since(since) >= MODEL_REST) {
+        *idle = None;
+
+        if let Some(gone) = self.models.get_mut(place).and_then(Option::take) {
+          self.bytes = self
+            .bytes
+            .saturating_sub(gone.vertices.size() + gone.indices.size());
+        }
+      }
     }
   }
 
   /// Uploads `chain` under `id`, unless a model is already kept under it: a model is
-  /// uploaded once, however many chunks name it.
-  pub(crate) fn add(&mut self, gpu: &Gpu, id: ModelId, chain: &LodChain) {
+  /// uploaded once, however many chunks name it. Returns the bytes uploaded, 0 for a model
+  /// already kept.
+  ///
+  /// # Errors
+  ///
+  /// [`RenderError::MappedRange`] if a new buffer's bytes cannot be written.
+  pub(crate) fn add(
+    &mut self,
+    gpu: &Gpu,
+    id: ModelId,
+    chain: &LodChain,
+  ) -> Result<u64, RenderError> {
     let place = id.0 as usize;
 
     if self.get(id).is_some() {
-      return;
+      return Ok(0);
     }
 
     if self.models.len() <= place {
       self.models.resize_with(place + 1, || None);
       self.users.resize(place + 1, 0);
       self.pinned.resize(place + 1, false);
+      self.idle_since.resize(place + 1, None);
     }
 
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
-    let mut uploaded: Vec<LevelMesh> = Vec::with_capacity(THING_LEVELS);
-
-    for rung in 0..THING_LEVELS {
-      // A rung between two levels that the chain was not built with is its finer level,
-      // drawn from the meshes already uploaded for it.
-      let repeats = !chain.is_built_at(rung);
-      let level = match uploaded.last() {
-        Some(finer) if repeats => finer.clone(),
-        _ => {
-          let model = chain.rung(rung);
-
-          LevelMesh {
-            solid: append(&mut vertices, &mut indices, &model.solid),
-            sheets: append(&mut vertices, &mut indices, &model.sheets),
-          }
-        }
-      };
-
-      uploaded.push(level);
-    }
-
+    let (uploaded, corner_count, index_count) = lay_out(chain);
     let levels = std::array::from_fn(|rung| uploaded.get(rung).cloned().unwrap_or_default());
     let (radius, middle_height) = ball_of(&chain.levels[0]);
     let bounds = chain.levels[0]
       .bounds()
       .map_or(([0.0; 3], [0.0; 3]), |bounds| (bounds.min, bounds.max));
+    let corner_bytes = corner_count * CORNER_BYTES;
+    let index_bytes = index_count * INDEX_BYTES;
+    // The corners and the triangles are written straight into the buffers the GPU reads,
+    // with no list of them made first: for a building, tens of megabytes copied once
+    // instead of twice on the frame's own thread.
+    let vertices = mapped_buffer(
+      gpu,
+      "model vertices",
+      wgpu::BufferUsages::VERTEX,
+      corner_bytes,
+      CORNER_BYTES,
+    );
+    let indices = mapped_buffer(
+      gpu,
+      "model indices",
+      wgpu::BufferUsages::INDEX,
+      index_bytes,
+      INDEX_BYTES,
+    );
 
-    // A buffer of no bytes cannot be bound, so a model with nothing in it keeps one unused
-    // corner and no triangles.
-    if vertices.is_empty() {
-      vertices.push(bytemuck::Zeroable::zeroed());
+    {
+      let mut corners = vertices
+        .get_mapped_range_mut(..)
+        .map_err(RenderError::MappedRange)?;
+      let mut triangles = indices
+        .get_mapped_range_mut(..)
+        .map_err(RenderError::MappedRange)?;
+
+      fill(chain, corners.slice(..), triangles.slice(..));
     }
 
-    if indices.is_empty() {
-      indices.push(0);
-    }
+    vertices.unmap();
+    indices.unmap();
 
-    let buffer = |label, contents: &[u8], usage| {
-      gpu
-        .device
-        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-          label: Some(label),
-          contents,
-          usage,
-        })
-    };
+    let sent = vertices.size() + indices.size();
 
-    self.bytes +=
-      (vertices.len() * size_of::<ThingVertex>() + indices.len() * size_of::<u32>()) as u64;
+    self.bytes += sent;
 
     if let Some(slot) = self.models.get_mut(place) {
       *slot = Some(StoredModel {
-        vertices: buffer(
-          "model vertices",
-          bytemuck::cast_slice(&vertices),
-          wgpu::BufferUsages::VERTEX,
-        ),
-        indices: buffer(
-          "model indices",
-          bytemuck::cast_slice(&indices),
-          wgpu::BufferUsages::INDEX,
-        ),
+        vertices,
+        indices,
         levels,
         radius,
         middle_height,
         bounds,
       });
     }
+
+    Ok(sent)
   }
 }

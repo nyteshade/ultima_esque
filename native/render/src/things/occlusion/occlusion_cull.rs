@@ -7,6 +7,7 @@ use super::hi_z::HiZ;
 use super::seen_from::SeenFrom;
 use crate::gpu::Gpu;
 use crate::narrow::narrow;
+use crate::pass_timer::{FrameTiming, TimedPass, compute_writes_of};
 use crate::shader_source::{WgslConstant, shader_module};
 
 /// Threads in one group of the culling shader: 64, a whole number of the 32 an Apple GPU
@@ -363,13 +364,17 @@ impl OcclusionCull {
   }
 
   /// Records the culling of this frame's copies, before the picture is drawn.
-  pub(crate) fn dispatch(&self, encoder: &mut wgpu::CommandEncoder) {
+  pub(crate) fn dispatch(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
     let Some(group) = &self.group else {
       return;
     };
     let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
       label: Some("culling pass"),
-      timestamp_writes: None,
+      timestamp_writes: compute_writes_of(timing, TimedPass::Cull),
     });
 
     pass.set_pipeline(&self.pipeline);
@@ -379,7 +384,11 @@ impl OcclusionCull {
 
   /// Records the building of the farthest-surface picture from this frame's depth, once
   /// the picture is drawn, for the next frame to cull by.
-  pub(crate) fn build_hi_z(&self, encoder: &mut wgpu::CommandEncoder) {
-    self.hi_z.build(encoder, self.frame);
+  pub(crate) fn build_hi_z(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
+    self.hi_z.build(encoder, self.frame, timing);
   }
 }

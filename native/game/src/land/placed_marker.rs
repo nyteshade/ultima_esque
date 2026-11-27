@@ -2,7 +2,9 @@
 
 use models::{Marker, MarkerKind, Vec3};
 
+use super::found::Found;
 use super::landmark_site::LandmarkSite;
+use super::making::Making;
 use super::model_book::ModelBook;
 
 /// One marked point of a thing that stands on the land (a light, a chimney's top, a way
@@ -26,11 +28,20 @@ impl PlacedMarker {
   /// Every marked point of what stands for one landmark, moved by `shift` metres (to
   /// the copy of the map being looked at). The points are those of each model's nearest
   /// level of detail, which has them all.
-  pub(super) fn of_site(site: &LandmarkSite, book: &ModelBook, shift: (f64, f64)) -> Vec<Self> {
+  /// A model not built is built if `making` lets it, and otherwise left out, and the
+  /// answer is then not whole.
+  pub(super) fn of_site(
+    site: &LandmarkSite,
+    book: &ModelBook,
+    shift: (f64, f64),
+    making: Making,
+  ) -> Found<Vec<Self>> {
     let mut markers = Vec::new();
+    let mut whole = true;
 
     for (standing, stood) in site.standings.iter().enumerate() {
-      let Some((_, chain)) = stood.subject.chain(book) else {
+      let Some((_, chain)) = stood.subject.chain_by(book, making) else {
+        whole &= making == Making::Build;
         continue;
       };
 
@@ -48,6 +59,9 @@ impl PlacedMarker {
       }));
     }
 
-    markers
+    Found {
+      items: markers,
+      whole,
+    }
   }
 }

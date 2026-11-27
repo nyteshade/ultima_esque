@@ -119,6 +119,12 @@ impl Camera {
     [-rz * fy, rz * fx - rx * fz, rx * fy]
   }
 
+  /// Where the camera is, as metres east, up and south.
+  #[must_use]
+  pub fn place(&self) -> [f64; 3] {
+    [self.east_meters, self.height_meters, self.south_meters]
+  }
+
   /// The view's field from top to bottom, in radians.
   #[must_use]
   pub fn field_of_view_radians() -> f64 {

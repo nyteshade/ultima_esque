@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use fixture_support::{Fixture, JsValue};
-use rules::character::{Figure, Gait, JOINTS, Joint, Shape, Stance, animate};
+use rules::character::{Figure, Gait, JOINTS, Joint, Shape, Stance, animate, seated_at};
 
 /// Joints and parts of the traveller, as `npm run fixtures` reports the `joints` and
 /// `parts` groups of `character.json`.
@@ -41,7 +41,7 @@ fn at<T: Copy>(entries: &[T], args: &[JsValue]) -> T {
 
 #[test]
 fn the_fixture_holds_the_groups_these_tests_cover() {
-  let mut expected = vec!["joints", "parts"];
+  let mut expected = vec!["joints", "parts", "seated at"];
 
   expected.extend(SEQUENCES.map(|(name, _)| name));
   expected.sort_unstable();
@@ -265,4 +265,21 @@ fn a_swimmer_kicks_by_the_frames_time_and_a_frame_of_no_length_moves_nothing() {
     poses.windows(2).all(|pair| pair[0].legs != pair[1].legs),
     "the legs stood still while time passed"
   );
+}
+
+/// Seats the fixture sits figures on, as `SEATS` in character.cases.mjs.
+const SEAT_CASES: usize = 9;
+
+#[test]
+fn a_sitter_is_put_where_the_javascript_puts_one() {
+  Fixture::tracked("character").check("seated at", SEAT_CASES, |args| {
+    // A figure made with no height is the usual height.
+    let height = if matches!(args[1], JsValue::Null) {
+      1.0
+    } else {
+      args[1].number()
+    };
+
+    seated_at(args[0].number(), height).into()
+  });
 }

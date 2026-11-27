@@ -24,7 +24,7 @@ const CAMERA_FLOOR: f64 = 0.4;
 
 /// One townsperson walks the streets for each of this many square meters. Same value as
 /// `GROUND_PER_PERSON`.
-const GROUND_PER_PERSON: f64 = 700.0;
+pub const GROUND_PER_PERSON: f64 = 700.0;
 
 /// The most street lamps that cast light. Same value as `LIT_LAMPS`.
 const LIT_LAMPS: usize = 6;

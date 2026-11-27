@@ -10,7 +10,7 @@ use render::{
 };
 use rules::day_clock::DayClock;
 use rules::tide_height::tide_at;
-use world::World;
+use world::{World, WorldSampler};
 
 use super::bench_pilot::BenchPilot;
 use super::bench_record::BenchRecord;
@@ -19,12 +19,14 @@ use super::frame_line::FrameLine;
 use super::frame_log::FrameLog;
 use super::route_flight::FIXED_STEP_SECONDS;
 use crate::frame_limit::FrameLimit;
+use crate::frame_steps::FrameSteps;
 use crate::frame_target::{Display, FrameTarget};
 use crate::game_error::GameError;
 use crate::gates::GateSight;
 use crate::grass_focus::grass_focus;
 use crate::hud::PICTURE_SCALE;
 use crate::land::{MoverTurns, land_solids, new_scene, shared_land};
+use crate::life::{LifeMoment, LifeRun};
 use crate::lights::RoomLights;
 use crate::main_display::main_display_millihertz;
 use crate::options::Options;
@@ -61,13 +63,20 @@ fn gpu_milliseconds(times: Option<&FrameTimes>) -> Vec<Option<f64>> {
 /// time is the CPU work plus the GPU's, end to end, with nothing overlapping. A window
 /// overlaps the two, so this is the stricter measure. The first view, which waits for every
 /// chunk in sight, is done before timing starts and reported on its own; after it the
-/// ground streams in from the builder's threads as it does in the window.
+/// ground streams in from the builder's threads as it does in the window. With
+/// `part_by_part` each part of every frame is handed to the GPU alone and waited for, so the
+/// report gives what each part costs by itself (`--pass-costs`); the frames are then slower
+/// than ordinary ones.
 ///
 /// # Errors
 ///
 /// [`GameError::World`], [`GameError::Rules`], [`GameError::ReadRoute`],
 /// [`GameError::Route`] or [`GameError::Render`].
-pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameError> {
+pub fn offscreen_bench(
+  options: &Options,
+  route_path: &Path,
+  part_by_part: bool,
+) -> Result<(), GameError> {
   let world = Arc::new(World::load(&options.world)?);
   let manifest = &world.manifest;
   let (map_width, map_depth) = (
@@ -83,10 +92,13 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
   let aspect = target.shape().aspect();
   // One land for the picture and for a walk: what is drawn is what stops the avatar.
   let land = shared_land(&world, &options.land);
+  let solids = land_solids(&world, land.as_ref());
+  let sampler = WorldSampler::new(&world)?;
+  let mut life = LifeRun::new(&world, &sampler, land.clone(), solids.clone());
   let mut pilot = BenchPilot::new(
     BenchRoute::load(route_path)?,
     Arc::clone(&world),
-    land_solids(&world, land.as_ref()),
+    solids,
     target.shape().aspect(),
     tide_at(clock.hour),
   )?;
@@ -98,6 +110,7 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
   let mut smoke = ChimneySmoke::new(land.clone());
   let mut lights = RoomLights::new(land.clone());
   let mut scene = new_scene(&gpu, &world, target.shape(), &options.land, land)?;
+  life.add_models(&gpu, &mut scene)?;
   // With no window there is no monitor of its own: the main display's rate, unless one is
   // asked. The display is only asked when its answer would be used.
   let target_rate = FrameTarget::choose(
@@ -163,9 +176,11 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
         air.daylight.day,
         weather.now().conditions.sun,
       )?;
-      let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
+      let mut loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
       let ovals = gates.frame(&world, &clock, &frame)?;
 
+      let moment = LifeMoment::of(&world, 0.0, &clock, &frame, &weather.now(), &air)?;
+      let lamps = life.frame(&moment, &mut loose, lights.lamps())?;
       scene.prepare(
         &gpu,
         &SceneFrame {
@@ -174,12 +189,13 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
           water: &frame.water.drawn(weather.surface()),
           weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
           figure: frame.figure.as_ref(),
+          life: life.living(),
           loose: &loose,
           gates: &ovals,
           dark: frame.gate.dark,
           grass: grass_focus(&world, &options.land, &frame)?,
           ground: GroundReadiness::WholeView,
-          lamps: lights.lamps(),
+          lamps: &lamps,
           rooms: lights.rooms(),
         },
       )?
@@ -204,6 +220,7 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
 
   for index in 0..most_frames {
     let start = Instant::now();
+    let mut steps = FrameSteps::from(start);
     // A clock set before 1970 has no such time; the log then says 0.
     let began_unix_milliseconds = SystemTime::now()
       .duration_since(UNIX_EPOCH)
@@ -213,6 +230,7 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
     };
 
     frame.camera.wrap_into(map_width, map_depth);
+    steps.end("route");
     // The overlay is drawn as it is in the window, showing the frame before's time.
     scene.show_text(
       &gpu,
@@ -233,14 +251,29 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
       &mut weather,
       &mut smoke,
     )?;
+    steps.end("weather");
     lights.step(
       &frame.camera,
       (clock.hour, frame.water.seconds),
       air.daylight.day,
       weather.now().conditions.sun,
     )?;
-    let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
+    steps.end("lights");
+    let mut loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
+    steps.end("movers");
+    let moment = LifeMoment::of(
+      &world,
+      FIXED_STEP_SECONDS,
+      &clock,
+      &frame,
+      &weather.now(),
+      &air,
+    )?;
+    let lamps = life.frame(&moment, &mut loose, lights.lamps())?;
+
+    steps.end("life");
     let ovals = gates.frame(&world, &clock, &frame)?;
+    steps.end("gates");
     let report = scene.prepare(
       &gpu,
       &SceneFrame {
@@ -249,21 +282,34 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
         water: &frame.water.drawn(weather.surface()),
         weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
         figure: frame.figure.as_ref(),
+        life: life.living(),
         loose: &loose,
         gates: &ovals,
         dark: frame.gate.dark,
         grass: grass_focus(&world, &options.land, &frame)?,
         ground: GroundReadiness::AsItComes,
-        lamps: lights.lamps(),
+        lamps: &lamps,
         rooms: lights.rooms(),
       },
     )?;
 
-    target.draw(&gpu, &scene, timer.as_mut())?;
+    steps.end("prepare");
 
+    if part_by_part {
+      target.draw_part_by_part(&gpu, &scene, timer.as_mut())?;
+    } else {
+      target.draw(&gpu, &scene, timer.as_mut())?;
+    }
+
+    steps.end("submit");
     let cpu_seconds = start.elapsed().as_secs_f64();
 
     gpu.wait()?;
+    steps.end("gpu wait");
+
+    if steps.is_long() {
+      eprintln!("{}", steps.line(index, &report));
+    }
 
     let whole_seconds = start.elapsed().as_secs_f64();
 

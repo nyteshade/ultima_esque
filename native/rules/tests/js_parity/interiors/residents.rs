@@ -69,10 +69,37 @@ fn place_of(people: &JsValue) -> RoomPlan {
   }
 }
 
+/// The fixture's people as `createResidentDays` takes them: each with the floor they
+/// take up, and no plan round them.
+fn people_of(people: &JsValue) -> Vec<(rules::interiors::furnishing::Person, f64)> {
+  place_of(people)
+    .items
+    .iter()
+    .filter_map(|item| Some((item.person?, item.collider?.hw)))
+    .collect()
+}
+
 /// Plays a scripted run: everyone after each frame, and who is awake.
 fn played(args: &[JsValue]) -> JsValue {
+  played_by(args, true)
+}
+
+/// Plays a scripted run with the people made from their plans alone
+/// (`ResidentDays::of_people`), as `createResidentDays` is given them.
+fn played_from_plans(args: &[JsValue]) -> JsValue {
+  played_by(args, false)
+}
+
+/// Plays a scripted run with the people put in a place (`ResidentDays::of`), or made from
+/// their plans alone, and checks what each blocks against the place's colliders when they
+/// are in one.
+fn played_by(args: &[JsValue], in_a_place: bool) -> JsValue {
   let plan = place_of(&args[0]);
-  let mut days = ResidentDays::of(&plan);
+  let mut days = if in_a_place {
+    ResidentDays::of(&plan)
+  } else {
+    ResidentDays::of_people(&people_of(&args[0]))
+  };
   let beds: JsValue = days
     .residents()
     .iter()
@@ -97,12 +124,14 @@ fn played(args: &[JsValue]) -> JsValue {
       days.update(step[0].number(), &air, (step[4].number(), step[5].number()));
 
       // What each person blocks is what their collider is given.
-      let mut colliders = plan.colliders();
+      if in_a_place {
+        let mut colliders = plan.colliders();
 
-      days.clear_the_floor(&mut colliders);
+        days.clear_the_floor(&mut colliders);
 
-      for (resident, collider) in days.residents().iter().zip(&colliders) {
-        assert_eq!(resident.hw.to_bits(), collider.hw.to_bits());
+        for (resident, collider) in days.residents().iter().zip(&colliders) {
+          assert_eq!(resident.hw.to_bits(), collider.hw.to_bits());
+        }
       }
 
       let residents: JsValue = days
@@ -163,4 +192,9 @@ fn a_sleeper_lies_as_high_as_in_the_javascript() {
 #[test]
 fn the_people_of_a_place_keep_the_same_day() {
   Fixture::tracked("interior-residents").check_close("runs", RUNS, played);
+}
+
+#[test]
+fn people_made_from_their_plans_alone_keep_the_same_day() {
+  Fixture::tracked("interior-residents").check_close("runs", RUNS, played_from_plans);
 }

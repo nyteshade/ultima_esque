@@ -4,10 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use render::{Gpu, GroundReadiness, LooseThing, OffscreenTarget, SceneFrame, SceneReport};
+use render::{Gpu, GroundReadiness, Living, LooseThing, OffscreenTarget, SceneFrame, SceneReport};
 use rules::day_clock::DayClock;
 use rules::tide_height::tide_at;
-use world::World;
+use world::rng::Mulberry32;
+use world::{World, WorldSampler};
 
 use crate::bench::{BenchFrame, FrameWater};
 use crate::game_error::GameError;
@@ -17,6 +18,7 @@ use crate::hud::{GameHud, HudFacts, PICTURE_SCALE};
 use crate::land::{
   MoverTurns, at_landmark, land_solids, list_landmarks, model_view, new_scene, shared_land,
 };
+use crate::life::{LifeMoment, LifeRun, below_landmark};
 use crate::lights::RoomLights;
 use crate::options::{Options, ViewKind};
 use crate::picture::Picture;
@@ -29,6 +31,17 @@ use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
 /// Size of a screenshot when `--size` is not given, in pixels: full HD, large enough to judge
 /// the ground by and small enough to read at a glance.
 const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
+
+/// How long a frame of life lasts while the picture waits, in seconds, and how many such
+/// frames pass before it is taken: twenty seconds of the world going about its business,
+/// in tenths, enough for the townsfolk to set off and the travellers to take the roads.
+const LIFE_STEP_SECONDS: f64 = 0.1;
+/// See [`LIFE_STEP_SECONDS`].
+const LIFE_AHEAD_STEPS: u32 = 200;
+
+/// The seed of the numbers a dungeon's rats are handed as they scurry: any fixed number
+/// serves, so the same picture comes every run.
+const VERMIN_SEED: u32 = 0x7261_7473;
 
 /// Milliseconds in a second, for the readout's frame time.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
@@ -59,6 +72,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   let alone = model_view(&located, &world)?;
   // One land for the picture and for the avatar: what is drawn is what stops it.
   let land = shared_land(&world, &located.land);
+  let solids = land_solids(&world, land.as_ref());
 
   // `--inside KIND`: the avatar stands in the largest ground-floor room of the nearest
   // building of that kind, as `--render-sound` sets it down.
@@ -111,7 +125,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       )
     }
     (None, ViewKind::Third | ViewKind::First) => {
-      let mut player = start_player(options, &world, land_solids(&world, land.as_ref()), aspect)?;
+      let mut player = start_player(options, &world, solids.clone(), aspect)?;
 
       pose_for_picture(&mut player, options)?;
       doors = player.doors_open();
@@ -127,6 +141,24 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
         HudFacts::of_player(&player),
       )
     }
+  };
+  // `--below`: the first level under the landmark, seen from its way in.
+  let mut below = match (&land, options.land.below, options.land.landmark.as_deref()) {
+    (Some(land), true, Some(name)) => below_landmark(&world, land, name)?,
+    _ => None,
+  };
+  let (view, facts) = match &below {
+    Some(below) => (
+      BenchFrame {
+        camera: below.camera,
+        figure: None,
+        follows: None,
+        water: FrameWater::unmarked(0.0, tide_at(options.hour)),
+        gate: GateFrame::default(),
+      },
+      HudFacts::of_camera(&below.camera, 0.0, tile, aspect),
+    ),
+    None => (view, facts),
   };
   let clock = DayClock::at_hour(options.hour);
   // The weather as `--weather` and its companions leave it at the moment of the picture.
@@ -151,6 +183,35 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     air.daylight.day,
     weather.now().conditions.sun,
   )?;
+  let sampler = WorldSampler::new(&world)?;
+  let mut life = LifeRun::new(&world, &sampler, land.clone(), solids);
+  let moment = LifeMoment::of(
+    &world,
+    LIFE_STEP_SECONDS,
+    &clock,
+    &view,
+    &weather.now(),
+    &air,
+  )?;
+
+  // Life has been going on for a while before the picture is taken: the townsfolk are
+  // out walking, the herds have wandered and the travellers are on the roads.
+  let mut vermin = Vec::new();
+  let mut draws = Mulberry32::new(VERMIN_SEED);
+
+  for _ in 0..LIFE_AHEAD_STEPS {
+    life.step(&moment)?;
+
+    if let Some(below) = &mut below {
+      vermin.clear();
+      below
+        .life
+        .step(LIFE_STEP_SECONDS, &mut || draws.next_f64(), &mut vermin);
+    }
+  }
+
+  let living: Vec<Living> = life.living().iter().chain(&vermin).cloned().collect();
+
   let mut movers = MoverTurns::new(land.clone());
   let ovals = GateSight::new(&world, land.clone()).frame(&world, &clock, &view)?;
 
@@ -161,6 +222,14 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   let mut scene = new_scene(&gpu, &world, target.shape(), &options.land, land)?;
   let mut loose: Vec<LooseThing> = alone.iter().map(|alone| alone.thing).collect();
 
+  life.add_models(&gpu, &mut scene)?;
+  loose.extend_from_slice(life.loose());
+
+  if let Some(below) = &below {
+    scene.add_model(&gpu, below.model.0, &below.model.1)?;
+    loose.push(below.thing());
+  }
+
   // The doors, sails and lamps of the land, as the window and a bench draw them.
   loose.extend(movers.loose(&gpu, &mut scene, &view.camera, view.water.seconds, &air)?);
 
@@ -170,19 +239,28 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
 
   let water = view.water.drawn(weather.surface());
   let scene_weather = weather.scene(&air, &view.camera, &world.manifest, smoke.scene());
+  // Under the ground only the level's own torches shine, in the one room the level is.
+  let (lamps, rooms) = match &below {
+    Some(below) => (below.lamps.clone(), vec![below.room]),
+    None => (
+      life.lamps(lights.lamps(), view.camera.place()),
+      lights.rooms().to_vec(),
+    ),
+  };
   let frame = SceneFrame {
     camera: &view.camera,
     air: &air,
     water: &water,
     weather: &scene_weather,
     figure: view.figure.as_ref(),
+    life: &living,
     loose: &loose,
     gates: &ovals,
     dark: view.gate.dark,
     grass: grass_focus(&world, &options.land, &view)?,
     ground: GroundReadiness::WholeView,
-    lamps: lights.lamps(),
-    rooms: lights.rooms(),
+    lamps: &lamps,
+    rooms: &rooms,
   };
   let report = scene.prepare(&gpu, &frame)?;
 
@@ -212,13 +290,14 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       &facts,
       weather.name(),
       options.hour,
-      &view.gate.notice,
+      &[life.words(&moment, false), view.gate.notice.clone()].concat(),
     )?;
     scene.show_text(&gpu, &hud.panels(), PICTURE_SCALE);
     target.draw(&gpu, &scene, None)?;
   }
 
   println!("{}", weather.describe());
+  println!("{}", life.describe(view.camera.place()));
 
   Ok(Drawn {
     gpu,

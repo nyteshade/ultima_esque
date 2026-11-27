@@ -10,8 +10,8 @@ import {
   FADE_OUT_SECONDS, GATE_RADIUS,
 } from '../renderer/gate-crossing.js'
 import {
-  gateDestination, gateNotice, gateOpenness, gateRings, gateState, lunarNight, MOONRISE_HOUR,
-  MOONSET_HOUR, nearestGate,
+  GATE_NOTICED_WITHIN, gateDestination, gateNotice, gateOpenness, gateRings, gateState, lunarNight,
+  MOONRISE_HOUR, MOONSET_HOUR, nearestGate,
 } from '../renderer/waystone-gates.js'
 import { loadWorld } from '../shared/world-loader.mjs'
 import { createWorldSampler } from '../shared/world-sampler.mjs'
@@ -207,7 +207,7 @@ test('the HUD says where an open gate leads and when a shut one opens', () => {
   assert.equal(gateNotice(rings, at, skyAt(10), 10), 'The gate opens at moonrise, in 8 hours')
   assert.equal(gateNotice(rings, at, skyAt(17.5), 17.5), 'The gate opens at moonrise, within the hour')
   assert.equal(gateNotice(rings, at, skyAt(6.5), 6.5), 'The gate opens at moonrise, in 12 hours')
-  assert.equal(gateNotice(rings, { stone: 4, meters: 14 }, night, 22), '')
+  assert.equal(gateNotice(rings, { stone: 4, meters: GATE_NOTICED_WITHIN }, night, 22), '')
   assert.equal(gateNotice(rings, { stone: -1, meters: Infinity }, night, 22), '')
   assert.equal(gateNotice(gateRings(stones(19), LUNAR_DAYS), { stone: 18, meters: 1 }, night, 22),
     'No gate stands at this waystone')

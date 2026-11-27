@@ -94,7 +94,7 @@ fn edge_roughness_of(normal: vec3<f32>) -> f32 {
 // How far off the point is, for the haze, is worked out here from `position` (`haze_at`):
 // no caller says, so none can give the distance ahead of the camera in its place.
 // The room of the frame's list whose inside `position` is in, or -1 for none: out of doors,
-// or in a room too far off to be listed.
+// or in a room too far off to be listed. For a point in the air, such as the eye.
 fn room_holding(position: vec3<f32>) -> i32 {
   for (var at = 0u; at < min(frame.lights.y, arrayLength(&rooms)); at++) {
     let room = rooms[at];
@@ -107,6 +107,41 @@ fn room_holding(position: vec3<f32>) -> i32 {
 
     if all(abs(local) <= room.half.xyz) {
       return i32(at);
+    }
+  }
+
+  return -1;
+}
+
+// The room of the frame's list a point of a surface at `position`, whose surface faces
+// along the unit normal `outward`, belongs to, or -1 for none. As `room_holding`, but a
+// point within a wall's thickness of the box's side belongs to the room only if its
+// surface does not face out through that side: a wall's inside face is the room's, and its
+// outside face is the street's even where it lies within the box (a panel set back between
+// a timber frame's posts), so no room's light shows on the outside of a house.
+fn room_of_surface(position: vec3<f32>, outward: vec3<f32>) -> i32 {
+  for (var at = 0u; at < min(frame.lights.y, arrayLength(&rooms)); at++) {
+    let room = rooms[at];
+    let from_middle = position - room.middle.xyz;
+    let local = vec3<f32>(
+      dot(from_middle.xz, room.axes.xy),
+      from_middle.y,
+      dot(from_middle.xz, room.axes.zw),
+    );
+
+    if all(abs(local) <= room.half.xyz) {
+      let facing = vec3<f32>(
+        dot(outward.xz, room.axes.xy),
+        outward.y,
+        dot(outward.xz, room.axes.zw),
+      );
+      // Within a wall of a side, and facing out through it more than half way.
+      let near_side = room.half.xyz - abs(local) < vec3<f32>(room.wall.x);
+      let faces_out = sign(local) * facing > vec3<f32>(ROOM_FACES_OUT);
+
+      if !any(near_side & faces_out) {
+        return i32(at);
+      }
     }
   }
 
@@ -159,11 +194,15 @@ fn lamps_on(
       continue;
     }
 
-    // three.js's `getDistanceAttenuation`: the inverse power, softened to nothing at the
-    // reach.
+    // three.js's `getDistanceAttenuation`, softened to nothing at the reach: the inverse
+    // power of the distance, from a ball of the source's radius rather than a point, so a
+    // surface beside a flame or a doorway is lit as the whole of the source lights it
+    // (Karis, "Real Shading in Unreal Engine 4", 2013).
     let share = distance / reach;
     let soft = saturate(1.0 - share * share * share * share);
-    let falls = soft * soft / max(pow(distance, lamp.light_decay.w), LAMP_NEAREST_FALLOFF);
+    let source = lamp.room.y;
+    let spread = pow(squared + source * source, lamp.light_decay.w * 0.5);
+    let falls = soft * soft / max(spread, LAMP_NEAREST_FALLOFF);
     let between = normalize(to_lamp + to_eye);
     let weight = glance_weight(saturate(dot(to_eye, between)));
     let mirrored = GLOSS_MIRROR_SHARE * (1.0 - weight) + weight;
@@ -197,13 +236,14 @@ fn lit_and_hazed(
   let to_eye = normalize(frame.camera_position.xyz - position);
   let rough = min(max(roughness, GLOSS_LEAST_ROUGHNESS) + edge_roughness, 1.0);
   let facing_eye = saturate(dot(normal, to_eye));
-  let room = room_holding(position);
+  let room = room_of_surface(position, outward);
   // The sky lights what faces up and the ground what faces down, blended between. Inside a
   // room near the camera the light all round is the room's own.
   let up_share = normal.y * 0.5 + 0.5;
+  let in_room = rooms[u32(max(room, 0))].wall.y;
   let around = select(
     mix(frame.ground_light.rgb, frame.sky_light.rgb, up_share),
-    mix(ROOM_AROUND_DOWN, ROOM_AROUND_UP, up_share),
+    mix(ROOM_AROUND_DOWN, ROOM_AROUND_UP, up_share) * in_room,
     room >= 0,
   );
   let facets = mirroring(rough, facing_eye);

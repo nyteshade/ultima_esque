@@ -63,6 +63,28 @@ impl FrameTiming<'_> {
       end_of_pass_write_index: end,
     })
   }
+
+  /// The value for `ComputePassDescriptor::timestamp_writes` of `pass`, a part that is one
+  /// compute pass: both its timestamps.
+  pub(crate) fn compute_writes(&self, pass: TimedPass) -> wgpu::ComputePassTimestampWrites<'_> {
+    let writes = self.writes(pass, SpanPart::Whole);
+
+    wgpu::ComputePassTimestampWrites {
+      query_set: self.queries,
+      beginning_of_pass_write_index: writes
+        .as_ref()
+        .and_then(|w| w.beginning_of_pass_write_index),
+      end_of_pass_write_index: writes.and_then(|w| w.end_of_pass_write_index),
+    }
+  }
+}
+
+/// The value for a compute pass's `timestamp_writes` when a frame may or may not be timed.
+pub(crate) fn compute_writes_of<'timing>(
+  timing: Option<&'timing FrameTiming<'_>>,
+  pass: TimedPass,
+) -> Option<wgpu::ComputePassTimestampWrites<'timing>> {
+  timing.map(|timing| timing.compute_writes(pass))
 }
 
 /// The value for `timestamp_writes` when a frame may or may not be timed.

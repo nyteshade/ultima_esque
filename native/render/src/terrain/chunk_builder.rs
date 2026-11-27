@@ -12,6 +12,7 @@ use super::chunk_coord::ChunkCoord;
 use super::chunk_grid::ChunkGrid;
 use super::chunk_mesh::ChunkMesh;
 use crate::render_error::RenderError;
+use crate::worker_priority::yield_to_the_frame;
 
 /// The builders' share of the machine's processors is one in this many: half. See
 /// [`ChunkBuilder::workers_for_this_machine`] for why.
@@ -69,6 +70,10 @@ fn work<T>(
   grid: &ChunkGrid,
   build: &(dyn Fn(ChunkCoord) -> T + Send + Sync),
 ) {
+  // A chunk a moment late is drawn from the horizon meanwhile; a frame kept waiting for a
+  // processor is seen. Where the system takes no such request the builder runs as it was.
+  let _behind = yield_to_the_frame();
+
   loop {
     let chunk = {
       let mut orders = orders(shared);

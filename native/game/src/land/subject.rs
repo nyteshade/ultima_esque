@@ -8,6 +8,7 @@ use models::{
 use render::ModelId;
 
 use super::built::{BridgeDeck, DoorSteps, Plinth, WallStretch};
+use super::making::Making;
 use super::model_book::ModelBook;
 
 /// Half the side of the ground a tree is taken to stand on, in metres: its trunk and the
@@ -70,9 +71,19 @@ impl Subject {
   /// it is asked for. `None` for a prop of a species the book does not have.
   #[must_use]
   pub fn chain(&self, book: &ModelBook) -> Option<(ModelId, Arc<LodChain>)> {
-    match self {
-      Self::Prop(prop) => book.prop(*prop),
-      other => Some(book.extra(&other.name(), |quality| other.modelled().lods(quality))),
+    self.chain_by(book, Making::Build)
+  }
+
+  /// As [`Subject::chain`], building the model only if `making` lets it: with
+  /// [`Making::OnlyBuilt`], `None` for a model not built yet as well.
+  #[must_use]
+  pub fn chain_by(&self, book: &ModelBook, making: Making) -> Option<(ModelId, Arc<LodChain>)> {
+    match (self, making) {
+      (Self::Prop(prop), _) => book.prop(*prop, making),
+      (other, Making::Build) => {
+        Some(book.extra(&other.name(), |quality| other.modelled().lods(quality)))
+      }
+      (other, Making::OnlyBuilt) => book.extra_built(&other.name()),
     }
   }
 

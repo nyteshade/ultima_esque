@@ -1,8 +1,11 @@
 //! Things on the land on the GPU: every model uploaded once, every copy drawn by instance.
 
+use std::collections::VecDeque;
+
 use super::bucket::{Buckets, Draw, VIEWS};
 use super::pipelines::ThingPipelines;
 use crate::gpu::Gpu;
+use crate::pass_timer::FrameTiming;
 use crate::render_error::RenderError;
 use crate::scene::FrameUniform;
 use crate::shadow::{GroundSpan, ShadowMaps};
@@ -77,6 +80,9 @@ pub(crate) struct ThingsRenderer {
   pub(super) levels: ThingLevels,
   /// The number of the frame being chosen: one more each frame.
   pub(super) frame: u32,
+  /// What stands in chunks the terrain has kept whose models are not all uploaded yet, the
+  /// first handed over first, each under its place in the terrain's cache (`keeping.rs`).
+  pub(super) waiting: VecDeque<(usize, ChunkThings)>,
 }
 
 /// The number of the first frame chosen. Not 0, which a thing that was never drawn keeps
@@ -131,6 +137,7 @@ impl ThingsRenderer {
       draws: std::array::from_fn(|_| Vec::new()),
       levels: ThingLevels::new(detail),
       frame: FIRST_FRAME,
+      waiting: VecDeque::new(),
     })
   }
 
@@ -145,93 +152,23 @@ impl ThingsRenderer {
   }
 
   /// Records the culling of the picture's copies, before the picture is drawn.
-  pub(crate) fn cull(&self, encoder: &mut wgpu::CommandEncoder) {
-    self.occlusion.dispatch(encoder);
+  pub(crate) fn cull(&self, encoder: &mut wgpu::CommandEncoder, timing: Option<&FrameTiming<'_>>) {
+    self.occlusion.dispatch(encoder, timing);
   }
 
   /// Records the building of what the next frame culls by, once this frame's picture is
   /// drawn.
-  pub(crate) fn remember_surfaces(&self, encoder: &mut wgpu::CommandEncoder) {
-    self.occlusion.build_hi_z(encoder);
+  pub(crate) fn remember_surfaces(
+    &self,
+    encoder: &mut wgpu::CommandEncoder,
+    timing: Option<&FrameTiming<'_>>,
+  ) {
+    self.occlusion.build_hi_z(encoder, timing);
   }
 
   /// The models' own store, for handing over a model no chunk names.
   pub(crate) fn store_mut(&mut self) -> &mut ModelStore {
     &mut self.store
-  }
-
-  /// Takes in what stands in the chunk at `position` of the terrain's cache: uploads the
-  /// models not met before and keeps the things, the widest first.
-  pub(crate) fn keep(&mut self, gpu: &Gpu, position: usize, built: ChunkThings) {
-    // A chunk kept again lets go of what it named before.
-    if let Some(Some(old)) = self.chunks.get_mut(position).map(Option::take) {
-      for id in old.models {
-        self.store.release(id);
-      }
-    }
-
-    for (id, chain) in &built.models {
-      self.store.add(gpu, *id, chain);
-      self.store.hold(*id);
-    }
-
-    let models = built.models.iter().map(|(id, _)| *id).collect();
-
-    let mut things: Vec<Held> = built
-      .things
-      .into_iter()
-      .filter_map(|thing| {
-        let model = self.store.get(thing.model)?;
-        let scale = f64::from(thing.scale);
-
-        let scaled = |corner: [f64; 3]| corner.map(|part| crate::narrow(part * scale));
-
-        Some(Held {
-          thing,
-          radius: crate::narrow(model.radius * scale),
-          middle: crate::narrow(model.middle_height * scale),
-          bounds: (scaled(model.bounds.0), scaled(model.bounds.1)),
-        })
-      })
-      .collect();
-
-    things.sort_by(|a, b| b.radius.total_cmp(&a.radius));
-
-    let mut lowest = f64::INFINITY;
-    let mut highest = f64::NEG_INFINITY;
-    let mut overhang = 0.0_f64;
-
-    for held in &things {
-      let middle = f64::from(held.thing.place[1] + held.middle);
-      let radius = f64::from(held.radius);
-
-      lowest = lowest.min(middle - radius);
-      highest = highest.max(middle + radius);
-      overhang = overhang.max(radius);
-    }
-
-    if let Some(slot) = self.chunks.get_mut(position) {
-      *slot = Some(ChunkOfThings {
-        fades: vec![LevelFade::default(); things.len()],
-        things,
-        lowest,
-        highest,
-        overhang,
-        models,
-      });
-    }
-  }
-
-  /// Lets go of what stands in every chunk `held` says the terrain no longer keeps, and of
-  /// every model no kept chunk names any more.
-  pub(crate) fn let_go(&mut self, held: impl Fn(usize) -> bool) {
-    for (position, chunk) in self.chunks.iter_mut().enumerate() {
-      if chunk.is_some() && !held(position) {
-        for id in chunk.take().map(|chunk| chunk.models).unwrap_or_default() {
-          self.store.release(id);
-        }
-      }
-    }
   }
 
   /// How many models are held, and the bytes they take on the GPU.

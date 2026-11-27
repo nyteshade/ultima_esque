@@ -63,6 +63,39 @@ fn pixel_noise(pixel: vec2<f32>) -> f32 {
   return fract(DITHER_SPREAD * fract(dot(pixel, DITHER_WEAVE)));
 }
 
+// How much water stands at a point of a soaked surface facing the sky, 0-1: in the hollows
+// the stone has settled into, from a slow pattern laid over the map at `on_map` (meters
+// east and south), and in its joints (`joint`, from the grain).
+fn standing_water(on_map: vec2<f32>, joint: f32) -> f32 {
+  let at = on_map / WET_HOLLOW_SPAN;
+  let cell = floor(at);
+  let within = fract(at);
+  let eased = within * within * (3.0 - 2.0 * within);
+  // A number for each corner of the hollows' grid, blended across each square of it.
+  let a = pixel_noise(cell);
+  let b = pixel_noise(cell + vec2<f32>(1.0, 0.0));
+  let c = pixel_noise(cell + vec2<f32>(0.0, 1.0));
+  let d = pixel_noise(cell + vec2<f32>(1.0, 1.0));
+  let hollow = mix(mix(a, b, eased.x), mix(c, d, eased.x), eased.y);
+  let pooled = saturate((hollow - WET_HOLLOW_FROM.x) / WET_HOLLOW_FROM.y);
+
+  return max(pooled, joint);
+}
+
+// The sky as a still, wet surface at `position` facing along `normal` mirrors it toward the
+// eye: the sky's own light where it looks up into it, the haze toward the horizon, each by
+// the share a surface mirrors at that angle (`glance_weight`, three.js's Schlick).
+fn sky_mirrored(position: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+  let to_eye = normalize(frame.camera_position.xyz - position);
+  let mirrored_ray = reflect(-to_eye, normal);
+  let facing = saturate(dot(normal, to_eye));
+  let weight = glance_weight(facing);
+  let share = GLOSS_MIRROR_SHARE * (1.0 - weight) + weight;
+  let sky = mix(frame.haze_color.rgb, frame.sky_light.rgb, saturate(mirrored_ray.y * 2.0));
+
+  return sky * share * cloud_light(position);
+}
+
 // The colour of a point of a thing: its own colour under its surface's grain, lit,
 // shadowed and hazed. `front` is whether the triangle is seen from its outer side; `dx`
 // and `dy` are how `in.local` changes to the next pixel right and down.
@@ -77,6 +110,8 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   var color = in.color;
   var glow = vec3<f32>(0.0);
   let haze = haze_at(in.position);
+  // How much the point lies in a joint of its surface's grain, 0-1, where water stands.
+  var joint = 0.0;
 
   // The grain shows only where the surface has one and the haze has not hidden it; where
   // a whole repeat of it falls inside one pixel it is its own mean gray.
@@ -84,6 +119,7 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
     let grain = grain_along(in.surface, in.local, normal, in.along, dx, dy);
 
     color *= grain.gray;
+    joint = saturate((1.0 - grain.gray) * WET_JOINT_GAIN);
 
     // The relief leans the normal against the slope, along the surface only. A leaf's
     // normal is its crown's and takes none.
@@ -92,7 +128,7 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
     }
   }
 
-  let outward = turned(in.turn, normal);
+  var outward = turned(in.turn, normal);
   var rough = roughness;
 
   // Rain darkens what it falls on (a roof, a street's flags, a stone wall, thatch) and
@@ -101,11 +137,25 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   // wet, and nothing inside a room near the camera is either.
   let rained_on = SURFACE_WETS[min(in.surface, u32(SURFACE_WETS_COUNT) - 1u)] > 0.5;
 
-  if rained_on && room_holding(in.position) < 0 {
-    let wet = wetness() * max(outward.y, 0.0);
+  if rained_on && room_of_surface(in.position, outward) < 0 {
+    let soaked = wetness();
+    let wet = soaked * max(outward.y, 0.0);
 
     color *= 1.0 - WET_DARKER * wet;
     rough -= WET_SMOOTHER * wet;
+
+    // Water stands in the hollows and the joints of a soaked surface that faces the sky:
+    // darker stone under it, still and smooth on top, level whatever the grain's relief,
+    // and mirroring the sky. The wet film between mirrors a little of it.
+    let level = turned(in.turn, normalize(in.normal));
+    let pooled = standing_water(frame.place.xy + in.position.xz, joint)
+      * smoothstep(WET_POOLS_FROM.x, WET_POOLS_FROM.y, soaked)
+      * smoothstep(WET_LEVEL_FROM.x, WET_LEVEL_FROM.y, level.y);
+
+    color *= 1.0 - WET_POOL_DARKER * pooled;
+    rough = mix(rough, WET_POOL_ROUGHNESS, pooled);
+    outward = normalize(mix(outward, level, pooled));
+    glow += sky_mirrored(in.position, outward) * (pooled + WET_FILM_MIRRORS * wet * (1.0 - pooled));
   }
 
   // A pane seen from inside a room near the camera shows the day beyond it or the dark;

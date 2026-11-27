@@ -102,7 +102,8 @@ fn an_open_gates_light_stands_where_the_rule_puts_it_in_the_ring_the_land_stood(
     .iter()
     .find(|light| light.stone == stone)
     .expect("the gate at hand is open by night");
-  let ovals = sight.frame(&world, &clock, &view).unwrap();
+  // Laid out first, as the chunk builder's threads lay it out before the frame draws its
+  // gate: the frame's own thread only reads what is laid out (`Land::site_built`).
   let stood = land
     .site(at.landmark)
     .unwrap()
@@ -111,6 +112,7 @@ fn an_open_gates_light_stands_where_the_rule_puts_it_in_the_ring_the_land_stood(
     .find(|stood| matches!(stood.subject, Subject::Monument(Monument::Waystone)))
     .cloned()
     .expect("the land stands a waystone for the landmark");
+  let ovals = sight.frame(&world, &clock, &view).unwrap();
 
   // One oval for each gate the rule shows, in its order.
   assert_eq!(ovals.len(), ruled.gates.len());

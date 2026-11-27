@@ -6,7 +6,9 @@ use std::sync::Arc;
 use models::{Lod, LodChain, Model, Motion, MovingPart, Vec3};
 use render::{LooseThing, ModelId, narrow};
 
+use super::found::Found;
 use super::landmark_site::LandmarkSite;
+use super::making::Making;
 use super::model_book::ModelBook;
 use super::quaternion::{about, after};
 use super::subject::Subject;
@@ -99,8 +101,17 @@ fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
 impl Mover {
   /// Every moving part of what stands for one landmark, the landmark's things moved by
   /// `shift` metres (to the copy of the map being looked at).
-  pub(super) fn of_site(site: &LandmarkSite, book: &ModelBook, shift: (f64, f64)) -> Vec<Self> {
+  ///
+  /// A building's model not built is built if `making` lets it, and otherwise left out,
+  /// and the answer is then not whole.
+  pub(super) fn of_site(
+    site: &LandmarkSite,
+    book: &ModelBook,
+    shift: (f64, f64),
+    making: Making,
+  ) -> Found<Vec<Self>> {
     let mut movers = Vec::new();
+    let mut all_built = true;
 
     for (standing, stood) in site.standings.iter().enumerate() {
       // Only buildings have parts that turn.
@@ -108,7 +119,8 @@ impl Mover {
         continue;
       }
 
-      let Some((_, whole)) = stood.subject.chain(book) else {
+      let Some((_, whole)) = stood.subject.chain_by(book, making) else {
+        all_built &= making == Making::Build;
         continue;
       };
 
@@ -133,7 +145,10 @@ impl Mover {
       }
     }
 
-    movers
+    Found {
+      items: movers,
+      whole: all_built,
+    }
   }
 
   /// The part as the frame draws it, turned `angle` radians about its axis from its

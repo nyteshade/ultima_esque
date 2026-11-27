@@ -17,6 +17,16 @@ pub struct Lamp {
   pub reach: f64,
   /// The power of the distance its light falls off by.
   pub decay: f64,
+  /// How large the light's source is, as the radius of a ball, in meters: a candle's flame
+  /// a centimeter or two, a hearth's fire a quarter meter, the day at a doorway half the
+  /// doorway. Its light falls off as from a ball that size, not from a point, so a wall
+  /// beside it is lit brightly but never to a burnt-out spot.
+  pub radius: f64,
+  /// How wide and how tall the flame it comes from is, in meters, standing on `at`: a
+  /// candle's about 1 by 3.5 centimeters, a hearth's fire the width of its bed. Zero for a
+  /// light with no flame to show (the day at a doorway). The picture draws the flame there
+  /// (`flame/`).
+  pub flame: [f64; 2],
   /// The room it lights, as a place in the frame's list of rooms, or `None` for a lamp out
   /// of doors. A lamp lights only the inside of its own room, and one out of doors only
   /// what is out of doors: walls stand between, which nothing else here knows of.

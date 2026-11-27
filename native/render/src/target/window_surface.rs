@@ -1,7 +1,9 @@
 //! A window's surface, and presenting frames to it.
 
-use super::submit_frame::submit_frame;
+use super::submit_frame::{Handing, submit_frame};
 use super::warm_up::warm_up;
+use std::time::{Duration, Instant};
+
 use super::window_frame::WindowFrame;
 use crate::gpu::Gpu;
 use crate::pass_timer::PassTimer;
@@ -220,10 +222,87 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> WindowSurface<W> {
     timer: Option<&mut PassTimer>,
     before_present: impl FnOnce(),
   ) -> Result<(), RenderError> {
-    submit_frame(gpu, scene, &frame.view, timer);
+    submit_frame(gpu, scene, &frame.view, timer, Handing::Whole);
     before_present();
     gpu.queue.present(frame.texture);
 
     gpu.check_errors()
+  }
+
+  /// Draws `scene`, as last prepared, and shows it: every pass but the last is handed to
+  /// the GPU first, then the display is asked for a frame to draw into, and the last pass,
+  /// the picture for the screen, is drawn into it and shown. The GPU works on the frame
+  /// while the display hands one over, instead of waiting for it, so a frame shown late
+  /// costs the next one less. With `warm` (the window's first view) the frame is drawn a
+  /// few more times first, unshown (`WARM_UP_DRAWS`). Each part is timed if a `timer` is
+  /// given. `before_present` runs just before the hand-over (winit's
+  /// `Window::pre_present_notify`).
+  ///
+  /// Returns how long the display took to hand over a frame to draw into, or `None` if it
+  /// gave nothing (`WindowSurface::acquire`): the work is then done and nothing is shown.
+  ///
+  /// # Errors
+  ///
+  /// As [`WindowSurface::acquire`], [`RenderError::GpuWait`] while warming up, or
+  /// [`RenderError::Gpu`] if wgpu reported an error while drawing.
+  pub fn draw_and_present(
+    &mut self,
+    gpu: &Gpu,
+    scene: &Scene,
+    mut timer: Option<&mut PassTimer>,
+    warm: bool,
+    before_present: impl FnOnce(),
+  ) -> Result<Option<Duration>, RenderError> {
+    let slot = timer.as_mut().and_then(|timer| timer.reserve(gpu));
+    let encoder = || {
+      gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+          label: Some("frame"),
+        })
+    };
+    let asked;
+    let shown;
+
+    {
+      let timing = timer
+        .as_deref()
+        .zip(slot)
+        .and_then(|(timer, slot)| timer.timing(slot));
+      let mut picture = encoder();
+
+      scene.draw_picture(&mut picture, timing.as_ref(), &mut |_| {});
+      gpu.queue.submit([picture.finish()]);
+      asked = Instant::now();
+
+      let frame = self.acquire(gpu)?;
+      let waited = asked.elapsed();
+
+      shown = match frame {
+        Some(frame) => {
+          if warm {
+            warm_up(gpu, scene, &frame.view)?;
+          }
+
+          let mut output = encoder();
+
+          scene.draw_output(&mut output, &frame.view, timing.as_ref());
+          gpu.queue.submit([output.finish()]);
+          before_present();
+          gpu.queue.present(frame.texture);
+
+          Some(waited)
+        }
+        None => None,
+      };
+    }
+
+    if let Some((timer, slot)) = timer.zip(slot) {
+      timer.submitted(gpu, slot);
+    }
+
+    gpu.check_errors()?;
+
+    Ok(shown)
   }
 }

@@ -52,7 +52,7 @@ export function buildPlan(plan) {
   })
   const sun = new THREE.DirectionalLight('#fff0d2', 3.2)
   const skyLight = new THREE.HemisphereLight('#bcd6ff', '#7a745c', 1.0)
-  const daylight = new THREE.PointLight('#fff4dc', 9, 16, 1.6)
+  const daylight = new THREE.PointLight('#fff4dc', 9, 16, 2)
   const reach = Math.max(plan.w, plan.d) * 0.75
   const backdrop = new THREE.Color('#15120f')
   const fog = new THREE.Fog('#c4d8ec', 80, 700)
@@ -108,7 +108,7 @@ export function buildPlan(plan) {
     }
 
     for (const { x, y, z } of layout.lamps) {
-      const light = new THREE.PointLight('#ffc27a', 0, 26, 1.7)
+      const light = new THREE.PointLight('#ffc27a', 0, 26, 2)
 
       light.position.set(x, y, z)
       scene.add(light)
@@ -170,7 +170,7 @@ export function buildPlan(plan) {
 
     for (const item of plan.items) {
       if (item.light) {
-        const light = new THREE.PointLight(item.light.color, item.light.power, 22, 1.8)
+        const light = new THREE.PointLight(item.light.color, item.light.power, 22, 2)
 
         light.position.set(item.light.x, item.light.y, item.light.z)
         scene.add(light)

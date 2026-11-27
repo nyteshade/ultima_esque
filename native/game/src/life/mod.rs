@@ -1,0 +1,46 @@
+//! Everything alive in the world, moved by the ported rules and handed to the renderer:
+//! the animals of the open country, the travellers and their camps, the ships, the people
+//! at their work, the townsfolk, the households in their rooms by the hour, and who the
+//! avatar can speak to.
+//!
+//! - `life_run.rs`: [`LifeRun`], all of it, stepped once a frame.
+//! - `life_moment.rs`: [`LifeMoment`], what it is told of a frame.
+//! - `look.rs`: [`Look`], what a person wears, as dyes and pieces.
+//! - `figure_gaits.rs`: [`FigureGaits`], every figure's gait from frame to frame.
+//! - `wild_life.rs`: [`WildLife`], herds, rabbits, bats, birds, fish and insects.
+//! - `road_life.rs`: [`RoadLife`], the travellers, their mules and camps.
+//! - `sea_life.rs`: [`SeaLife`], the ships.
+//! - `working_life.rs`: [`WorkingLife`], farmhands, millers, keepers, anglers, gulls.
+//! - `town_life.rs`: [`TownLife`], the townsfolk and a village's hens and sheep.
+//! - `households.rs`: [`Households`], the people of the buildings near the camera.
+//! - `talk.rs`: [`Hail`], who the use key speaks to.
+//! - `dungeon_life.rs`: [`DungeonLife`], a dungeon level with its bats and rats, and
+//!   `dungeon_view.rs`: [`DungeonView`] and [`below_landmark`], `--below`.
+
+mod dungeon_life;
+mod dungeon_view;
+mod figure_gaits;
+mod households;
+mod life_moment;
+mod life_run;
+mod look;
+mod road_life;
+mod sea_life;
+mod talk;
+mod town_life;
+mod wild_life;
+mod working_life;
+
+pub use dungeon_life::DungeonLife;
+pub use dungeon_view::{DungeonView, below_landmark};
+pub use figure_gaits::FigureGaits;
+pub use households::Households;
+pub use life_moment::LifeMoment;
+pub use life_run::LifeRun;
+pub use look::{Look, hex_color};
+pub use road_life::{CampFire, RoadLife};
+pub use sea_life::{SeaLife, turned_yxz};
+pub use talk::Hail;
+pub use town_life::TownLife;
+pub use wild_life::WildLife;
+pub use working_life::WorkingLife;

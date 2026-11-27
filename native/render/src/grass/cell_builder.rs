@@ -12,6 +12,7 @@ use super::built_cell::BuiltCell;
 use super::grass_tier::PatchKey;
 use crate::render_error::RenderError;
 use crate::things::ThingSource;
+use crate::worker_priority::yield_to_the_frame;
 
 /// One answer from a worker: the cell it was asked for and what grows there, or why that
 /// could not be worked out.
@@ -72,6 +73,9 @@ fn build(
 /// to stop.
 fn work(shared: &Shared, finished: &Sender<Built>, world: &World, land: Option<&dyn ThingSource>) {
   let cells_across = BuiltCell::cells_across(&world.manifest);
+  // Grass a moment late is not seen; a frame kept waiting for a processor is. Where the
+  // system takes no such request the builder runs as it was.
+  let _behind = yield_to_the_frame();
 
   loop {
     let key = {

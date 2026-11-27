@@ -77,6 +77,18 @@ const SEQUENCES = {
 }
 
 /**
+ * Seats and builds to sit figures at: `[seat, height]`, the seat's height in meters
+ * (the ground itself, a stool, a bench, a bed) and the figure's height as a share of the
+ * usual, from the shortest townsfolk to the tallest and with a height left out.
+ *
+ * @type {[number, number | undefined][]}
+ */
+const SEATS = [
+  [0, undefined], [0, 1], [0.45, 1], [0.45, 0.86], [0.45, 1.06], [0.62, 0.9],
+  [12.5, 1], [-3.25, 1.02], [0.3, 0.5],
+]
+
+/**
  * Describes one mesh of the figure: what it hangs from, its shape, where it is and what
  * it is made of.
  *
@@ -224,6 +236,11 @@ export default {
       performance.now = now
       clothWind.value = 0
     }
+
+    groups['seated at'] = SEATS.map(([seat, height]) => ({
+      args: /** @type {unknown[]} */ (encodeValue([seat, height ?? null])),
+      result: encodeValue(createCharacter(height === undefined ? {} : { height }).seatedAt(seat)),
+    }))
 
     return {
       constants: { IDLE_START: IDLE_DRAW * 20, SITTING_DROP },

@@ -42,7 +42,8 @@ fn a_walker_is_stopped_by_a_trunk_exactly_at_the_trunks_radius_and_its_own() {
     }
 
     let things = LAND.chunk(ChunkCoord { cx, cy }).unwrap();
-    let outlines = solids.chunk(ChunkCoord { cx, cy }).unwrap();
+    // These solids are built where they are asked for, so every chunk is there.
+    let outlines = solids.chunk(ChunkCoord { cx, cy }).unwrap().unwrap();
     let (west, north) = (f64::from(cx) * chunk, f64::from(cy) * chunk);
 
     for outline in outlines.outlines() {
@@ -193,7 +194,7 @@ fn a_tuft_a_toadstool_and_a_fern_stop_nobody() {
   for (cx, cy) in chunks {
     let chunk = ChunkCoord { cx, cy };
     let things = LAND.chunk(chunk).unwrap();
-    let outlines = solids.chunk(chunk).unwrap();
+    let outlines = solids.chunk(chunk).unwrap().unwrap();
     let solid: BTreeSet<u32> = outlines
       .outlines()
       .iter()

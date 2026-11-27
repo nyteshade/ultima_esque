@@ -20,7 +20,7 @@ mod timed_pass;
 mod timer_slot;
 
 pub use frame_times::FrameTimes;
-pub(crate) use frame_timing::{FrameTiming, SpanPart, writes_of};
+pub(crate) use frame_timing::{FrameTiming, SpanPart, compute_writes_of, writes_of};
 pub use pass_time::PassTime;
 pub use pass_timer::PassTimer;
 pub use timed_pass::TimedPass;

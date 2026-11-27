@@ -15,6 +15,9 @@ pub enum Mode {
     route: PathBuf,
     /// Fly it in the real window, presenting each frame, instead of with no window.
     in_window: bool,
+    /// Hand the GPU each part of every frame alone and wait for it, so each part's time is
+    /// its own (`--pass-costs`). Only with no window.
+    part_by_part: bool,
   },
   /// Run the sound with no device and no picture for `--seconds`, and write it as a
   /// 16-bit WAV file at this path.

@@ -18,4 +18,29 @@ impl TargetShape {
   pub fn aspect(&self) -> f64 {
     f64::from(self.width) / f64::from(self.height)
   }
+
+  /// The same shape with each side `scale` times as long, rounded to whole pixels and at
+  /// least one: the picture drawn at a share of the screen's size, to be brought up to it.
+  #[must_use]
+  pub fn scaled(&self, scale: f64) -> Self {
+    let side = |pixels: u32| {
+      let scaled = (f64::from(pixels) * scale).round().max(1.0);
+
+      // A side of a picture is far below 2^32 pixels, and never above the screen's.
+      #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a positive whole number no larger than the screen's side"
+      )]
+      let whole = scaled.min(f64::from(pixels)) as u32;
+
+      whole
+    };
+
+    Self {
+      format: self.format,
+      width: side(self.width),
+      height: side(self.height),
+    }
+  }
 }

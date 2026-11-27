@@ -5,6 +5,8 @@
 //! - `app/`: `App`, the state kept between events, one frame, and the answers to winit's
 //!   events.
 //! - `window_session.rs`: `WindowSession`, the window with its GPU, surface and scene.
+//! - `fitted_render_scale.rs`: [`fitted_render_scale`], the share of the window's size its
+//!   picture is drawn at when the player has not chosen one.
 //! - `pilot.rs`: `Pilot`, who moves the camera: the player or a route.
 //! - `player_pilot.rs`: `PlayerPilot`, the player at the controls.
 //! - `controls/`: [`Key`], [`HeldKeys`], [`KeyBindings`] and [`Command`]: keys turned into
@@ -19,6 +21,7 @@
 
 mod app;
 mod controls;
+mod fitted_render_scale;
 mod fly_controls;
 mod frame_meter;
 mod grab_cursor;
@@ -30,6 +33,7 @@ mod run_window;
 mod window_session;
 
 pub use controls::{Command, HeldKeys, Key, KeyBindings};
+pub use fitted_render_scale::{MOST_WINDOW_PIXELS, fitted_render_scale};
 pub use fly_controls::{BOOST_METERS_PER_SECOND, FlyControls, FlyKey};
 pub use frame_meter::{FrameMeter, FrameSummary};
 pub use mouse::{MouseAction, MouseCue, MouseHold};

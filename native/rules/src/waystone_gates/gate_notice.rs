@@ -10,9 +10,10 @@ use super::gate_state::GateSky;
 use super::lunar_night::lunar_night;
 use super::nearest_gate::NearestGate;
 
-/// How near a waystone the HUD speaks of its gate, in meters. Same value as
-/// `GATE_NOTICED_WITHIN` in waystone-gates.js.
-pub const GATE_NOTICED_WITHIN: f64 = 14.0;
+/// How near a waystone the HUD speaks of its gate, in meters: three tiles, about as far as
+/// its oval stands out from the ground round it in the middle zoom's view of eleven tiles.
+/// Same value as `GATE_NOTICED_WITHIN` in waystone-gates.js.
+pub const GATE_NOTICED_WITHIN: f64 = 30.0;
 
 /// The hour at which the moon rises, 0–24. The daylight rule puts the moon opposite the
 /// sun, which sets at 18. Same value as `MOONRISE_HOUR` in waystone-gates.js.

@@ -183,6 +183,7 @@ impl Options {
     let mut screenshot = None;
     let mut bench = None;
     let mut in_window = false;
+    let mut part_by_part = false;
     let mut help = false;
 
     while let Some(argument) = arguments.next() {
@@ -195,6 +196,7 @@ impl Options {
         }
         "--bench" => bench = Some(PathBuf::from(value_of("--bench", "a route file", rest)?)),
         "--in-window" => in_window = true,
+        "--pass-costs" => part_by_part = true,
         "--world" => options.world = PathBuf::from(value_of("--world", "a world folder", rest)?),
         "--at" => {
           let expected = "two numbers of tiles as X,Y";
@@ -342,7 +344,11 @@ impl Options {
         ));
       }
       (false, Some(output), None) => Mode::Screenshot(output),
-      (false, None, Some(route)) => Mode::Bench { route, in_window },
+      (false, None, Some(route)) => Mode::Bench {
+        route,
+        in_window,
+        part_by_part,
+      },
       (false, None, None) => Mode::Play,
     };
 
@@ -362,6 +368,12 @@ impl Options {
     if in_window && !matches!(options.mode, Mode::Bench { .. } | Mode::Help) {
       return Err(GameError::Argument(
         "--in-window without --bench, expected a route to fly in the window".to_owned(),
+      ));
+    }
+
+    if part_by_part && in_window {
+      return Err(GameError::Argument(
+        "--pass-costs with --in-window, expected a bench with no window".to_owned(),
       ));
     }
 

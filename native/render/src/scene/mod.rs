@@ -1,7 +1,8 @@
 //! One frame's picture: the shadow maps, the ground, the avatar and the sky drawn as light,
 //! then brought onto the screen.
 //!
-//! - `scene.rs`: [`Scene`], everything that is drawn; `draw.rs`: the passes that draw it.
+//! - `scene.rs`: [`Scene`], everything that is drawn; `draw.rs`: the passes that draw it;
+//!   `between_frames.rs`: its text, loose models and detail, set between frames.
 //! - `scene_frame.rs`: [`SceneFrame`], what one frame shows.
 //! - `scene_air.rs`: [`SceneAir`], the light, the haze and the reach of the view.
 //! - `scene_water.rs`: [`SceneWater`], the tide, the waves and what a swimmer has left.
@@ -19,6 +20,7 @@
 //! - `hdr_target.rs`: `HdrTarget`, the picture before the tone curve.
 //! - `depth_buffer.rs`: `DepthBuffer`, which keeps near ground in front of far ground.
 
+mod between_frames;
 mod depth_buffer;
 mod dfg_table;
 mod draw;
@@ -37,6 +39,7 @@ mod scene_report;
 mod scene_water;
 mod target_shape;
 
+pub use between_frames::LEAST_RENDER_SCALE;
 pub(crate) use depth_buffer::DepthBuffer;
 pub(crate) use frame_uniform::{FRAME_WGSL, FrameUniform, GLOSSY_WGSL, LIT_WGSL};
 pub(crate) use gloss::gloss_constants;

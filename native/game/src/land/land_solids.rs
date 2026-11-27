@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 
-use render::{ChunkCoord, ThingSource};
+use render::{ChunkCoord, RenderError, ThingSource};
 use world::World;
 use world::wrap::{nearest_wrapped_delta, wrap_coord, wrap_index};
 
 use super::land::Land;
+use super::making::Making;
 use super::solid_chunk::SolidChunk;
 use super::solid_ground::BuiltGround;
 use super::solid_hit::SolidHit;
@@ -34,6 +36,27 @@ const NEAR: [(f64, f64); 9] = [
 /// walker pacing to and fro across a chunk's edge works nothing out twice.
 const KEPT_RINGS: f64 = 2.0;
 
+/// One chunk's outlines as they are kept: built, being built on another thread, or failed
+/// with the reason.
+#[derive(Clone)]
+enum Slot {
+  /// Built.
+  Built(Arc<SolidChunk>),
+  /// Being built on another thread.
+  Building,
+  /// Building failed; the reason.
+  Failed(String),
+}
+
+/// What a walker meets where the outlines are not built yet: something solid with no way
+/// out, so the walker waits a frame or two at the edge of what is known rather than walk
+/// through a wall that is still being worked out.
+const NOT_KNOWN_YET: SolidHit = SolidHit {
+  way_out: [0.0, 0.0],
+  thing: None,
+  round: false,
+};
+
 /// The solid outlines of everything a [`ThingSource`] stands on a world, worked out from
 /// the source's own answer chunk by chunk the first time a walker comes near, and let go
 /// once it has walked away.
@@ -56,7 +79,12 @@ pub struct LandSolids {
   /// See `chunks_across`.
   chunks_down: f64,
   /// The outlines of the chunks near where a walker last asked, by column and row.
-  chunks: Mutex<BTreeMap<(u32, u32), Arc<SolidChunk>>>,
+  chunks: Arc<Mutex<BTreeMap<(u32, u32), Slot>>>,
+  /// Whether a chunk not built yet is built where it is asked for and waited for
+  /// ([`Making::Build`]: a screenshot, a bench, a test, whose answers must be the same
+  /// every run), or on a thread of its own while the asker is told it is not known yet
+  /// ([`Making::OnlyBuilt`]: the window, whose frames must not wait).
+  making: Making,
 }
 
 impl fmt::Debug for LandSolids {
@@ -82,6 +110,67 @@ fn whole(index: f64) -> u32 {
   index
 }
 
+/// What working out one chunk's outlines needs, held apart from [`LandSolids`] so that it
+/// can be done on a thread of its own.
+#[derive(Clone)]
+struct ChunkWork {
+  /// As [`LandSolids`]'s.
+  land: Arc<dyn ThingSource>,
+  /// As [`LandSolids`]'s.
+  built: Option<Arc<dyn BuiltGround>>,
+  /// Where the outlines are kept, shared with [`LandSolids`].
+  chunks: Arc<Mutex<BTreeMap<(u32, u32), Slot>>>,
+  /// Side of one chunk, in meters.
+  chunk_meters: f64,
+  /// Chunks across the map and down it.
+  across: (f64, f64),
+}
+
+impl ChunkWork {
+  /// Works out `chunk`'s outlines, with no lock held, and keeps them, letting go of those
+  /// more than [`KEPT_RINGS`] away; a failure is kept in the chunk's place instead.
+  fn run(&self, chunk: ChunkCoord) -> Result<Arc<SolidChunk>, GameError> {
+    let worked = self.work(chunk);
+    let mut chunks = self.chunks.lock().unwrap_or_else(PoisonError::into_inner);
+    let key = (chunk.cx, chunk.cy);
+
+    match &worked {
+      Ok(built) => {
+        let rings = |a: u32, b: u32, count: f64| {
+          nearest_wrapped_delta(f64::from(a), f64::from(b), count).abs()
+        };
+
+        chunks.retain(|(cx, cy), _| {
+          rings(*cx, chunk.cx, self.across.0) <= KEPT_RINGS
+            && rings(*cy, chunk.cy, self.across.1) <= KEPT_RINGS
+        });
+        chunks.insert(key, Slot::Built(Arc::clone(built)));
+      }
+      Err(error) => {
+        chunks.insert(key, Slot::Failed(error.to_string()));
+      }
+    }
+
+    worked
+  }
+
+  /// Works out `chunk`'s outlines from what the land stands in it and the ground it has
+  /// built there.
+  fn work(&self, chunk: ChunkCoord) -> Result<Arc<SolidChunk>, GameError> {
+    let ground = match &self.built {
+      Some(built) => built.built(chunk)?,
+      None => Vec::new(),
+    };
+
+    Ok(Arc::new(SolidChunk::of(
+      &self.land.chunk(chunk)?,
+      &ground,
+      chunk,
+      self.chunk_meters,
+    )?))
+  }
+}
+
 impl LandSolids {
   /// The solids of what `land` stands on `world`, with the ground `built` on it. `land`
   /// must be the source the picture is drawn from, so that what is seen is what stops.
@@ -101,7 +190,19 @@ impl LandSolids {
       chunk_meters: f64::from(manifest.chunk_tiles) * manifest.tile_size_meters,
       chunks_across: chunks(manifest.width_tiles),
       chunks_down: chunks(manifest.height_tiles),
-      chunks: Mutex::new(BTreeMap::new()),
+      chunks: Arc::new(Mutex::new(BTreeMap::new())),
+      making: Making::Build,
+    }
+  }
+
+  /// The same solids, with every chunk not built yet built on a thread of its own and
+  /// the asker told it is not known yet meanwhile: for the window, whose frame must never
+  /// wait for a settlement to be laid out or a chunk's things to be worked out.
+  #[must_use]
+  pub fn built_aside(self) -> Self {
+    Self {
+      making: Making::OnlyBuilt,
+      ..self
     }
   }
 
@@ -124,40 +225,57 @@ impl LandSolids {
     self.settled.as_ref()
   }
 
-  /// The outlines of one chunk, worked out if no walker has been near it lately. Chunks
-  /// more than [`KEPT_RINGS`] from it are let go.
+  /// The outlines of one chunk, worked out if no walker has been near it lately: here and
+  /// waited for, or with [`LandSolids::built_aside`] on a thread of its own, `None` until
+  /// it is done. Chunks more than [`KEPT_RINGS`] from it are let go. No lock is held while
+  /// a chunk is worked out.
   ///
   /// # Errors
   ///
   /// [`GameError::Render`] when the source has no answer for the chunk, as
   /// [`ThingSource::chunk`], or names a model it did not hand over.
-  pub fn chunk(&self, chunk: ChunkCoord) -> Result<Arc<SolidChunk>, GameError> {
-    let mut chunks = self.chunks.lock().unwrap_or_else(PoisonError::into_inner);
+  pub fn chunk(&self, chunk: ChunkCoord) -> Result<Option<Arc<SolidChunk>>, GameError> {
+    let key = (chunk.cx, chunk.cy);
 
-    if let Some(known) = chunks.get(&(chunk.cx, chunk.cy)) {
-      return Ok(Arc::clone(known));
+    {
+      let mut chunks = self.chunks.lock().unwrap_or_else(PoisonError::into_inner);
+
+      match chunks.get(&key) {
+        Some(Slot::Built(known)) => return Ok(Some(Arc::clone(known))),
+        Some(Slot::Building) => return Ok(None),
+        Some(Slot::Failed(why)) => return Err(GameError::Render(RenderError::Things(why.clone()))),
+        None => {}
+      }
+
+      chunks.insert(key, Slot::Building);
     }
 
-    let ground = match &self.built {
-      Some(built) => built.built(chunk)?,
-      None => Vec::new(),
+    let work = ChunkWork {
+      land: Arc::clone(&self.land),
+      built: self.built.clone(),
+      chunks: Arc::clone(&self.chunks),
+      chunk_meters: self.chunk_meters,
+      across: (self.chunks_across, self.chunks_down),
     };
-    let built = Arc::new(SolidChunk::of(
-      &self.land.chunk(chunk)?,
-      &ground,
-      chunk,
-      self.chunk_meters,
-    )?);
-    let rings =
-      |a: u32, b: u32, count: f64| nearest_wrapped_delta(f64::from(a), f64::from(b), count).abs();
 
-    chunks.retain(|(cx, cy), _| {
-      rings(*cx, chunk.cx, self.chunks_across) <= KEPT_RINGS
-        && rings(*cy, chunk.cy, self.chunks_down) <= KEPT_RINGS
-    });
-    chunks.insert((chunk.cx, chunk.cy), Arc::clone(&built));
+    match self.making {
+      Making::Build => work.run(chunk).map(Some),
+      Making::OnlyBuilt => {
+        let aside = work.clone();
+        let started = thread::Builder::new()
+          .name("solid chunk".to_owned())
+          .spawn(move || {
+            // A failure is kept in the chunk's slot and told to the next asker.
+            let _kept = aside.run(chunk);
+          });
 
-    Ok(built)
+        match started {
+          Ok(_) => Ok(None),
+          // With no thread to build on, it is built here, as a screenshot's is.
+          Err(_) => work.run(chunk).map(Some),
+        }
+      }
+    }
   }
 
   /// How many chunks' outlines are held just now.
@@ -170,7 +288,8 @@ impl LandSolids {
       .len()
   }
 
-  /// Asks each chunk near a place, the place's own first, until `ask` has an answer.
+  /// Asks each chunk near a place, the place's own first, until `ask` has an answer; a
+  /// chunk whose outlines are being worked out on another thread answers `unknown`.
   /// `ask` is given the chunk's outlines and the place in meters from that chunk's
   /// north-west corner; the place itself is `east` and `south` meters from the map's,
   /// and wraps. A place that is not a finite number is near nothing.
@@ -178,6 +297,7 @@ impl LandSolids {
     &self,
     east: f64,
     south: f64,
+    mut unknown: Option<Answer>,
     mut ask: impl FnMut(&SolidChunk, f64, f64) -> Option<Answer>,
   ) -> Result<Option<Answer>, GameError> {
     let x = wrap_coord(east, self.chunks_across * self.chunk_meters);
@@ -199,12 +319,16 @@ impl LandSolids {
         cx: whole(wrap_index(column + aside, self.chunks_across)),
         cy: whole(wrap_index(row + below, self.chunks_down)),
       };
-      // The place from that chunk's corner, by the copy of the chunk beside this one.
-      let answer = ask(
-        self.chunk(chunk)?.as_ref(),
-        x - (column + aside) * self.chunk_meters,
-        z - (row + below) * self.chunk_meters,
-      );
+      // The place from that chunk's corner, by the copy of the chunk beside this one. A
+      // chunk not worked out yet answers `unknown`.
+      let answer = match self.chunk(chunk)? {
+        Some(known) => ask(
+          known.as_ref(),
+          x - (column + aside) * self.chunk_meters,
+          z - (row + below) * self.chunk_meters,
+        ),
+        None => unknown.take(),
+      };
 
       if answer.is_some() {
         return Ok(answer);
@@ -231,7 +355,8 @@ impl LandSolids {
     feet: f64,
     walker: &Walker,
   ) -> Result<Option<SolidHit>, GameError> {
-    self.ask_near(east, south, |chunk, x, z| {
+    // Where the outlines are not known yet, something is taken to stand in the way.
+    self.ask_near(east, south, Some(NOT_KNOWN_YET), |chunk, x, z| {
       chunk.first_hit(x, z, feet, walker)
     })
   }
@@ -255,7 +380,8 @@ impl LandSolids {
 
     // Every chunk near is asked: a floor that overhangs from the next chunk may be the
     // higher one.
-    self.ask_near(east, south, |chunk, x, z| -> Option<()> {
+    // Where the outlines are not known yet, no floor is.
+    self.ask_near(east, south, None, |chunk, x, z| -> Option<()> {
       if let Some(floor) = chunk.floor_under(x, z, feet, walker) {
         highest = Some(highest.map_or(floor, |known| known.max(floor)));
       }

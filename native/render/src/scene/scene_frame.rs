@@ -9,6 +9,7 @@ use crate::camera::Camera;
 use crate::figure::FigurePlacement;
 use crate::gate::GateOval;
 use crate::grass::GrassFocus;
+use crate::life::Living;
 use crate::things::LooseThing;
 use crate::weather::SceneWeather;
 
@@ -26,6 +27,9 @@ pub struct SceneFrame<'frame> {
   pub weather: &'frame SceneWeather<'frame>,
   /// The avatar, or `None` to leave it out: free flight, or looking through its eyes.
   pub figure: Option<&'frame FigurePlacement>,
+  /// Everyone and everything else alive the frame shows: townsfolk, travellers, herds,
+  /// birds, fish, a camp's flame.
+  pub life: &'frame [Living],
   /// Things the frame itself places: a door on its hinges, a mill's sails, a model looked
   /// at alone. What stands in the chunks needs no mention here.
   pub loose: &'frame [LooseThing],

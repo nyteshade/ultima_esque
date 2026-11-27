@@ -9,7 +9,7 @@ use super::lod::Lod;
 /// halfway (in the ratio) to the next level's four. Each rung is then twice as coarse
 /// as the one before, drawn from twice as far, where the same thing is half the height
 /// on screen.
-pub(super) const HALF_STEP: f64 = 2.0;
+pub(crate) const HALF_STEP: f64 = 2.0;
 
 /// How many rungs each level spans: the level itself and the rung after it, halfway to
 /// the next level.

@@ -10,6 +10,7 @@
 //! - `gait.rs`: [`Gait`], what a figure carries from one frame to the next.
 //! - `figure_pose.rs`: [`FigurePose`], the angle of every joint for one frame.
 //! - `animate.rs`: [`animate`], the rule that moves the limbs.
+//! - `seated_at.rs`: [`seated_at`], how high a sitter is put.
 
 mod animate;
 mod figure;
@@ -18,6 +19,7 @@ mod gait;
 mod joint;
 mod material;
 mod part;
+mod seated_at;
 mod shape;
 mod stance;
 
@@ -28,5 +30,6 @@ pub use gait::Gait;
 pub use joint::{JOINTS, Joint};
 pub use material::Material;
 pub use part::Part;
+pub use seated_at::seated_at;
 pub use shape::Shape;
 pub use stance::Stance;

@@ -1,0 +1,181 @@
+//! What a person looks like, as the renderer is told it: six dyes and the pieces worn.
+
+use models::LifePiece;
+use rules::color::srgb_to_linear;
+use rules::interiors::furnishing::Palette;
+use rules::{FigureLook, Hat};
+
+/// Skin and hair a figure has when its look gives none: the browser figure's own,
+/// `#d9a07a` and `#4a3324` (`createCharacter` in character.js).
+const SKIN: [u8; 3] = [0xd9, 0xa0, 0x7a];
+/// See [`SKIN`].
+const HAIR: [u8; 3] = [0x4a, 0x33, 0x24];
+/// The tunic, hose and cloak a figure has when its look gives none: the traveller's.
+const TUNIC: [u8; 3] = [0x3f, 0x6b, 0x8a];
+/// See [`TUNIC`].
+const HOSE: [u8; 3] = [0x5a, 0x4a, 0x3a];
+/// See [`TUNIC`].
+const CLOAK: [u8; 3] = [0x6a, 0x2f, 0x3f];
+/// An apron's undyed linen.
+const LINEN: [u8; 3] = [0xd8, 0xd0, 0xbc];
+
+/// One in this many of the men a look leaves bareheaded or capped grows a beard, by
+/// their own number.
+const BEARDED_ONE_IN: u64 = 3;
+
+/// What a person looks like to the renderer: a colour for each dye slot of
+/// `models::Dye::SLOTS` (linear, with what glows on the accent), the pieces worn, and the
+/// build.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Look {
+  /// Skin, hair, tunic, hose, cloak and accent, each linear red, green, blue and glow.
+  pub dyes: [[f64; 4]; 6],
+  /// The pieces worn, as `LifePiece::mask`.
+  pub pieces: u32,
+  /// How stout: 1 is the ordinary build.
+  pub girth: f64,
+  /// How tall: 1 is the ordinary height.
+  pub height: f64,
+}
+
+/// A colour as a dye: linear, glowing not at all.
+fn dye(srgb: [u8; 3]) -> [f64; 4] {
+  let [red, green, blue] = srgb_to_linear(srgb);
+
+  [red, green, blue, 0.0]
+}
+
+/// The piece a hat is.
+fn hat_piece(hat: Hat) -> LifePiece {
+  match hat {
+    Hat::Straw => LifePiece::StrawHat,
+    Hat::Cap => LifePiece::Cap,
+    Hat::Hood => LifePiece::Hood,
+  }
+}
+
+/// The colour `#rrggbb` stands for, or `None` for text that is not one.
+#[must_use]
+pub fn hex_color(text: &str) -> Option<[u8; 3]> {
+  let digits = text.strip_prefix('#')?;
+
+  if digits.len() != 6 {
+    return None;
+  }
+
+  let byte = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
+
+  Some([byte(0)?, byte(2)?, byte(4)?])
+}
+
+impl Look {
+  /// The look of someone the outdoor rules dress (`FigureLook`), who wears a cloak or not
+  /// as `cloak` says, `number` telling them from the next.
+  #[must_use]
+  pub fn of_figure(look: &FigureLook, cloak: bool, number: u64) -> Self {
+    let mut pieces = vec![hat_piece(look.hat)];
+
+    if cloak || look.hat == Hat::Hood {
+      pieces.push(LifePiece::Cloak);
+    }
+
+    if look.skirt {
+      pieces.extend([LifePiece::Skirt, LifePiece::LongHair]);
+    } else if look.hat != Hat::Hood && number.is_multiple_of(BEARDED_ONE_IN) {
+      pieces.push(LifePiece::Beard);
+    }
+
+    Self {
+      dyes: [
+        dye(SKIN),
+        dye(look.hair.unwrap_or(HAIR)),
+        dye(look.tunic),
+        dye(look.hose),
+        dye(look.cloak),
+        dye(LINEN),
+      ],
+      pieces: LifePiece::mask(&pieces),
+      girth: look.girth.unwrap_or(1.0),
+      height: look.height.unwrap_or(1.0),
+    }
+  }
+
+  /// The look of someone of a settlement (`Palette`, as a plan or the townsfolk rule
+  /// gives it), who wears a cloak or not as `cloak` says.
+  #[must_use]
+  pub fn of_palette(palette: &Palette, cloak: bool, number: u64) -> Self {
+    let color = |text: Option<&str>, fallback| text.and_then(hex_color).unwrap_or(fallback);
+    let hat = match palette.hat {
+      Some("hood") => Some(Hat::Hood),
+      Some("straw") => Some(Hat::Straw),
+      Some("cap") => Some(Hat::Cap),
+      _ => None,
+    };
+    let skirt = palette.skirt.unwrap_or(false);
+    let mut pieces: Vec<LifePiece> = hat.map(hat_piece).into_iter().collect();
+
+    if cloak || hat == Some(Hat::Hood) {
+      pieces.push(LifePiece::Cloak);
+    }
+
+    if skirt {
+      pieces.extend([LifePiece::Skirt, LifePiece::LongHair]);
+    } else if hat != Some(Hat::Hood) && number.is_multiple_of(BEARDED_ONE_IN) {
+      pieces.push(LifePiece::Beard);
+    }
+
+    Self {
+      dyes: [
+        dye(color(palette.skin, SKIN)),
+        dye(color(palette.hair, HAIR)),
+        dye(color(palette.tunic, TUNIC)),
+        dye(color(palette.hose, HOSE)),
+        dye(color(palette.cloak, CLOAK)),
+        dye(LINEN),
+      ],
+      pieces: LifePiece::mask(&pieces),
+      girth: palette.girth.unwrap_or(1.0),
+      height: palette.height.unwrap_or(1.0),
+    }
+  }
+
+  /// The same look with `pieces` worn as well.
+  #[must_use]
+  pub fn with(self, pieces: &[LifePiece]) -> Self {
+    Self {
+      pieces: self.pieces | LifePiece::mask(pieces),
+      ..self
+    }
+  }
+
+  /// The same look with `pieces` taken off.
+  #[must_use]
+  pub fn without(self, pieces: &[LifePiece]) -> Self {
+    Self {
+      pieces: self.pieces & !LifePiece::mask(pieces),
+      ..self
+    }
+  }
+
+  /// The same look with the accent (an apron, a lantern's glass) in `srgb`, glowing by
+  /// `glow`.
+  #[must_use]
+  pub fn accent(self, srgb: [u8; 3], glow: f64) -> Self {
+    let mut dyes = self.dyes;
+    let [red, green, blue] = srgb_to_linear(srgb);
+
+    dyes[5] = [red, green, blue, glow];
+
+    Self { dyes, ..self }
+  }
+
+  /// How the figure is stretched: its girth across and front to back, its height up.
+  #[must_use]
+  pub fn size(&self) -> [f64; 3] {
+    [
+      self.girth * self.height,
+      self.height,
+      self.girth * self.height,
+    ]
+  }
+}

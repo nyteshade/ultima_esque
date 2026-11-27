@@ -10,12 +10,12 @@ const FEWEST_SIDES: usize = 3;
 /// Height of the picture the levels are worked out for, in pixels: the built-in panel of
 /// the machine the native renderer is built on (3456 × 2234, in
 /// `docs/native-renderer-plan.md`).
-const SCREEN_PIXELS_TALL: f64 = 2234.0;
+pub const SCREEN_PIXELS_TALL: f64 = 2234.0;
 
 /// The camera's field of view from top to bottom, in degrees, that the levels are worked
 /// out for. Sixty is the usual figure for a third-person game; a wider view makes things
 /// smaller on screen, so the levels are then generous rather than mean.
-const FIELD_OF_VIEW_DEGREES: f64 = 60.0;
+pub const FIELD_OF_VIEW_DEGREES: f64 = 60.0;
 
 /// A feature under this many pixels across is not worth its triangles: at two pixels a
 /// thing is a dot whose shape cannot be told.

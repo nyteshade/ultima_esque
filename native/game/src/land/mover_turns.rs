@@ -12,6 +12,7 @@ use world::js_number::TWO_POW_32;
 use world::rng::hash_ints;
 
 use super::land::Land;
+use super::making::Making;
 use super::mover::{Mover, MoverKey};
 use crate::game_error::GameError;
 
@@ -135,8 +136,17 @@ impl MoverTurns {
     if stale {
       let tile = land.world().manifest.tile_size_meters;
 
-      self.movers = land.movers_near(at.0 / tile, at.1 / tile, sight + LISTED_AGAIN_AFTER)?;
-      self.listed_at = Some(at);
+      // Only the parts of buildings the chunk builder's threads have built: the rest are
+      // listed once a frame finds them built.
+      let found = land.movers_near_by(
+        at.0 / tile,
+        at.1 / tile,
+        sight + LISTED_AGAIN_AFTER,
+        Making::OnlyBuilt,
+      )?;
+
+      self.movers = found.items;
+      self.listed_at = found.whole.then_some(at);
     }
 
     let mut loose = Vec::new();

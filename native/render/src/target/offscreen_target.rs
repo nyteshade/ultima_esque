@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::submit_frame::submit_frame;
+use super::submit_frame::{Handing, submit_frame};
 use super::warm_up::warm_up;
 use crate::gpu::Gpu;
 use crate::pass_timer::PassTimer;
@@ -85,7 +85,27 @@ impl OffscreenTarget {
     scene: &Scene,
     timer: Option<&mut PassTimer>,
   ) -> Result<(), RenderError> {
-    submit_frame(gpu, scene, &self.view, timer);
+    submit_frame(gpu, scene, &self.view, timer, Handing::Whole);
+
+    gpu.check_errors()
+  }
+
+  /// Draws `scene` as [`OffscreenTarget::draw`] does, but hands the GPU one part of the
+  /// frame at a time and waits for each before the next, so that each part's time on the
+  /// `timer` is its own: on a GPU that overlaps one pass with the next (Apple's), a part's
+  /// time in an ordinary frame also holds the end of the part before it. The whole frame
+  /// takes longer this way; it is for measuring what each part costs (`--pass-costs`).
+  ///
+  /// # Errors
+  ///
+  /// [`RenderError::Gpu`] if wgpu reported an error while drawing.
+  pub fn draw_part_by_part(
+    &self,
+    gpu: &Gpu,
+    scene: &Scene,
+    timer: Option<&mut PassTimer>,
+  ) -> Result<(), RenderError> {
+    submit_frame(gpu, scene, &self.view, timer, Handing::PartByPart);
 
     gpu.check_errors()
   }
