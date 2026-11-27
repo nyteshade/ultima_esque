@@ -300,15 +300,24 @@ test('indoors a hearth burns, banked at night where the household sleeps', () =>
   const room = (/** @type {string} */ title, outdoor = false) =>
     /** @type {any} */ ({ title, outdoor })
 
-  assert.equal(listenIndoors(room('cottage'), 1, air(12), false).fire, 0.8)
-  assert.ok(Math.abs(listenIndoors(room('cottage'), 1, air(3), false).fire - 0.32) < 1e-12)
-  assert.equal(listenIndoors(room('tavern'), 1, air(3), false).fire, 0.8)
-  assert.equal(listenIndoors(room('crypt'), 1, air(3), false).fire, 0.25)
-  assert.equal(listenIndoors(room('crypt'), 1, air(3), false).surface, 'stone')
+  assert.equal(listenIndoors(room('cottage'), 1, air(12), false, true).fire, 0.8)
+  assert.ok(Math.abs(listenIndoors(room('cottage'), 1, air(3), false, true).fire - 0.32) < 1e-12)
+  assert.equal(listenIndoors(room('tavern'), 1, air(3), false, true).fire, 0.8)
+  assert.equal(listenIndoors(room('crypt'), 1, air(3), false, false).fire, 0.25)
+  assert.equal(listenIndoors(room('crypt'), 1, air(3), false, false).surface, 'stone')
   assert.deepEqual(
     (({ fire, sheltered, wind, life, surface }) => ({ fire, sheltered, wind, life, surface }))(
-      listenIndoors(room('yard', true), 1, air(3), false)),
+      listenIndoors(room('yard', true), 1, air(3), false, false)),
     { fire: 0, sheltered: false, wind: 0.3, life: 0.4, surface: 'dirt' })
+})
+
+test('a roofed room whose plan has no hearth is heard with no fire', () => {
+  const air = /** @type {any} */ ({ conditions: { fall: 0, wind: 0 }, light: { day: 1, hour: 12 } })
+  const room = /** @type {any} */ ({ title: 'smithy', outdoor: false })
+
+  assert.equal(listenIndoors(room, 1, air, false, false).fire, 0)
+  assert.equal(listenIndoors(room, 1, air, false, true).fire, 0.8)
+  assert.equal(listenIndoors(room, 1, air, false, false).sheltered, true)
 })
 
 test('the soundscape draws every chance from the source it is given', () => {
@@ -438,9 +447,9 @@ test('snow is silent on a roof, a frozen yard has no crickets, and no rain is he
     /** @type {any} */ ({ conditions: { fall: 0.5, wind: 0.3 }, light: { day, hour: 3 } })
   const room = (/** @type {string} */ title, outdoor = false) =>
     /** @type {any} */ ({ title, outdoor })
-  const snowed = listenIndoors(room('cottage'), 1, air(0), true)
+  const snowed = listenIndoors(room('cottage'), 1, air(0), true, true)
 
-  assert.equal(listenIndoors(room('cottage'), 1, air(0), false).rain, 0.5)
+  assert.equal(listenIndoors(room('cottage'), 1, air(0), false, true).rain, 0.5)
   assert.equal(snowed.rain, 0, 'snow makes no sound on the roof')
   assert.equal(layerLevels(snowed, 1, 1).patter, 0)
   assert.equal(layerLevels(snowed, 1, 1).rain, 0)

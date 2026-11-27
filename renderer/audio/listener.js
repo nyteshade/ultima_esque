@@ -136,9 +136,11 @@ export function listenOutdoors(around) {
  * @param {import('../atmosphere.js').Air} air - The sky and weather.
  * @param {boolean} freezing - True where rain falls as snow, which is silent on a roof
  *   and in a yard as it is in the open.
+ * @param {boolean} hearth - True where the place's plan has a hearth, the only fire a
+ *   roofed room is heard to have. A room without one has none to crackle.
  * @returns {import('./soundscape.js').Scene} What the soundscape should play.
  */
-export function listenIndoors(room, speed, air, freezing) {
+export function listenIndoors(room, speed, air, freezing, hearth) {
   const open = Boolean(room.outdoor)
   const underground = UNDERGROUND.test(room.title)
 
@@ -154,12 +156,15 @@ export function listenIndoors(room, speed, air, freezing) {
     sheltered: !open,
     day: air.light.day,
     life: open ? lifeInTheCold(YARD_LIFE, freezing, air.light.day) : 0,
-    // A hearth fills a room. Underground there are only torches on the walls.
+    // A hearth fills a room, and a room without one has no fire. Underground there are
+    // only torches on the walls.
     fire: open
       ? 0
       : underground
         ? 0.25
-        // Where the household sleeps the fire is banked at night and only ticks over.
-        : 0.8 * (/cottage|barracks/.test(room.title) ? 1 - 0.6 * abed(air.light.hour) : 1),
+        : hearth !== true
+          ? 0
+          // Where the household sleeps the fire is banked at night and only ticks over.
+          : 0.8 * (/cottage|barracks/.test(room.title) ? 1 - 0.6 * abed(air.light.hour) : 1),
   }
 }

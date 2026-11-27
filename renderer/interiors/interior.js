@@ -44,6 +44,8 @@ import { own } from '/shared/own.mjs'
  * @property {boolean} [outdoor] - True for an open-air place, which shows the sky and the
  *   weather.
  * @property {boolean} [cold] - True for a place cold enough that rain falls as snow.
+ * @property {boolean} [hearth] - True where the place's plan has a hearth: its fire is
+ *   heard, and a roofed place without one has none.
  * @property {(seconds: number, dt: number, air: Air) => void} [animate] - Called each
  *   frame with the time, the frame time and the state of the sky, for whatever in the
  *   place moves or changes with the light: flames, townsfolk, windows, the sun.

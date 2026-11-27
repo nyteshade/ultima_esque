@@ -203,6 +203,7 @@ export function buildPlan(plan) {
     title: plan.title,
     outdoor: Boolean(plan.outdoor),
     cold: Boolean(plan.cold),
+    hearth: plan.items.some((/** @type {any} */ item) => item.made?.kind === 'hearth'),
     scene,
     animate: (seconds, dt, air) => {
       const night = 1 - air.light.day

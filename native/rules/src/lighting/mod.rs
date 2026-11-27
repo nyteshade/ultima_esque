@@ -8,4 +8,5 @@ mod lights;
 mod shadow_cover;
 
 pub use lights::Lights;
+pub(crate) use lights::{SKY_GAIN, SUN_INTENSITY};
 pub use shadow_cover::ShadowCover;

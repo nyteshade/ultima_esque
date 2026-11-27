@@ -14,10 +14,10 @@ use crate::spot::Spot;
 
 /// Walking speed, in tiles per second, before the ground's speed class and the slope.
 /// Same value as `WALK_SPEED` in avatar.js.
-const WALK_SPEED: f64 = 0.5;
+pub const WALK_SPEED: f64 = 0.5;
 
 /// Running speed, in tiles per second. Same value as `RUN_SPEED` in avatar.js.
-const RUN_SPEED: f64 = 3.0;
+pub const RUN_SPEED: f64 = 3.0;
 
 /// Flying speed, in tiles per second. Same value as `FLY_SPEED` in avatar.js.
 const FLY_SPEED: f64 = 5.0;

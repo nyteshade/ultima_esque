@@ -13,6 +13,7 @@ import { cloudShadowReach, cloudShadowStrength } from './weather/cloud-shadow.js
 import { cloudTileSize } from './weather/cloud-map.js'
 import { cloudTiles } from './weather/cloud-pattern.js'
 import { createClouds } from './weather/clouds.js'
+import { FLASH_LIFT, flashSky } from './weather/flash-light.js'
 import { createLightning } from './weather/lightning.js'
 import { createMeteors } from './weather/meteors.js'
 import { outlook } from './weather/outlook.js'
@@ -130,9 +131,13 @@ export function createAtmosphere({ lightDirection, rig, onThunder, map }) {
       cloudShadeReach.fromArray(
         cloudShadowReach(lightDirection.x, lightDirection.y, lightDirection.z),
       )
-      air.skyLevel = light.ambient * conditions.ambient + air.flash * 3
+      // A flash is bright against the light already there, and takes the light and the
+      // haze the same share of the way to a clear noon's (flash-light.js).
+      const skyLevel = light.ambient * conditions.ambient
+      air.skyLevel = skyLevel + flashSky(air.flash, air.sunLevel, skyLevel)
       dullSky.set(OVERCAST_COLOR).multiplyScalar(air.dim)
-      air.haze.lerpColors(light.horizon, dullSky, conditions.gray).lerp(flashWhite, air.flash * 0.7)
+      air.haze.lerpColors(light.horizon, dullSky, conditions.gray)
+        .lerp(flashWhite, air.flash * FLASH_LIFT)
 
       // In dry country a rising wind lifts sand off the ground, and the air turns the
       // color of it.

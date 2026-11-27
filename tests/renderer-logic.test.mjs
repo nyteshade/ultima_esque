@@ -14,7 +14,7 @@ import { millSite } from '../renderer/mill-site.js'
 import { seaIceAt } from '../renderer/sea-ice.js'
 import { TIDE_REACH, tideAt } from '../renderer/tide-height.js'
 import { createWeather, WEATHER } from '../renderer/weather/weather.js'
-import { SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, whereabouts } from '../renderer/whereabouts.js'
+import { SNOW_LINE_AT_EQUATOR, snowLineAboveSea, whereabouts } from '../renderer/whereabouts.js'
 
 /**
  * Steps the weather to a kind and lets it settle.
@@ -324,11 +324,13 @@ test('it snows in cold country, near the poles and above the snow line, and nowh
     'below the snow line')
   assert.equal(whereabouts(world, land(0), 100, 500, 5).freezing, true, 'near the pole')
 
-  // The snow line is lower at high latitude: a height a little under it at the equator
-  // is over it three quarters of the way to the pole.
-  const underAtEquator = SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP / 2
+  // The snow line holds its height through the middle latitudes and is lower toward the
+  // pole: a height under it at the equator is under it half way to the pole too, and
+  // over it three quarters of the way.
+  const underAtEquator = (snowLineAboveSea(0) + snowLineAboveSea(0.75)) / 2
 
   assert.equal(whereabouts(world, land(0), 100, 256, underAtEquator).freezing, false)
+  assert.equal(whereabouts(world, land(0), 100, 256 + 128, underAtEquator).freezing, false)
   assert.equal(whereabouts(world, land(0), 100, 256 + 192, underAtEquator).freezing, true)
 
   // Open sea at the equator is water; frozen sea at the pole is snow underfoot.

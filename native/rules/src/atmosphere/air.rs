@@ -3,6 +3,7 @@
 use world::js_number::max;
 
 use super::conditions::Conditions;
+use super::flash_lift::{FLASH_LIFT, flash_sky};
 use crate::color::{Rgb, lerp, scale, srgb_to_linear};
 use crate::daylight::Daylight;
 use crate::sky::OVERCAST;
@@ -12,14 +13,6 @@ use crate::sky::OVERCAST;
 const DIM_NIGHT: f64 = 0.06;
 /// See [`DIM_NIGHT`].
 const DIM_DAY: f64 = 0.94;
-
-/// A flash of lightning at its brightest adds this many clear noons of sky light. Same
-/// value as `air.flash * 3`.
-const FLASH_SKY: f64 = 3.0;
-
-/// How far a flash at its brightest pulls the haze toward its own colour. Same value as
-/// `air.flash * 0.7`.
-const FLASH_HAZE: f64 = 0.7;
 
 /// Wind below this lifts no sand. Same value as `conditions.wind - 0.3`.
 const DUST_FROM_WIND: f64 = 0.3;
@@ -70,16 +63,21 @@ impl Air {
       lerp(
         lerp(light.horizon, dull_sky, conditions.gray),
         srgb_to_linear(FLASH_WHITE),
-        flash * FLASH_HAZE,
+        flash * FLASH_LIFT,
       ),
       scale(srgb_to_linear(DUST), dim),
       dust * DUST_HAZE,
     );
 
+    let sun_level = light.light_level * conditions.sun;
+    let sky_level = light.ambient * conditions.ambient;
+
     Self {
       dim,
-      sun_level: light.light_level * conditions.sun,
-      sky_level: light.ambient * conditions.ambient + flash * FLASH_SKY,
+      sun_level,
+      // A flash is bright against the light already there, and takes the light and the
+      // haze the same share of the way to a clear noon's.
+      sky_level: sky_level + flash_sky(flash, sun_level, sky_level),
       haze,
       dust,
     }

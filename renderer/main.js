@@ -229,7 +229,7 @@ async function start() {
 
       lantern(room.scene, walk.position.x, 0, walk.position.z, need, now)
 
-      sound.update(dt, listenIndoors(room, walk.speed(), air, freezing))
+      sound.update(dt, listenIndoors(room, walk.speed(), air, freezing, Boolean(room.hearth)))
       post.render(room.scene)
       hud.update(frameMs, avatar.state, rig.viewWidthTiles(), {
         indoors: places.path(),

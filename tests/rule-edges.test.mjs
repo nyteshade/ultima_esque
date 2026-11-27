@@ -229,7 +229,7 @@ test('where the polar cold begins is one figure, kept in one place', () => {
   assert.match(read('renderer/whereabouts.js'), /import \{[^}]*ICE_FROM[^}]*\} from '\.\/sea-ice\.js'/)
   // The snow line the weather freezes above is the one the ground is painted white above.
   assert.doesNotMatch(read('renderer/terrain/ground-color.js'), /92 - 68/)
-  assert.match(read('renderer/terrain/ground-color.js'), /SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP/)
+  assert.match(read('renderer/terrain/ground-color.js'), /snowLineAboveSea\(latitude\)/)
 
   for (const altitude of [SNOW_LINE_AT_EQUATOR - 0.1, SNOW_LINE_AT_EQUATOR + 0.1]) {
     assert.equal(whereabouts(manifest, sampler, 3.5, 12, altitude).freezing,

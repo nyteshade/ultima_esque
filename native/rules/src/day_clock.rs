@@ -12,6 +12,10 @@ pub const DAY_SECONDS: f64 = 1440.0;
 /// Hours in a day. Same value as the `24`s in daylight.js.
 const HOURS_PER_DAY: f64 = 24.0;
 
+/// How long an hour of the world's clock lasts, in real seconds: 60. Same value as
+/// `WORLD_HOUR_SECONDS` in `renderer/terrain/wet-ground.js`.
+pub const HOUR_SECONDS: f64 = DAY_SECONDS / HOURS_PER_DAY;
+
 /// The time of day and the days gone by. Hand both to `Daylight::at` for the light then.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DayClock {

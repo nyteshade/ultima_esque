@@ -18,4 +18,4 @@ pub use avatar_input::AvatarInput;
 pub use avatar_state::AvatarState;
 pub use avatar_world::AvatarWorld;
 pub use notice::Notice;
-pub use step::step;
+pub use step::{RUN_SPEED, WALK_SPEED, step};

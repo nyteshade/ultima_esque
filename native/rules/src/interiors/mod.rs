@@ -15,6 +15,7 @@ pub mod place_side;
 mod plan_layout;
 mod regional_style;
 mod resident_days;
+pub mod room_light;
 mod room_plan;
 pub mod room_sizes;
 pub mod rooms;

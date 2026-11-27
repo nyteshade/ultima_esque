@@ -6,8 +6,15 @@ import * as THREE from 'three'
 const DAY_SKY = new THREE.Color('#bcd6ff')
 const NIGHT_SKY = new THREE.Color('#4a5f9a')
 
-/** Sunlight on a clear day. */
-const SUN_INTENSITY = 3.4
+/** Sunlight on a clear day. `native/rules/src/lighting/lights.rs` has the same value. */
+export const SUN_INTENSITY = 3.4
+
+/**
+ * Sky light at a clear noon is this many times its share: open sky fills shadows in, so
+ * they are dim and blue, never black. `native/rules/src/lighting/lights.rs` has the same
+ * value.
+ */
+export const SKY_GAIN = 1.3
 
 /** Shadow map width and height, in texels. */
 const SHADOW_MAP_SIZE = 4096
@@ -49,8 +56,7 @@ export function createLighting(scene, renderer) {
     setLight: (color, sunLevel, skyLevel) => {
       sun.color.copy(color)
       sun.intensity = SUN_INTENSITY * sunLevel
-      // Open sky fills shadows in: under it they are dim and blue, never black.
-      sky.intensity = skyLevel * 1.3
+      sky.intensity = skyLevel * SKY_GAIN
       sky.color.lerpColors(NIGHT_SKY, DAY_SKY, Math.min(1, skyLevel))
     },
     update: (target, cameraDistance) => {

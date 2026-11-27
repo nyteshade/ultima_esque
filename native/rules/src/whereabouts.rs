@@ -3,6 +3,7 @@
 use crate::rules_error::RulesError;
 use crate::sea_ice::{ICE_FROM, sea_ice_at};
 use crate::terrain_id_at::terrain_id_at;
+use world::noise::smoothstep;
 use world::{Manifest, WorldSampler};
 
 /// Terrain cold enough that rain falls as snow. Same values as `FREEZING` in
@@ -14,15 +15,27 @@ const FREEZING: [&str; 3] = ["snow", "tundra", "taiga"];
 const ON_ICE_TERRAIN: &str = "snow";
 
 /// Height of the snow line above the sea at the equator, in meters: only the highest
-/// crags of the world's 300 m massifs carry snow there (`tools/relief/relief.mjs`). Same
-/// value as `SNOW_LINE_AT_EQUATOR` in whereabouts.js, where its basis is given; the
-/// ground's colouring takes it from here.
+/// crags of the world's 300 m massifs carry snow there (`tools/relief/relief.mjs`). It
+/// holds there to [`SNOW_LINE_FALLS_FROM`] and falls to the sea by
+/// [`SNOW_LINE_AT_SEA_FROM`]. Same value as `SNOW_LINE_AT_EQUATOR` in whereabouts.js,
+/// where the basis of all three is given; the ground's colouring reads the line through
+/// [`snow_line_above_sea`].
 pub(crate) const SNOW_LINE_AT_EQUATOR: f64 = 300.0;
 
-/// How far the snow line has come down by the pole, in meters, to 60 m above the sea.
-/// Same value as `SNOW_LINE_DROP` in whereabouts.js; the ground's colouring takes it
-/// from here.
-pub(crate) const SNOW_LINE_DROP: f64 = 240.0;
+/// The latitude, 0 at the equator and 1 at a pole, to which the snow line holds at its
+/// height at the equator: where the world's boreal forest begins at sea level. Same value
+/// as `SNOW_LINE_FALLS_FROM` in whereabouts.js.
+pub(crate) const SNOW_LINE_FALLS_FROM: f64 = 0.66;
+
+/// The latitude from which the snow line stands at the sea: where the world's polar
+/// snowfields begin. Same value as `SNOW_LINE_AT_SEA_FROM` in whereabouts.js.
+pub(crate) const SNOW_LINE_AT_SEA_FROM: f64 = 0.91;
+
+/// Says how high the snow line stands above the sea, in meters. `latitude` is 0 at the
+/// equator and 1 at a pole. Mirrors `snowLineAboveSea` in whereabouts.js.
+pub fn snow_line_above_sea(latitude: f64) -> f64 {
+  SNOW_LINE_AT_EQUATOR * (1.0 - smoothstep(SNOW_LINE_FALLS_FROM, SNOW_LINE_AT_SEA_FROM, latitude))
+}
 
 /// Says how high the snow line is, in meters, on the scale heights are measured on (not
 /// above the sea). `latitude` is 0 at the equator and 1 at a pole; `sea_level_meters` is
@@ -30,7 +43,7 @@ pub(crate) const SNOW_LINE_DROP: f64 = 240.0;
 /// size of a tile. A snow line is measured from the sea. Mirrors `snowLine` in
 /// whereabouts.js.
 pub fn snow_line(latitude: f64, sea_level_meters: f64) -> f64 {
-  sea_level_meters + SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP * latitude
+  sea_level_meters + snow_line_above_sea(latitude)
 }
 
 /// Sea ice bears weight where it covers more than this share of the water. Same value

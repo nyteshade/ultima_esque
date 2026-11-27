@@ -86,6 +86,9 @@ const TITLES = [
   'Cottage', 'CRYPT', '', 'smithy',
 ]
 
+/** Whether the place's plan has a hearth. */
+const HEARTHS = [true, false]
+
 /** Hours of the night around when a household is abed, half past twelve to half past five. */
 const NIGHT_HOURS = [0, 0.5, 1, 1.5, 3, 4.5, 5, 5.5, 12, 23.9, 24, NaN]
 
@@ -215,24 +218,25 @@ export default {
               [4, (/** @type {any} */ heard) => heard.surface === `str:${surface}`]])),
         }),
         listenIndoors: covering('listenIndoors', table(
-          (outdoor, title, speed, fall, wind, day, hour, freezing) => listenIndoors(
+          (outdoor, title, speed, fall, wind, day, hour, freezing, hearth) => listenIndoors(
             /** @type {any} */ ({ outdoor, title }), speed,
-            /** @type {any} */ ({ conditions: { fall, wind }, light: { day, hour } }), freezing),
+            /** @type {any} */ ({ conditions: { fall, wind }, light: { day, hour } }), freezing,
+            hearth),
           [
-            ...cross([false, true, undefined], TITLES, NIGHT_HOURS, [false, true]).map(
-              ([outdoor, title, hour, freezing]) =>
-                [outdoor, title, 1.4, 0.3, 0.6, 0.2, hour, freezing]),
+            ...cross([false, true, undefined], TITLES, NIGHT_HOURS, [false, true], HEARTHS).map(
+              ([outdoor, title, hour, freezing, hearth]) =>
+                [outdoor, title, 1.4, 0.3, 0.6, 0.2, hour, freezing, hearth]),
             ...seeded(SEED_ROOMS, 80, (random) => [
               random() < 0.3, TITLES[Math.floor(random() * TITLES.length)],
               between(random, 0, 3), random(), random(), random(), between(random, 0, 24),
-              random() < 0.4,
+              random() < 0.4, random() < 0.7,
             ]),
             ...cross([false, true], [0, NaN, -0], [NaN, 0, 1], [false, true]).map(
               ([outdoor, speed, weather, freezing]) =>
-                [outdoor, 'cottage', speed, weather, weather, weather, 3, freezing]),
+                [outdoor, 'cottage', speed, weather, weather, weather, 3, freezing, true]),
             // Daylight either side of the half below which a frozen yard falls silent.
             ...cross(DAYS, [false, true], [false, true]).map(([day, outdoor, freezing]) =>
-              [outdoor, 'yard', 1, 0.5, 0.2, day, 3, freezing]),
+              [outdoor, 'yard', 1, 0.5, 0.2, day, 3, freezing, false]),
           ],
         ), {
           'snow is silent on the roof': [100, (heard, [outdoor, , , fall, , , , freezing]) =>
@@ -247,6 +251,9 @@ export default {
           'the fire is banked for the night': [20, (heard) => heard.fire > 0.25 && heard.fire < 0.8],
           'torches burn underground': [40, (heard) => heard.fire === 0.25],
           'a hearth burns high': [60, (heard) => heard.fire === 0.8],
+          'a roofed room without a hearth has no fire': [100,
+            (heard, [outdoor, title, , , , , , , hearth]) => heard.fire === 0 && outdoor !== true
+              && hearth !== true && !/cavern|crypt/.test(title)],
         }),
       },
     }

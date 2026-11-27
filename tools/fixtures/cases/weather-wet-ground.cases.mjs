@@ -1,7 +1,8 @@
 // @ts-check
 
 import {
-  SOAK_SECONDS, WET_DARKER, WET_SMOOTHER, wetnessAfter,
+  DRY_SECONDS, DRYING_HOURS, SOAK_SECONDS, WET_DARKER, WET_SMOOTHER, WORLD_HOUR_SECONDS,
+  wetnessAfter,
 } from '../../../renderer/terrain/wet-ground.js'
 import { covering } from '../coverage.mjs'
 import { NO_LENGTHS } from '../frame-lengths.mjs'
@@ -15,7 +16,7 @@ const SEED = 1491
 const SHARES = [0, -0, 0.3, 0.7, 1, NaN]
 
 /** Frame lengths: none, a sixtieth, the longest a frame is taken as, longer, and none at all. */
-const LENGTHS = [0, 1 / 60, 1 / 120, 0.1, SOAK_SECONDS, 30, ...NO_LENGTHS]
+const LENGTHS = [0, 1 / 60, 1 / 120, 0.1, SOAK_SECONDS, DRY_SECONDS, ...NO_LENGTHS]
 
 /** @type {import('../fixture-source.mjs').FixtureSource} */
 export default {
@@ -23,7 +24,9 @@ export default {
   tracked: true,
   build() {
     return {
-      constants: { SOAK_SECONDS, WET_DARKER, WET_SMOOTHER },
+      constants: {
+        DRY_SECONDS, DRYING_HOURS, SOAK_SECONDS, WET_DARKER, WET_SMOOTHER, WORLD_HOUR_SECONDS,
+      },
       groups: {
         wetnessAfter: covering('wetnessAfter', table(wetnessAfter, [
           ...cross(SHARES, SHARES, LENGTHS),

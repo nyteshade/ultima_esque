@@ -119,6 +119,14 @@ impl CameraRig {
     width_tiles * self.tile_meters / (HALVES * self.tan_half * self.aspect)
   }
 
+  /// The farthest the camera ever stands from what it looks at, in meters, in a picture
+  /// `aspect` wide over its height: the widest zoom's distance ([`ZOOM_FAR_TILES`]). A
+  /// wider picture shows the same width from nearer.
+  #[must_use]
+  pub fn widest_distance(manifest: &Manifest, aspect: f64) -> f64 {
+    Self::new(manifest, aspect).distance_for(ZOOM_FAR_TILES)
+  }
+
   /// Current orbit angle, in radians. Movement is steered by it.
   #[must_use]
   pub fn yaw(&self) -> f64 {

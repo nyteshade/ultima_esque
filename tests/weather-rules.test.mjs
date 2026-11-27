@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { LONGEST_STEP } from '../renderer/frame-step.js'
-import { SOAK_SECONDS, wetnessAfter } from '../renderer/terrain/wet-ground.js'
+import { DRY_SECONDS, SOAK_SECONDS, wetnessAfter } from '../renderer/terrain/wet-ground.js'
 import {
   AURORA_FROM_LATITUDE, AURORA_FULL_FROM_LATITUDE, auroraStrength, CURTAINS, curtainFold,
   curtainGlow, curtainPlace, rayGlows, RAYS,
@@ -574,6 +574,31 @@ test('the ground soaks and dries at the same pace at thirty, sixty and a hundred
   assert.ok(Math.abs(wetnessAfter(0, 1, SOAK_SECONDS / 20) - (1 - Math.exp(-1 / 20))) < 1e-12)
   assert.equal(wetnessAfter(0.4, 1, 0), 0.4, 'a frame of no length changes nothing')
   assert.equal(wetnessAfter(0.4, 1, NaN), 0.4, 'nor one of no finite length')
+})
+
+test('rain soaks the ground in moments and it dries over minutes, by the world clock\'s hour', () => {
+  let wetness = 0
+
+  for (let frame = 0; frame < 120; frame++) {
+    wetness = wetnessAfter(wetness, 1, 1 / 60)
+  }
+
+  assert.ok(wetness > 0.5, 'two seconds of heavy rain leave dry ground more than half soaked')
+
+  /** @param {number} seconds - How long the rain has stopped. @returns {number} Wetness. */
+  const dryFor = (seconds) => {
+    let left = 1
+
+    for (let gone = 0; gone < seconds; gone += 1 / 60) {
+      left = wetnessAfter(left, 0, 1 / 60)
+    }
+
+    return left
+  }
+
+  assert.equal(DRY_SECONDS, 60, 'one hour of the world clock')
+  assert.ok(dryFor(30) > 0.5, 'still more than half wet half a minute after the rain')
+  assert.ok(dryFor(3 * DRY_SECONDS) < 0.1, 'less than a tenth wet three minutes after it')
 })
 
 test('the cloud pattern fits the map a whole number of times, so it does not jump where the map wraps', () => {

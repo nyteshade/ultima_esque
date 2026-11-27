@@ -6,7 +6,7 @@ use rules::whereabouts::whereabouts;
 
 /// Cases in the `whereabouts` group of `whereabouts.json`, as `npm run fixtures` reports
 /// them.
-const WHEREABOUTS_CASES: usize = 2385;
+const WHEREABOUTS_CASES: usize = 2740;
 
 #[test]
 fn the_fixture_holds_the_groups_these_tests_cover() {

@@ -15,7 +15,7 @@ import { createTownsfolkWalks } from '../renderer/interiors/townsfolk-walks.js'
 import { createYardFlock } from '../renderer/interiors/yard-flock.js'
 import { merlons } from '../renderer/interiors/yard-sizes.js'
 import {
-  SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, snowLine, whereabouts,
+  SNOW_LINE_AT_EQUATOR, SNOW_LINE_AT_SEA_FROM, SNOW_LINE_FALLS_FROM, snowLine, whereabouts,
 } from '../renderer/whereabouts.js'
 import { legSwing } from '../renderer/wildlife/grazer-gait.js'
 import { mulberry32 } from '../shared/rng.mjs'
@@ -222,14 +222,22 @@ test('the snow line stands above the sea, not above a height of nothing', () => 
     tileSizeMeters: 10, widthTiles: 64, heightTiles: 64, seaLevel, terrains: [{ id: 'grass' }],
   })
   // On the equator (half way down the map) the line stands SNOW_LINE_AT_EQUATOR meters
-  // above the sea, and by the pole SNOW_LINE_DROP lower.
+  // above the sea; it holds there to SNOW_LINE_FALLS_FROM and comes down to the sea by
+  // SNOW_LINE_AT_SEA_FROM, falling all the way between.
   const freezingAt = (/** @type {number} */ seaLevel, /** @type {number} */ altitude) =>
     whereabouts(world(seaLevel), sampler, 5, 32, altitude).freezing
   const line = SNOW_LINE_AT_EQUATOR
 
-  assert.ok(SNOW_LINE_AT_EQUATOR > SNOW_LINE_DROP && SNOW_LINE_DROP > 0)
+  const falling = Array.from({ length: 9 }, (_, step) => snowLine(SNOW_LINE_FALLS_FROM
+    + (SNOW_LINE_AT_SEA_FROM - SNOW_LINE_FALLS_FROM) * (step + 1) / 10, 0))
+
+  assert.ok(SNOW_LINE_AT_EQUATOR > 0 && SNOW_LINE_FALLS_FROM < SNOW_LINE_AT_SEA_FROM)
   assert.equal(snowLine(0, 0), line)
-  assert.equal(snowLine(1, 0), line - SNOW_LINE_DROP)
+  assert.equal(snowLine(SNOW_LINE_FALLS_FROM, 0), line)
+  assert.ok(falling.every((height, at) => height < (falling[at - 1] ?? line) && height > 0),
+    `the line does not fall all the way: ${falling.join(', ')}`)
+  assert.equal(snowLine(SNOW_LINE_AT_SEA_FROM, 0), 0)
+  assert.equal(snowLine(1, 0), 0)
   assert.equal(snowLine(0, 30), line + 30)
   assert.deepEqual([freezingAt(0, line), freezingAt(0, line + 0.5)], [false, true])
   // A sea 3 tiles of 10 m higher carries the line 30 m higher with it.

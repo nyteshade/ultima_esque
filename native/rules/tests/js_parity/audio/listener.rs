@@ -10,7 +10,7 @@ use rules::audio::{IndoorListener, OutdoorListener, SoundScene, listen_indoors, 
 /// them.
 const LISTEN_OUTDOORS_CASES: usize = 1287;
 /// Cases in the `listenIndoors` group.
-const LISTEN_INDOORS_CASES: usize = 856;
+const LISTEN_INDOORS_CASES: usize = 1576;
 
 /// What both listeners answer, as the JavaScript writes it: a scene without the frogs
 /// and the dawn chorus, which only the listener out in the world tells of.
@@ -92,6 +92,7 @@ fn the_listener_inside_a_place_hears_the_same() {
       day: args[5].number(),
       hour: args[6].number(),
       freezing: args[7].boolean(),
+      hearth: args[8].boolean(),
     });
 
     JsValue::object(heard(&scene))

@@ -48,6 +48,9 @@ pub struct IndoorListener<'title> {
   /// True where rain falls as snow, which is silent on a roof and in a yard as it is in
   /// the open.
   pub freezing: bool,
+  /// True where the place's plan has a hearth, the only fire a roofed room is heard to
+  /// have: a room without one has none to crackle.
+  pub hearth: bool,
 }
 
 /// Whether a place's name has any of these words in it, as the JavaScript's patterns
@@ -61,11 +64,14 @@ fn named(title: &str, words: &[&str]) -> bool {
 pub fn listen_indoors(room: &IndoorListener<'_>) -> SoundScene {
   let open = room.outdoor;
   let underground = named(room.title, &UNDERGROUND);
-  // A hearth fills a room. Underground there are only torches on the walls.
+  // A hearth fills a room, and a room without one has no fire. Underground there are
+  // only torches on the walls.
   let fire = if open {
     0.0
   } else if underground {
     TORCH_FIRE
+  } else if !room.hearth {
+    0.0
   } else if named(room.title, &SLEPT_IN) {
     // Where the household sleeps the fire is banked at night and only ticks over.
     HEARTH_FIRE * (1.0 - BANKED_SHARE * abed(room.hour))

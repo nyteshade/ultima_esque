@@ -3,7 +3,9 @@
 import { createWorldSampler } from '../../../shared/world-sampler.mjs'
 import { ICE_FROM, seaIceAt } from '../../../renderer/sea-ice.js'
 // The snow line the fixture asks just under, on and just over is the rule's own.
-import { SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, whereabouts } from '../../../renderer/whereabouts.js'
+import {
+  SNOW_LINE_AT_EQUATOR, SNOW_LINE_FALLS_FROM, snowLine, whereabouts,
+} from '../../../renderer/whereabouts.js'
 import { covering } from '../coverage.mjs'
 import { between, cross, seeded } from '../inputs.mjs'
 import { ODD_PLACES, placesOver } from '../rules-places.mjs'
@@ -45,8 +47,18 @@ const REFUSED_PLACES = [
 /** One part in this is the step from a double to the next one up. */
 const NEXT_UP = 1 + 2 ** -52
 
-/** Altitudes asked at every place, in meters: below ground, high, higher, not a number. */
-const ALTITUDES = [-10, 60, 200, NaN]
+/**
+ * How far above the snow line at the equator the highest altitude asked stands, in
+ * meters: over the line at every latitude, so the height alone makes it freeze wherever
+ * the ground and the latitude do not.
+ */
+const OVER_THE_LINE = 20
+
+/**
+ * Altitudes asked at every place, in meters: below ground, high, higher (over the line
+ * toward the poles), over the line everywhere, not a number.
+ */
+const ALTITUDES = [-10, 60, 200, SNOW_LINE_AT_EQUATOR + OVER_THE_LINE, NaN]
 
 /**
  * Other worlds over the same grids, as `[tileSizeMeters, seaLevel]`: a smaller tile,
@@ -106,7 +118,7 @@ export default {
     const ours = [manifest.tileSizeMeters, manifest.seaLevel]
     const snowLines = places.filter((_, index) => index % 2 === 0).flatMap(([x, y]) => {
       const { latitude } = /** @type {any} */ (there(...ours, x, y, 0))
-      const line = SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP * latitude
+      const line = snowLine(latitude, manifest.seaLevel * manifest.tileSizeMeters)
 
       return Number.isFinite(line)
         ? [[...ours, x, y, line / NEXT_UP], [...ours, x, y, line], [...ours, x, y, line * NEXT_UP]]
@@ -135,8 +147,13 @@ export default {
             && sampler.heightAt(x, y) < sea && iceAt(x, y) > FLOE_EDGE[0]],
           'the sea is open': [40, (found) => found.onIce === false && found.terrain === 'str:water'],
           'only the height makes it freeze': [40, (found, [, , , , altitude]) =>
-            found.freezing === true && found.latitude <= ICE_FROM && altitude < 200
+            found.freezing === true && found.latitude <= ICE_FROM && Number.isFinite(altitude)
             && !['str:snow', 'str:tundra', 'str:taiga'].includes(found.terrain)],
+          'the snow line has come down and the height makes it freeze': [10,
+            (found, [, , , , altitude]) => found.freezing === true
+              && found.latitude > SNOW_LINE_FALLS_FROM && found.latitude <= ICE_FROM
+              && altitude < SNOW_LINE_AT_EQUATOR
+              && !['str:snow', 'str:tundra', 'str:taiga'].includes(found.terrain)],
           'it is on the snow line and does not freeze': [40, (found, args) =>
             found.freezing === false && snowLines.some((line) => line[4] === args[4])],
           'only the latitude makes it freeze': [10, (found, [, , , , altitude]) =>

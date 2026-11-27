@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { fbm, smoothstep } from '/shared/noise.mjs'
 import { hashInts } from '/shared/rng.mjs'
 import { own } from '/shared/own.mjs'
-import { SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP } from '../whereabouts.js'
+import { snowLineAboveSea } from '../whereabouts.js'
 
 /**
  * @typedef {object} GroundPalette
@@ -209,7 +209,7 @@ export function groundColor(out, world, palette, vertex, height, normalY, surfac
     // The snow line comes down toward the poles and its edge is ragged. Snow doesn't
     // hold on the steepest faces.
     const latitude = Math.abs(v - 0.5) * 2
-    const snowLine = SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP * latitude + 9 * patch
+    const snowLine = snowLineAboveSea(latitude) + 9 * patch
 
     snowy = smoothstep(snowLine, snowLine + 9, above) * smoothstep(0.12, 0.4, normalY)
     out.lerp(palette.snow, snowy)

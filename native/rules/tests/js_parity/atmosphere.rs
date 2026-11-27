@@ -1,7 +1,7 @@
 //! `rules::atmosphere` against `advance` in `renderer/atmosphere.js`.
 
 use fixture_support::{Fixture, JsValue};
-use rules::atmosphere::{Air, Conditions};
+use rules::atmosphere::{Air, CLEAR_NOON_LIGHT, Conditions, flash_sky};
 use rules::daylight::Daylight;
 
 /// Cases in the `air` group of `atmosphere.json`, as `npm run fixtures` reports them.
@@ -68,4 +68,31 @@ fn on_a_clear_day_the_haze_is_the_horizon_and_the_light_is_the_days_own() {
   assert_eq!(air.sky_level.to_bits(), light.ambient.to_bits());
   assert_eq!(air.dust.to_bits(), 0.0_f64.to_bits());
   assert_eq!(air.dim.to_bits(), 1.0_f64.to_bits());
+}
+
+#[test]
+fn a_flash_is_bright_against_the_light_already_there_and_never_passes_a_clear_noon() {
+  // Night, a storm's dark day, an overcast day and a clear noon, as (sun, sky) shares of
+  // a clear noon.
+  let lights = [(0.02, 0.2), (0.1, 0.45), (0.3, 0.7), (1.0, 1.0)];
+  // The light on a surface facing up, counted as `flash_sky` counts it.
+  let total = |sun: f64, sky: f64| sun * (CLEAR_NOON_LIGHT - 1.0) + sky;
+  let lift = |sun: f64, sky: f64| total(sun, sky + flash_sky(1.0, sun, sky)) / total(sun, sky);
+
+  for (sun, sky) in lights {
+    let lit = total(sun, sky + flash_sky(1.0, sun, sky));
+
+    assert!(
+      lit <= CLEAR_NOON_LIGHT + 1e-12,
+      "({sun}, {sky}) lit to {lit}"
+    );
+    assert_eq!(flash_sky(0.0, sun, sky).to_bits(), 0.0_f64.to_bits());
+  }
+
+  // At night a flash lifts the land more than fivefold (7.7 times by the figures here);
+  // under a storm's dark day it more than doubles the light; at a clear noon it adds
+  // nothing.
+  assert!(lift(0.02, 0.2) > 5.0);
+  assert!(lift(0.1, 0.45) > 2.0);
+  assert_eq!(flash_sky(1.0, 1.0, 1.0).to_bits(), 0.0_f64.to_bits());
 }

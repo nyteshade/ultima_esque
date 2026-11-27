@@ -6,11 +6,11 @@ use crate::color::{Rgb, lerp, srgb_to_linear};
 
 /// Sunlight on a clear day, as three.js counts a light's strength. Same value as
 /// `SUN_INTENSITY` in lighting.js.
-const SUN_INTENSITY: f64 = 3.4;
+pub(crate) const SUN_INTENSITY: f64 = 3.4;
 
-/// Sky light at a clear noon is this many times its share. Same value as the `1.3` in
-/// `setLight`: open sky fills shadows in, so they are dim and blue, never black.
-const SKY_GAIN: f64 = 1.3;
+/// Sky light at a clear noon is this many times its share. Same value as `SKY_GAIN` in
+/// lighting.js: open sky fills shadows in, so they are dim and blue, never black.
+pub(crate) const SKY_GAIN: f64 = 1.3;
 
 /// Colour of the sky's light at midday. Same value as `DAY_SKY` in lighting.js.
 const DAY_SKY: [u8; 3] = [0xbc, 0xd6, 0xff];

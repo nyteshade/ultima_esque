@@ -15,6 +15,7 @@ mod keys;
 mod place_light;
 mod plan_support;
 mod residents;
+mod room_light;
 mod room_shell;
 mod rooms;
 mod smoke;

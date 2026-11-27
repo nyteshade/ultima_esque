@@ -11,7 +11,7 @@ use super::ground_cover::GroundCover;
 use super::ground_palette::GroundPalette;
 use crate::color::{lerp, scale};
 use crate::rules_error::RulesError;
-use crate::whereabouts::{SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP};
+use crate::whereabouts::snow_line_above_sea;
 
 /// Where the share of soil is kept in `surface`. Same value as `surface[2]`.
 const SOIL: usize = 2;
@@ -262,7 +262,7 @@ pub fn ground_color(
     // The snow line comes down toward the poles and its edge is ragged. Snow doesn't hold
     // on the steepest faces.
     let latitude = (v - EQUATOR).abs() * LATITUDE_SPAN;
-    let snow_line = SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP * latitude + SNOW_LINE_RAGGED * patch;
+    let snow_line = snow_line_above_sea(latitude) + SNOW_LINE_RAGGED * patch;
 
     snowy = smoothstep(snow_line, snow_line + SNOW_LINE_RAGGED, above)
       * smoothstep(SNOW_HOLDS_FROM, SNOW_HOLDS_FULL, normal_y);
