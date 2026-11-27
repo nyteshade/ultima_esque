@@ -37,6 +37,8 @@ Controls:
 | M | Mute |
 | H | Hide or show the text on screen |
 
+These are the browser version's keys. The native game's are listed under *Native renderer* below.
+
 Towns, villages, keeps, shrines and the citadel can be entered, and the buildings inside
 them in turn. Caves and ruins lead down into dungeons. The sea doesn't stop you: wade in
 and you swim, and you can dive to the seabed. Add `?quiet` to the address to start with sound off.
@@ -160,11 +162,18 @@ cargo run --release -p game -- --bench bench/routes/over-the-seam-on-foot.json  
 cargo run --release -p game -- --bench bench/routes/low-along-the-coast.json                # low over the water, past a beach and out to sea
 cargo run --release -p game -- --bench bench/routes/over-a-meadow-and-farmland.json         # a run through grass, flowers and crops, the camera low
 cargo run --release -p game -- --bench bench/routes/over-a-meadow-from-above.json           # the same run from the window's default view
+cargo run --release -p game -- --bench bench/routes/through-a-town-on-foot.json             # a walk on foot through a walled town, the camera low
+cargo run --release -p game -- --bench bench/routes/over-farmland-on-foot.json              # a run on foot across a village's fields, through the gaps in the hedges
 cargo run --release -p game -- --bench bench/routes/across-the-map.json --in-window         # the same flight on screen
 cargo run --release -p game -- --bench bench/routes/across-the-map.json --frame-log frames.tsv   # and one line per frame
 cargo run --release -p game -- --bench bench/routes/across-the-map.json --target-hz 120     # hold the frames to a rate other than the main display's
 cargo run --release -p game -- --windowed --volume 0.3          # with sound, at 0.3 of full volume (--no-sound for none)
 cargo run --release -p game -- --render-sound out.wav --seconds 20 --hour 6.5 --weather storm  # the sound alone, as a WAV, measured
+cargo run --release -p game -- --screenshot out.png --size 1280x720 --hud                   # a smaller picture, with the text on screen
+cargo run --release -p game -- --windowed --frames 600                                      # stop by itself after 600 frames
+cargo run --release -p game -- --world build/worlds/meridian-islands                        # read another world folder
+cargo run --release -p game -- --bench bench/routes/across-the-map.json --in-window --sound  # a bench in the window, with sound
+cargo run --release -p game -- --screenshot out.png --at 221,137 --flying                   # the avatar takes off before the picture
 ```
 
 A bench prints the GPU time of each part of the frame (the four shadow maps, the picture,
@@ -280,7 +289,7 @@ under its outline with a plinth and door steps where the ground falls away (`foo
 `--landmark list` prints how every site's buildings were fitted), and no prop or blade of
 grass grows on ground a settlement has taken (`Land::built_on`). What turns (a mill's
 sails, a lighthouse's lamp, a door on its hinges) is placed by the frame (`MoverTurns`).
-`--landmark NAME` stands the camera before any of the 106.
+`--landmark NAME` stands the camera before any of the 77.
 
 The avatar is stopped by exactly what is drawn: `LandSolids` keeps, chunk by chunk, the
 outlines of each drawn model's own `colliders`, turned, scaled and placed as the copy is,
@@ -288,7 +297,7 @@ and `Obstacles` holds every step of `rules::avatar` to them; what is no higher t
 is stood on, which is what makes door steps and floors work. A door opens as the avatar
 comes within three meters of it and the avatar walks through into the rooms behind those
 same walls, the camera drawn in to stay inside the room (`DoorSwings`, `IndoorCamera`).
-Upper storeys are not reached yet, and rooms are lit only by what daylight reaches them.
+Upper storeys are not reached yet.
 
 What that costs was measured on the forest walk (`bench/routes/through-a-forest.json`):
 the picture's time follows its triangles, about 0.6 ms of GPU a million at 3456x2234
@@ -308,7 +317,7 @@ as copies of its two clumps, round the avatar or round the free camera when ther
 none. The ground is split into the rule's 8 m cells, which hold three quarters of each
 cell's clumps and reach the rule's 64 m, and into 32 m blocks that hold the other quarter
 and reach 256 m (`GrassTier`, `FarBlocks`): the browser version stops at 64 m, which from
-its usual camera shows as a dark disc on a bare field. Each patch is scattered on two
+its usual camera shows as a dark disc on a bare field. Each patch is scattered on four
 worker threads (`CellBuilder`), uploaded once and drawn by instance until it is let go;
 a clump is placed from its own cell's corner and the cell is named by number, so nothing
 is worked out again as the camera moves. With distance the cover thins and each clump
@@ -333,7 +342,8 @@ everything else.
 
 In the window: W A S D or the arrows walk and Shift runs; in the sea the avatar swims, C dives
 and Space rises; Space twice takes off, Ctrl lands and Shift boosts a flight; 1 2 3 are the
-zoom presets; F looks through the avatar's eyes; V changes to the free camera and back.
+zoom presets; F looks through the avatar's eyes; V changes to the free camera and back; H
+hides the text on screen or brings it back.
 
 Meridian is now 10 km a side and was surveyed afresh, twice: first as islands, then as
 continents (the island survey is kept as `build/worlds/meridian-islands`; the 5 km world
@@ -390,8 +400,9 @@ the camera is within the tolerance; all eight end on the same tile.
 geometry, with no GPU in it (it depends on `world` and `rules` only). Every model is built at
 true scale (metres; a tile is ten) at four levels of detail, near, middle, far and a stand-in
 for the horizon, and `models::catalog` lists each with its triangle count per level
-(`build/models/catalog.txt`). It holds the thirty prop models of the world file, thirty pieces
-of furniture, the landmarks and yard things, and sixteen kinds of building, each drawn up as
+(`cargo run -p models --example preview -- --catalog` prints it). It holds the thirty prop
+models of the world file, seventy-six pieces of furniture, the landmarks and yard things,
+and twenty kinds of building, each drawn up as
 one `BuildingPlan` from which its fabric, its contents, its collision outlines and the floor a
 walker can stand on are all generated: the rooms are the outline less the walls, a window is
 one hole seen from both sides, and every door is a leaf cut to its doorway. Villages, towns,
@@ -528,8 +539,6 @@ you.
 
 ## Not built yet
 
-- Terrain detail levels by distance. Far trees are drawn as simple stand-ins, but the
-  ground itself is drawn at full detail however far away it is.
 - Anything to do. People pass a remark when spoken to, but nothing can be picked up
   and dungeons hold no danger.
 - Rivers that climb. River water sits at sea level, so a river's bed is cut to the sea
