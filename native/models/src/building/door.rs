@@ -24,8 +24,17 @@ pub const DOOR_UNDERCUT: f64 = 0.006;
 /// How thick a ledged plank door is, in metres: inch-and-three-quarter boards.
 pub const DOOR_THICKNESS: f64 = 0.045;
 
-/// How far a door swings open, in radians: a quarter turn and a little, back against
-/// the wall it hangs in.
+/// Thickness of a ledge or a brace, in metres: an inch board on the inside of the door.
+pub(super) const DOOR_LEDGE: f64 = 0.025;
+
+/// How far behind the middle of a shut leaf the line its hinges turn on stands, in
+/// metres: on the back of the ledges, where a strap hinge's knuckle sits on its pintle.
+/// Turned there, the leaf's edge swings clear of the frame and its stop.
+pub const DOOR_HINGE_BEHIND: f64 = DOOR_THICKNESS / 2.0 + DOOR_LEDGE;
+
+/// The farthest a door swings open, in radians: a quarter turn and a little, back against
+/// the wall it hangs in. In a thick wall it swings less, to rest against the side of its
+/// doorway (see `door_swing` in `door_mesh.rs`).
 pub const DOOR_SWING: f64 = 1.75;
 
 /// The size of a door: how wide and tall its leaf is, and whether there are two.

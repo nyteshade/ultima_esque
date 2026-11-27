@@ -50,10 +50,7 @@ pub(super) fn chunk_fixtures(
       lean: (along, 0.0),
       tint: [run.shade; 3],
       ..Standing::upright(
-        Subject::Yard(YardItem::Hedge {
-          width: run.length,
-          depth: run.thick,
-        }),
+        Subject::Yard(YardItem::field_hedge(run.length, run.thick, run.tall)),
         x,
         run.y,
         z,

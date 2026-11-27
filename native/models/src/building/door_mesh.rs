@@ -1,5 +1,7 @@
 //! A door built in its opening: frame, threshold, step and the leaves that swing.
 
+use std::f64::consts::FRAC_PI_2;
+
 use crate::detail::{Detail, Lod};
 use crate::math::Vec3;
 use crate::mesh::{Mesh, Shading};
@@ -8,7 +10,8 @@ use crate::shape::cuboid;
 
 use super::building_plan::{BuildingPlan, FLOOR_RISE};
 use super::door::{
-  DOOR_CLEARANCE, DOOR_FRAME, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD, DoorSize,
+  DOOR_CLEARANCE, DOOR_FRAME, DOOR_HINGE_BEHIND, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS,
+  DOOR_THRESHOLD, DoorSize,
 };
 use super::opening::Opening;
 
@@ -32,6 +35,33 @@ const STEP_SHOULDER: f64 = 0.15;
 
 /// How far the step is bedded below the ground, in metres, so no gap shows on a slope.
 const STEP_BEDDING: f64 = 0.2;
+
+/// How far an open leaf is kept off the side of its doorway, in metres: a door flung
+/// open comes to rest a finger's width short of the stone.
+const SWING_CLEAR: f64 = 0.01;
+
+/// How far a leaf `width` metres wide swings open in a doorway whose wall reaches
+/// `behind` metres inside the frame's middle, in radians: as far as [`DOOR_SWING`], or
+/// less where the side of the doorway stops it. Turned on its hinge line, the back of the
+/// leaf is its outline toward that side: a leaf that stays within the wall's thickness
+/// rests against the side itself; a longer one against the corner where the side meets
+/// the inside face of the wall.
+fn door_swing(behind: f64, width: f64) -> f64 {
+  // From the hinge line to the side of the doorway, less the gap kept.
+  let aside = DOOR_FRAME + DOOR_CLEARANCE - SWING_CLEAR;
+  // From the hinge line to the inside face of the wall.
+  let deep = behind - DOOR_HINGE_BEHIND;
+  let rest = if deep <= 0.0 {
+    // The hinge line is on the inside face (a round tower's): the wall falls away.
+    DOOR_SWING
+  } else if width < aside.hypot(deep) {
+    FRAC_PI_2 + (aside / width).clamp(-1.0, 1.0).asin()
+  } else {
+    FRAC_PI_2 + (aside / deep).atan()
+  };
+
+  rest.min(DOOR_SWING)
+}
 
 /// One door, built in the frame of its opening (x along the wall, y up, z out).
 pub(super) struct DoorParts {
@@ -132,12 +162,14 @@ impl BuildingPlan {
               leaf.right
             },
             0.0,
-            0.0,
+            -DOOR_HINGE_BEHIND,
           ),
           // A leaf hinged on its left jamb turns inward about the upward axis; one
           // hinged on its right, about the downward one.
           axis: Vec3::Y * -leaf.hinge,
-          motion: Motion::Door { swing: DOOR_SWING },
+          motion: Motion::Door {
+            swing: door_swing(behind, leaf.right - leaf.left),
+          },
         });
       }
     }

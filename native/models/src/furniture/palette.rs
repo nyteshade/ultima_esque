@@ -16,13 +16,6 @@ const STONE: [u8; 3] = [0x9a, 0x95, 0x8b];
 /// `renderer/interiors/furniture/brazier.js`.
 const IRON: [u8; 3] = [0x2f, 0x2d, 0x2b];
 
-/// Colour of a flame's body. Same value as the flame in brazier.js.
-const FLAME: [u8; 3] = [0xff, 0xb0, 0x4a];
-
-/// Colour of a flame's hot heart. Same value as the inner flame in
-/// `renderer/interiors/furniture/sconce.js`.
-const FLAME_HEART: [u8; 3] = [0xff, 0xf0, 0xb0];
-
 /// Colour of undyed linen. Same value as the pillow in
 /// `renderer/interiors/furniture/bed.js`.
 const LINEN: [u8; 3] = [0xe6, 0xdf, 0xcf];
@@ -67,16 +60,6 @@ pub(super) fn iron() -> Paint {
 /// Gilding and brass.
 pub(super) fn gold() -> Paint {
   Paint::new(GOLD, Surface::Metal)
-}
-
-/// A flame's body.
-pub(super) fn flame() -> Paint {
-  Paint::new(FLAME, Surface::Glow)
-}
-
-/// A flame's hot heart.
-pub(super) fn flame_heart() -> Paint {
-  Paint::new(FLAME_HEART, Surface::Glow)
 }
 
 /// Undyed linen.

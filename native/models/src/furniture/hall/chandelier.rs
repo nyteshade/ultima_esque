@@ -11,7 +11,7 @@ use super::super::extent::{Extent, Standing};
 use super::super::form::faced_out;
 use super::super::kit::Kit;
 use super::super::palette::{dark_wood, iron};
-use super::super::wares::{tallow, taper};
+use super::super::wares::{tallow, taper, taper_light};
 
 /// Radius of the wheel, in metres: a cart wheel's 1.2 m across, which is what the
 /// first of these were.
@@ -80,8 +80,21 @@ pub(in crate::furniture) fn chandelier_extent(chain: f64) -> Extent {
 pub(in crate::furniture) fn chandelier(kit: &mut Kit, chain: f64) {
   let top = chandelier_extent(chain).height;
   let rim_top = UNDER + RIM.1;
+  let candle_at = |candle: usize| {
+    let angle = TAU * (real(candle) + 0.5) / real(CANDLES);
 
-  kit.light(LIGHT, LIGHT_POWER, Vec3::Y * (rim_top + CANDLE.1));
+    Vec3::new(angle.cos(), 0.0, angle.sin()) * (RADIUS - RIM.0 / 2.0) + Vec3::Y * rim_top
+  };
+
+  // Each candle carries its share of the wheel's light, at its own flame.
+  for candle in 0..CANDLES {
+    taper_light(
+      kit,
+      (candle_at(candle), CANDLE.0, CANDLE.1),
+      FLAME,
+      (LIGHT, LIGHT_POWER / real(CANDLES)),
+    );
+  }
 
   let (outer, inner) = (RADIUS, RADIUS - RIM.0);
   // From the horizon the wheel is a disc; nearer, a ring.
@@ -142,8 +155,7 @@ pub(in crate::furniture) fn chandelier(kit: &mut Kit, chain: f64) {
   }
 
   for candle in 0..CANDLES {
-    let angle = TAU * (real(candle) + 0.5) / real(CANDLES);
-    let at = Vec3::new(angle.cos(), 0.0, angle.sin()) * (RADIUS - RIM.0 / 2.0) + Vec3::Y * rim_top;
+    let at = candle_at(candle);
 
     // The cups are kept at every level that builds the wheel: left out, the dark iron
     // round each candle went and the wheel paled by a sixth.
@@ -155,7 +167,7 @@ pub(in crate::furniture) fn chandelier(kit: &mut Kit, chain: f64) {
     );
 
     if kit.shows(CANDLE.1) {
-      taper(kit, at, CANDLE.0, CANDLE.1, FLAME);
+      taper(kit, at, CANDLE.0, CANDLE.1);
     } else {
       // Too far for wick and flame: the pale stick alone, which is still the
       // brightest thing on the wheel.

@@ -32,6 +32,8 @@ mod grain;
 #[cfg(test)]
 mod house_ways;
 #[cfg(test)]
+mod inside_size;
+#[cfg(test)]
 mod ladder;
 #[cfg(test)]
 mod landmarks;

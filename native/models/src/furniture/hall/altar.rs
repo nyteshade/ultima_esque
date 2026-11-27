@@ -8,7 +8,7 @@ use super::super::form::{draped, rounded_block};
 use super::super::kit::Kit;
 use super::super::palette::{cloth, gold, linen, stone_of};
 use super::super::piece_extent::{ALTAR_DEPTH, ALTAR_HEIGHT, ALTAR_WIDTH};
-use super::super::wares::taper;
+use super::super::wares::{taper, taper_light};
 
 /// Colour of the altar's stone. Same value as the altar in
 /// `renderer/interiors/furniture/altar.js`.
@@ -64,8 +64,18 @@ pub(in crate::furniture) fn altar(kit: &mut Kit) {
   kit.light(
     GLOW,
     LIGHT_POWER,
+    [0.0; 2],
     Vec3::Y * (crystal_foot + crystal_height / 2.0),
   );
+
+  for side in [-1.0, 1.0] {
+    taper_light(
+      kit,
+      (stick_at(side) + Vec3::Y * STICK.1, CANDLE.0, CANDLE.1),
+      CANDLE.0 * FLAME,
+      (CANDLE_LIGHT, CANDLE_POWER),
+    );
+  }
 
   if kit.is_stand_in() {
     kit.block(&pale, [ALTAR_WIDTH, TABLE, ALTAR_DEPTH], Vec3::ZERO);
@@ -143,16 +153,10 @@ pub(in crate::furniture) fn altar(kit: &mut Kit) {
         break;
       }
 
-      let at = Vec3::new(side * mensa[0] * STICKS_AT, TABLE, -mensa[2] * STICKS_BACK);
+      let at = stick_at(side);
 
       kit.turned_to(&gold(), &STICK_OUTLINE, STICK, STICK_SIDES, at);
-      taper(
-        kit,
-        at + Vec3::Y * STICK.1,
-        CANDLE.0,
-        CANDLE.1,
-        CANDLE.0 * FLAME,
-      );
+      taper(kit, at + Vec3::Y * STICK.1, CANDLE.0, CANDLE.1);
     }
   }
 
@@ -229,3 +233,17 @@ const CANDLE: (f64, f64) = (0.016, 0.3);
 
 /// Height of a candle's flame, in candle radii.
 const FLAME: f64 = 3.0;
+
+/// Colour of a candle's light. Same value as in `renderer/interiors/furniture/candle.js`.
+const CANDLE_LIGHT: [u8; 3] = [0xff, 0xc2, 0x7a];
+
+/// Strength of a candle's light: a table candle's 1.6, as in candle.js. (The browser
+/// version's altar candles gave none.)
+const CANDLE_POWER: f64 = 1.6;
+
+/// Where the candlestick on `side` (-1 west, 1 east) stands on the mensa, in metres.
+fn stick_at(side: f64) -> Vec3 {
+  let mensa = [ALTAR_WIDTH - SET_IN, ALTAR_DEPTH - SET_IN];
+
+  Vec3::new(side * mensa[0] * STICKS_AT, TABLE, -mensa[1] * STICKS_BACK)
+}

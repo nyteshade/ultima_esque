@@ -9,7 +9,7 @@ use super::super::extent::Extent;
 use super::super::kit::Kit;
 use super::super::palette::iron;
 use super::super::piece::Piece;
-use super::super::wares::taper;
+use super::super::wares::{taper, taper_light};
 
 /// Radius the three feet stand at, in metres: a stand as tall as a man's chest needs a
 /// foot and a half of spread to stay up when brushed.
@@ -84,9 +84,10 @@ pub(in crate::furniture) fn candle_stand_extent() -> Extent {
 /// A standing candlestick of forged iron: three splayed feet, a stem with two knops, a
 /// drip pan and a thick candle burning on its pricket.
 pub(in crate::furniture) fn candle_stand(kit: &mut Kit, piece: &Piece) {
-  let top = PAN_HEIGHT + CANDLE.1;
+  let foot = Vec3::Y * (PAN_HEIGHT + PAN_OUTLINE[3].1);
+  let tall = CANDLE.1 - PAN_OUTLINE[3].1;
 
-  kit.light(LIGHT, LIGHT_POWER, Vec3::Y * (top + FLAME / 2.0));
+  taper_light(kit, (foot, CANDLE.0, tall), FLAME, (LIGHT, LIGHT_POWER));
 
   if kit.is_stand_in() {
     kit.block(
@@ -125,13 +126,7 @@ pub(in crate::furniture) fn candle_stand(kit: &mut Kit, piece: &Piece) {
     .collect();
 
   kit.turned(&iron(), &pan, STEM_SIDES, Vec3::Y * PAN_HEIGHT);
-  taper(
-    kit,
-    Vec3::Y * (PAN_HEIGHT + PAN_OUTLINE[3].1),
-    CANDLE.0,
-    CANDLE.1 - PAN_OUTLINE[3].1,
-    FLAME,
-  );
+  taper(kit, foot, CANDLE.0, tall);
 }
 
 /// How many feet the stand has: three stand steady on any floor.

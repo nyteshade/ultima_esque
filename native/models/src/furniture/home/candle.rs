@@ -7,7 +7,7 @@ use crate::shape::lump;
 use super::super::kit::Kit;
 use super::super::palette::{iron, plain};
 use super::super::piece::Piece;
-use super::super::piece_extent::{CANDLE_HEIGHT, CANDLE_RADIUS};
+use super::super::piece_extent::CANDLE_RADIUS;
 
 /// Colour of the dish. Same value as the dish in
 /// `renderer/interiors/furniture/candle.js`.
@@ -45,12 +45,14 @@ const DRIPS: [(f64, f64); 3] = [(0.4, 0.25), (2.6, 0.5), (4.4, 0.15)];
 /// Height of the wick, in metres.
 const WICK: f64 = 0.012;
 
-/// Radius of the flame's belly, in metres: a candle flame is under an inch across.
-const FLAME_RADIUS: f64 = 0.012;
+/// Width and height of the candle's flame, in metres: a tallow candle burns with a
+/// flame about a centimetre across and three to four tall.
+const FLAME: [f64; 2] = [0.012, 0.035];
 
 /// A candle in a dish, standing on y = 0, burning.
 pub(in crate::furniture) fn candle(kit: &mut Kit, _piece: &Piece) {
-  kit.light(LIGHT, LIGHT_POWER, Vec3::Y * CANDLE_HEIGHT);
+  // The flame stands on the wick, halfway up it.
+  kit.light(LIGHT, LIGHT_POWER, FLAME, Vec3::Y * (WAX_TOP + WICK / 2.0));
 
   if kit.is_stand_in() {
     kit.block(
@@ -98,12 +100,6 @@ pub(in crate::furniture) fn candle(kit: &mut Kit, _piece: &Piece) {
       Vec3::Y * WAX_TOP,
     );
   }
-
-  kit.flame(
-    Vec3::Y * (WAX_TOP + WICK / 2.0),
-    FLAME_RADIUS,
-    CANDLE_HEIGHT - WAX_TOP - WICK / 2.0,
-  );
 }
 
 /// How much longer than wide a drip of wax is.

@@ -1,7 +1,8 @@
 //! Tests of the landmarks that are not buildings and the things that stand in yards.
 
 use models::{
-  ColliderShape, Detail, Lod, MILL_SAIL_LENGTH, MarkerKind, Model, Modelled, Monument, YardItem,
+  ColliderShape, Detail, HedgeGrowth, Lod, MILL_SAIL_LENGTH, MarkerKind, Model, Modelled, Monument,
+  YardItem,
 };
 
 use crate::support::assert_sound;
@@ -181,6 +182,7 @@ fn things_given_a_size_are_built_to_it() {
   let hedge = size(&near(&YardItem::Hedge {
     width: 14.0,
     depth: 1.2,
+    growth: HedgeGrowth::Clipped,
   }));
   let paving = size(&near(&YardItem::Paving {
     width: 9.0,

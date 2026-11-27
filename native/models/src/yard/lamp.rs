@@ -92,6 +92,7 @@ pub(super) fn build(detail: Detail) -> Model {
     MarkerKind::Light {
       color: GLOW,
       power: POWER,
+      flame: [0.0; 2],
     },
     light + Vec3::Y * (GLAZED / 2.0),
   );

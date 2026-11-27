@@ -8,7 +8,7 @@ use crate::number::{nearest, real};
 use crate::shape::{Shape, bevel_block, block, cuboid, cylinder, frustum, torus};
 
 use super::building_plan::BuildingPlan;
-use super::door::{DOOR_THICKNESS, LeafBox};
+use super::door::{DOOR_LEDGE, DOOR_THICKNESS, LeafBox};
 use super::lay::{Grained, prism_by};
 
 /// Width of one board of a plank door, in metres: a six-inch board.
@@ -19,9 +19,6 @@ const BOARD_ARRIS: f64 = 0.006;
 
 /// Height of a ledge (the cross batten that holds the boards), in metres.
 const LEDGE_HEIGHT: f64 = 0.12;
-
-/// Thickness of a ledge or a brace, in metres: an inch board on the inside of the door.
-const LEDGE_THICKNESS: f64 = 0.025;
 
 /// How far in from the top and bottom of the leaf the outer ledges are, in metres.
 const LEDGE_INSET: f64 = 0.2;
@@ -126,7 +123,7 @@ impl BuildingPlan {
       );
     }
 
-    if !detail.shows(LEDGE_THICKNESS) {
+    if !detail.shows(DOOR_LEDGE) {
       return mesh;
     }
 
@@ -149,7 +146,7 @@ impl BuildingPlan {
     for (at, &level) in levels.iter().enumerate() {
       wood.put(
         &cuboid(
-          Vec3::new(leaf.left + LEDGE_SHY, level, back - LEDGE_THICKNESS),
+          Vec3::new(leaf.left + LEDGE_SHY, level, back - DOOR_LEDGE),
           Vec3::new(leaf.right - LEDGE_SHY, level + LEDGE_HEIGHT, back),
         ),
         Vec3::X,
@@ -172,7 +169,7 @@ impl BuildingPlan {
         ];
 
         wood.put(
-          &prism_by(&outline, (back - LEDGE_THICKNESS, back), Vec3::new),
+          &prism_by(&outline, (back - DOOR_LEDGE, back), Vec3::new),
           Vec3::new(far - near, high - low, 0.0),
         );
       }

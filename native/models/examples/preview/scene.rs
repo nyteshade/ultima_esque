@@ -98,7 +98,7 @@ impl Scene {
     }
 
     for marker in &model.markers {
-      if let MarkerKind::Light { color, power } = marker.kind {
+      if let MarkerKind::Light { color, power, .. } = marker.kind {
         scene.lamps.push(Lamp {
           at: marker.at,
           light: Paint::new(color, Surface::Glow)

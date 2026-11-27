@@ -202,7 +202,7 @@ pub(super) fn listed_lights(
         .iter()
         .filter(|marker| marker.landmark == near.site.index && marker.standing == standing)
       {
-        let MarkerKind::Light { color, power } = marker.kind else {
+        let MarkerKind::Light { color, power, .. } = marker.kind else {
           continue;
         };
         let Some(room) = building.room_holding(building.local(marker.at)) else {
@@ -235,7 +235,7 @@ pub(super) fn listed_lights(
 
   // The lamps out of doors: every light no room holds.
   for marker in &markers {
-    let MarkerKind::Light { color, power } = marker.kind else {
+    let MarkerKind::Light { color, power, .. } = marker.kind else {
       continue;
     };
     let indoors = lamps.iter().any(|(_, lamp, _)| lamp.at == marker.at);

@@ -94,7 +94,7 @@ pub(in crate::furniture) fn cooking_hearth_extent(width: f64, height: f64) -> Ex
 /// with its fire, an iron crane swung over it carrying a cauldron, and before the fire
 /// a spit across the firedogs with a joint on it over a dripping pan.
 pub(in crate::furniture) fn cooking_hearth(kit: &mut Kit, piece: &Piece, width: f64, height: f64) {
-  hearth_light(kit);
+  hearth_light(kit, width);
 
   if kit.is_stand_in() {
     kit.stand_in(piece, &stone());
