@@ -47,6 +47,7 @@ pub(crate) fn blank_manifest() -> Manifest {
       tile_table_sha256: String::new(),
       catalog_sha256: String::new(),
       config_sha256: String::new(),
+      footprints_sha256: String::new(),
       source: Value::Null,
     },
   }

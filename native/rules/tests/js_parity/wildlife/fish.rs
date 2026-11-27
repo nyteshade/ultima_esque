@@ -14,7 +14,7 @@
 use super::super::support::MadeUpWorld;
 use fixture_support::{Fixture, JsValue};
 use rules::color::hex_text;
-use rules::facing::facing;
+use rules::facing::{facing, step_across};
 use rules::wildlife::{FISH_COLORS, FishSchool, SCHOOL};
 use world::js_number::round;
 
@@ -23,7 +23,7 @@ const DIVES: usize = 3;
 /// Scripted runs in the `oddDives` group.
 const ODD_RUNS: usize = 1;
 /// Cases in the `headings` group, as the generator reports them.
-const HEADINGS: usize = 689;
+const HEADINGS: usize = 748;
 
 /// The seabed of the dives is read at places this many to the meter. A fish's place agrees
 /// with JavaScript's only as closely as a sine and a cosine do, and the seabed under a
@@ -43,7 +43,9 @@ fn played(world: &MadeUpWorld, args: &[JsValue]) -> JsValue {
   let stepped = |meters: f64| round(meters * SEABED_STEPS) / SEABED_STEPS;
   let floor_at = |x: f64, z: f64| sampler.height_at(stepped(x) / tile, stepped(z) / tile) * tile;
   let record_every = usize::try_from(args[1].count()).unwrap();
-  let mut school = FishSchool::new();
+  // How far the fixture's map runs before it repeats, east and south, in meters.
+  let map = [args[2].list()[0].number(), args[2].list()[1].number()];
+  let mut school = FishSchool::new(map);
   let mut recorded = Vec::new();
   let mut before = [(0.0, 0.0, 0.0); SCHOOL];
 
@@ -58,7 +60,10 @@ fn played(world: &MadeUpWorld, args: &[JsValue]) -> JsValue {
 
     for (fish, (x, z, heading)) in shown.fish.iter().zip(&mut before) {
       let faces = if shown.visible {
-        facing(fish.x - *x, fish.z - *z)
+        facing(
+          step_across(fish.x, *x, map[0]),
+          step_across(fish.z, *z, map[1]),
+        )
       } else {
         *heading
       };
@@ -119,7 +124,8 @@ fn the_figures_are_the_javascript_ones() {
 #[test]
 fn each_fish_is_the_same_size() {
   let sizes = Fixture::tracked("fish").extra("sizes");
-  let ours = FishSchool::new().sizes();
+  // On any map: the sizes do not come of it.
+  let ours = FishSchool::new([240.0, 240.0]).sizes();
 
   assert_eq!(sizes.list().len(), SCHOOL);
 

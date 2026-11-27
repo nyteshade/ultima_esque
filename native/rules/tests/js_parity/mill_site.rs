@@ -1,6 +1,6 @@
 //! `rules::mill_site` against `renderer/mill-site.js`, over the made-up world.
 
-use super::support::{MadeUpWorld, landmark, spot};
+use super::support::{MadeUpWorld, landmark, landmark_covering, spot};
 use fixture_support::Fixture;
 use rules::mill_site::mill_site;
 
@@ -9,7 +9,10 @@ const MILL_SITE_CASES: usize = 1454;
 
 #[test]
 fn the_fixture_holds_the_groups_these_tests_cover() {
-  assert_eq!(Fixture::tracked("mill-site").group_names(), ["millSite"]);
+  assert_eq!(
+    Fixture::tracked("mill-site").group_names(),
+    ["millSite", "millSiteOfFootprint"]
+  );
 }
 
 #[test]
@@ -28,4 +31,26 @@ fn mill_site_stands_the_mill_on_the_same_dry_open_ground() {
       &landmark(&args[1], &args[2], &args[3]),
     ))
   });
+}
+
+/// Cases in the `millSiteOfFootprint` group.
+const MILL_SITE_OF_FOOTPRINT_CASES: usize = 2160;
+
+#[test]
+fn mill_site_stands_the_mill_behind_a_footprint_as_the_javascript_does() {
+  let world = MadeUpWorld::read();
+  let sampler = world.sampler();
+
+  // Within the one tolerance, as above.
+  Fixture::tracked("mill-site").check_close(
+    "millSiteOfFootprint",
+    MILL_SITE_OF_FOOTPRINT_CASES,
+    |args| {
+      spot(mill_site(
+        &world.manifest,
+        &sampler,
+        &landmark_covering("village", args),
+      ))
+    },
+  );
 }

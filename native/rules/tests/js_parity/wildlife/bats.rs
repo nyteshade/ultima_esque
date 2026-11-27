@@ -11,7 +11,7 @@
 
 use fixture_support::{Fixture, JsValue};
 use rules::color::hex_text;
-use rules::facing::facing;
+use rules::facing::{facing, step_across};
 use rules::wildlife::{BAT_COLOR, BAT_COUNT, BatColony};
 
 /// Scripted evenings in the `evenings` group of `bats.json`.
@@ -21,13 +21,15 @@ const EDGES: usize = 9;
 /// Scripted runs in the `oddEvenings` group.
 const ODD_RUNS: usize = 1;
 /// Cases in the `headings` group, as the generator reports them.
-const HEADINGS: usize = 467;
+const HEADINGS: usize = 426;
 
 /// Plays the frames of a fixture case and gives every bat as `[visible, x, y, z, wing]`
 /// after each, requiring on the way that each bat out faces the way it went and each
 /// that is not keeps the heading it had.
 fn played(args: &[JsValue]) -> JsValue {
-  let mut colony = BatColony::new();
+  // How far the fixture's map runs before it repeats, east and south, in meters.
+  let map = [args[1].list()[0].number(), args[1].list()[1].number()];
+  let mut colony = BatColony::new(map);
   let mut before = [(0.0, 0.0, 0.0); BAT_COUNT];
 
   args[0]
@@ -41,7 +43,10 @@ fn played(args: &[JsValue]) -> JsValue {
 
       for (bat, (x, z, heading)) in bats.iter().zip(&mut before) {
         let faces = if bat.visible {
-          facing(bat.x - *x, bat.z - *z)
+          facing(
+            step_across(bat.x, *x, map[0]),
+            step_across(bat.z, *z, map[1]),
+          )
         } else {
           *heading
         };

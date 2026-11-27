@@ -42,9 +42,11 @@
 //! `falling_leaves`, `dust_puffs` and `lantern`. `waystone_gates` and `gate_crossing` are
 //! the gates that stand at the waystones by night.
 //!
-//! Phase 6 is `weather`; phase 7 is `people`, `wildlife`, `outdoor_life`, `breath`, the
+//! Phase 6 is `weather` and `wet_ground` (how wet rain leaves the ground); phase 7 is `people`, `wildlife`, `outdoor_life`, `breath`, the
 //! newer rules of `interiors`, `hud` and `keys`; phase 8 is `audio`. Each folder's
 //! `mod.rs` lists what it holds.
+//! `facing` (which way a thing faces that is going somewhere) and `dry_ground` (ground
+//! the sea never reaches) are each one rule that people and wildlife both call.
 //!
 //! To add a rule: write `tools/fixtures/cases/<name>.cases.mjs`, run `npm run fixtures`,
 //! port the module here and add a test that reads `native/fixtures/<name>.json`.
@@ -111,6 +113,7 @@ pub mod underwater;
 pub mod water_surface;
 pub mod waystone_gates;
 pub mod weather;
+pub mod wet_ground;
 pub mod whereabouts;
 pub mod wildlife;
 

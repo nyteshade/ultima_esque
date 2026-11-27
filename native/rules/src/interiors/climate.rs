@@ -47,7 +47,7 @@ const BY_TERRAIN: [(&str, Climate); 6] = [
 /// Country that says nothing about the climate: water, which is the same everywhere, and
 /// the roads and fields a settlement makes for itself. Same values as `NO_SAY` in
 /// climate.js.
-const NO_SAY: [&str; 7] = [
+const NO_SAY: [&str; 8] = [
   "water",
   "deep_water",
   "shallows",
@@ -55,7 +55,18 @@ const NO_SAY: [&str; 7] = [
   "road",
   "bridge",
   "farmland",
+  "yard",
 ];
+
+/// A settlement's own ground, which is looked past: it says where the settlement is, not
+/// what country it is in. Same value as `OWN_GROUND` in climate.js.
+const OWN_GROUND: &str = "yard";
+
+/// How many times as far out the look goes along one line before giving up, when what
+/// it finds is the settlement's own ground: three, which from the ring's 3 tiles is 9,
+/// past the wall of the largest place there is. Same value as `MOST_LOOKS` in
+/// climate.js.
+const MOST_LOOKS: u8 = 3;
 
 /// Where to look around a settlement, in tiles, to learn what country it stands in, as
 /// `(dx, dy)`. Same values as `RING` in climate.js.
@@ -123,7 +134,21 @@ pub fn climate_around(
 ) -> Result<Climate, RulesError> {
   let around = RING
     .iter()
-    .map(|(dx, dy)| terrain_id_at(manifest, sampler, x + dx, y + dy))
+    .map(|(dx, dy)| {
+      let mut terrain = OWN_GROUND;
+
+      for look in 1..=MOST_LOOKS {
+        if terrain != OWN_GROUND {
+          break;
+        }
+
+        let times = f64::from(look);
+
+        terrain = terrain_id_at(manifest, sampler, x + dx * times, y + dy * times)?;
+      }
+
+      Ok::<&str, RulesError>(terrain)
+    })
     .collect::<Result<Vec<_>, _>>()?;
 
   Ok(climate_of(&around))

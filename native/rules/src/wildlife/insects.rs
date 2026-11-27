@@ -6,6 +6,7 @@ use world::js_number::{cos, max, min, pow, sin};
 use world::rng::Mulberry32;
 
 use crate::frame_step::frame_length;
+use crate::map_repeat::repeat_fitting;
 
 /// Most insects in the air around the avatar at once. Same value as `SWARM` in
 /// insect-swarm.js.
@@ -171,12 +172,11 @@ struct Insect {
   pace: f64,
 }
 
-/// Brings a distance from the avatar into the square the insects are kept in: the same
-/// less whole squares, from minus [`SWARM_RANGE`] up to it. Mirrors `wrap`.
-fn wrap(value: f64) -> f64 {
-  let square = SWARM_RANGE * RANGES_ACROSS;
-
-  ((value % square) + square) % square - SWARM_RANGE
+/// Brings a distance from the avatar into the square the insects are kept in, `span`
+/// being how far the square runs along this axis, all in meters: the same less whole
+/// squares, from minus half the span up to half. Mirrors `wrap`.
+fn wrap(value: f64, span: f64) -> f64 {
+  ((value % span) + span) % span - span / RANGES_ACROSS
 }
 
 /// Says how much of the swarm should be out over the terrain with this catalog ID, with
@@ -199,7 +199,10 @@ pub fn insects_wanted(terrain: &str, day: f64, calm: f64) -> f64 {
 
 /// The small life in the air near the avatar: `createInsectSwarm` in insect-swarm.js.
 /// The insects belong to the ground, not to the avatar: each keeps its place as the
-/// avatar walks past, and one left behind turns up again ahead.
+/// avatar walks past, and one left behind turns up again ahead. The square they are kept
+/// in is as near twice [`SWARM_RANGE`] on a side as fits the map a whole number of times
+/// each way, by the one rule of `map_repeat`, so the insects are in the same places a
+/// whole map east or south, on a map of any size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InsectSwarm {
   /// Each insect's own figures, drawn once from [`SEED`].
@@ -208,12 +211,8 @@ pub struct InsectSwarm {
   seconds: f64,
   /// How much of the swarm is out, 0–1.
   share: f64,
-}
-
-impl Default for InsectSwarm {
-  fn default() -> Self {
-    Self::new()
-  }
+  /// How far the square the insects are kept in runs, east and south, in meters.
+  square: [f64; 2],
 }
 
 /// One frame of what the swarm lives in.
@@ -231,14 +230,17 @@ pub struct SwarmAir<'terrain> {
 
 impl InsectSwarm {
   /// The swarm before its first frame: every insect given its place, none out.
+  /// `map_meters` is how far the map runs before it repeats, east and south, in meters.
   #[must_use]
-  pub fn new() -> Self {
+  pub fn new(map_meters: [f64; 2]) -> Self {
     let mut rng = Mulberry32::new(SEED);
+    let square = map_meters.map(|map| repeat_fitting(SWARM_RANGE * RANGES_ACROSS, map));
 
     Self {
+      square,
       insects: std::array::from_fn(|_| {
-        let x = rng.next_f64() * SWARM_RANGE * RANGES_ACROSS;
-        let z = rng.next_f64() * SWARM_RANGE * RANGES_ACROSS;
+        let x = rng.next_f64() * square[0];
+        let z = rng.next_f64() * square[1];
         let height = LOWEST + rng.next_f64() * HEIGHT_RANGE;
         let phase = rng.next_f64() * PHASE_RANGE;
         let pace = SLOWEST + rng.next_f64() * PACE_RANGE;
@@ -281,11 +283,11 @@ impl InsectSwarm {
       insects: self.insects.map(|insect| {
         let t = seconds * insect.pace + insect.phase;
         let px = x
-          + wrap(insect.x - x)
+          + wrap(insect.x - x, self.square[0])
           + sin(t * WIDE_LOOP[1]) * WIDE_LOOP[0]
           + sin(t * QUICK_LOOP[1]) * QUICK_LOOP[0];
         let pz = z
-          + wrap(insect.z - z)
+          + wrap(insect.z - z, self.square[1])
           + cos(t * WIDE_LOOP[2]) * WIDE_LOOP[0]
           + cos(t * QUICK_LOOP[2]) * QUICK_LOOP[0];
         let out = index < share * SWARM_SIZE;

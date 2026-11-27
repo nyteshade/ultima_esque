@@ -6,10 +6,12 @@ use world::js_number::{max, min, round};
 use world::noise::fbm;
 
 use super::wind::DOWNWIND;
+use crate::map_repeat::repeat_fitting;
 use crate::textures::{BYTE_MAX, byte_of, whole_byte};
 
-/// Size of one repeat of the cloud pattern, in meters. Same value as `CLOUD_TILE` in
-/// cloud-pattern.js.
+/// Size wanted for one repeat of the cloud pattern, in meters. It is laid over the world at
+/// the nearest size that fits the map a whole number of times each way ([`cloud_tiles`]).
+/// Same value as `CLOUD_TILE` in cloud-pattern.js.
 pub const CLOUD_TILE: f64 = 1900.0;
 
 /// Width and height of the painted cloud map, in texels. Same value as `CLOUD_TEXELS`.
@@ -111,15 +113,29 @@ pub fn cloud_pixel(u: f64, v: f64) -> [u8; 4] {
   ]
 }
 
-/// Where in the cloud pattern to look for the cloud over a point on the ground, `x`
-/// meters east and `z` meters south, when the clouds' clock stands at `seconds`: across
-/// and down the pattern, in repeats, the pattern repeating at every whole number. Taking
-/// the drift away from the lookup carries the pattern itself downwind. Runs on the GPU in
-/// both versions; this is the same figures in plain arithmetic.
+/// How large one repeat of the cloud pattern lies over a map `width` meters east and
+/// `depth` meters south before it wraps: the size nearest [`CLOUD_TILE`] that fits it a
+/// whole number of times each way, in meters east and south, so the cloud over a place is
+/// the same however many times the map has been gone round to reach it. Mirrors
+/// `cloudTiles`.
 #[must_use]
-pub fn cloud_lookup(x: f64, z: f64, seconds: f64) -> [f64; 2] {
+pub fn cloud_tiles(width: f64, depth: f64) -> [f64; 2] {
   [
-    x / CLOUD_TILE - seconds * (CLOUD_DRIFT * DOWNWIND.x),
-    z / CLOUD_TILE - seconds * (CLOUD_DRIFT * DOWNWIND.z),
+    repeat_fitting(CLOUD_TILE, width),
+    repeat_fitting(CLOUD_TILE, depth),
+  ]
+}
+
+/// Where in the cloud pattern to look for the cloud over a point on the ground, `x`
+/// meters east and `z` meters south, when the clouds' clock stands at `seconds` and one
+/// repeat of the pattern lies `tiles` meters east and south ([`cloud_tiles`]): across and
+/// down the pattern, in repeats, the pattern repeating at every whole number. Taking the
+/// drift away from the lookup carries the pattern itself downwind. Runs on the GPU in both
+/// versions; this is the same figures in plain arithmetic.
+#[must_use]
+pub fn cloud_lookup(x: f64, z: f64, seconds: f64, [east, south]: [f64; 2]) -> [f64; 2] {
+  [
+    x / east - seconds * (CLOUD_DRIFT * DOWNWIND.x),
+    z / south - seconds * (CLOUD_DRIFT * DOWNWIND.z),
   ]
 }

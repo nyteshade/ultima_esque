@@ -8,14 +8,19 @@ use std::path::{Path, PathBuf};
 /// in `tests/imports.test.mjs`.
 const MAX_LINES: usize = 400;
 
-/// The fewest `.rs` and `.wgsl` files the walk must find: the count after phase 4's faults
-/// were cured, with the sea's drawn surface as a rule, the picture tests and the one pass
-/// that draws the picture, and the 256 files of the model library. A guard that walks nothing,
-/// or the wrong folder, cannot pass.
-const FEWEST_SOURCES: usize = 445 + 256;
+/// The fewest `.rs` and `.wgsl` files the walk must find: the count once phase 5 had put
+/// things on the land (1221: world 56, rules 495, models 277, render 240, game 146 and the
+/// tests' fixture_support 7), less the 21 odd ones, so that a merge of a few small files
+/// does not fail the guard while a walk of the wrong folder, or of nothing, still does;
+/// and the 44 of the sound crate (phase 8) on top, and the 45 the weather (phase 6) added:
+/// render's `weather/` (33), game's `weather/` (7), `standpoint.rs`, `weather_options.rs`
+/// and rules' `wet_ground.rs`, and their tests (3), less the old `options/weather.rs`;
+/// and the 315 the model library's second pass added to `models` (277 to 592 files).
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315;
 
-/// The crates of the workspace: world, rules, models, render, game and the tests' fixture_support.
-const CRATES: usize = 6;
+/// The crates of the workspace: world, rules, models, render, game, sound and the tests'
+/// fixture_support.
+const CRATES: usize = 7;
 
 /// Files that are allowed past [`MAX_LINES`], each with the reason it stays whole. Empty:
 /// no file needs it yet.

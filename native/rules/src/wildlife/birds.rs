@@ -5,7 +5,7 @@
 use world::js_number::{cos, max, min, sin};
 use world::rng::Mulberry32;
 
-use crate::facing::facing;
+use crate::facing::{facing, step_across};
 use crate::frame_step::frame_length;
 
 /// How many birds fly in the flock. Same value as `FLOCK` in bird-flock.js.
@@ -167,21 +167,20 @@ pub struct BirdFlock {
   turn: f64,
   /// Time as the frames have counted it, in seconds.
   seconds: f64,
-}
-
-impl Default for BirdFlock {
-  fn default() -> Self {
-    Self::new()
-  }
+  /// How far the map runs before it repeats, east and south, in meters.
+  map_meters: [f64; 2],
 }
 
 impl BirdFlock {
   /// The flock before its first frame: every bird given its place, all at the origin.
+  /// `map_meters` is how far the map runs before it
+  /// repeats, east and south, in meters.
   #[must_use]
-  pub fn new() -> Self {
+  pub fn new(map_meters: [f64; 2]) -> Self {
     let mut rng = Mulberry32::new(SEED);
 
     Self {
+      map_meters,
       birds: std::array::from_fn(|_| {
         let across = (rng.next_f64() - HALF) * FLOCK_WIDTH;
         let up = (rng.next_f64() - HALF) * FLOCK_HEIGHT;
@@ -239,7 +238,9 @@ impl BirdFlock {
       let x = center_x + bird.slot[0] + cos(spin) * WEAVE;
       let y = center_y + bird.slot[1] + sin(spin * BOB_PACE) * BOB;
       let z = center_z + bird.slot[2] + sin(spin) * WEAVE;
-      let (ahead_x, ahead_y, ahead_z) = (x - shown.x, y - shown.y, z - shown.z);
+      let ahead_x = step_across(x, shown.x, self.map_meters[0]);
+      let ahead_y = y - shown.y;
+      let ahead_z = step_across(z, shown.z, self.map_meters[1]);
 
       shown.visible = index < FLOCK_SIZE * out;
       shown.x = x;

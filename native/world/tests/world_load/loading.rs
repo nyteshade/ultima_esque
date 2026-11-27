@@ -9,18 +9,12 @@ use world::{Manifest, PROP_RECORD_BYTES, WORLD_VERSION, World, WorldError};
 /// folder as `output` in `metadata/config/world.meridian.json`.
 const MERIDIAN_DIR: &str = "../../build/worlds/meridian";
 
-/// Vertices in Meridian's grid: 2048 times 2048.
-const MERIDIAN_VERTICES: usize = 4_194_304;
-
 /// Terrain indices, and weights, stored per vertex.
 const MATERIALS_PER_VERTEX: usize = 4;
 
 /// A manifest gone wrong: a name for the made-up world's folder, the change that spoils
 /// it, and the message it must be refused with.
 type Refusal = (&'static str, fn(&mut Manifest), &'static str);
-
-/// Chunks in Meridian: 512 tiles over 32-tile chunks is 16 a side, 256 in all.
-const MERIDIAN_CHUNKS: usize = 256;
 
 #[test]
 fn the_meridian_world_loads_with_every_checksum_verified() {
@@ -36,19 +30,29 @@ fn the_meridian_world_loads_with_every_checksum_verified() {
     records += props.len();
   }
 
+  // The sizes come from the manifest: the world's size is set in its config, and
+  // nothing here may assume one.
+  let manifest = &world.manifest;
+  let vertices = usize::try_from(manifest.vertex_width * manifest.vertex_height).unwrap();
+  let chunks = usize::try_from(
+    (manifest.width_tiles / manifest.chunk_tiles) * (manifest.height_tiles / manifest.chunk_tiles),
+  )
+  .unwrap();
+
   assert_eq!(world.manifest.game, "meridian");
-  assert_eq!(world.heights.len(), MERIDIAN_VERTICES);
   assert_eq!(
-    world.material_ids.len(),
-    MERIDIAN_VERTICES * MATERIALS_PER_VERTEX
+    manifest.vertex_width,
+    manifest.width_tiles * manifest.vertices_per_tile
   );
+  assert_eq!(world.heights.len(), vertices);
+  assert_eq!(world.material_ids.len(), vertices * MATERIALS_PER_VERTEX);
   assert_eq!(
     world.material_weights.len(),
-    MERIDIAN_VERTICES * MATERIALS_PER_VERTEX
+    vertices * MATERIALS_PER_VERTEX
   );
-  assert_eq!(world.blocked.len(), MERIDIAN_VERTICES);
-  assert_eq!(world.speed.len(), MERIDIAN_VERTICES);
-  assert_eq!(world.manifest.prop_chunks.len(), MERIDIAN_CHUNKS);
+  assert_eq!(world.blocked.len(), vertices);
+  assert_eq!(world.speed.len(), vertices);
+  assert_eq!(world.manifest.prop_chunks.len(), chunks);
   assert_eq!(records * PROP_RECORD_BYTES, world.props.len());
   assert!(records > 0, "no prop was decoded");
 }

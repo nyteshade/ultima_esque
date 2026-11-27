@@ -20,8 +20,8 @@ pub mod wrap;
 
 pub use grid_axis::GridAxis;
 pub use manifest::{
-  Bridge, BridgeAxis, BuildInputs, FileEntry, Landmark, Manifest, PropChunk, SpeedClass, Terrain,
-  WORLD_FORMAT, WORLD_VERSION, WaterSurface, WorldFiles, WrapAxes,
+  Bridge, BridgeAxis, BuildInputs, Facing, FileEntry, Gate, Landmark, Manifest, PropChunk,
+  SpeedClass, Terrain, WORLD_FORMAT, WORLD_VERSION, WaterSurface, WorldFiles, WrapAxes,
 };
 pub use prop_record::{MAX_PROP_SCALE, PROP_RECORD_BYTES, PropRecord};
 pub use world::{MATERIALS_PER_VERTEX, World};

@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use world::js_number::{cos, max, sin};
 use world::rng::Mulberry32;
 
-use crate::facing::facing;
+use crate::facing::{facing, step_across};
 use crate::frame_step::frame_length;
 
 /// How many fish swim in the school. Same value as `SCHOOL` in fish-school.js.
@@ -121,21 +121,20 @@ pub struct FishSchool {
   shown: ShownSchool,
   /// Time as the frames have counted it, in seconds.
   seconds: f64,
-}
-
-impl Default for FishSchool {
-  fn default() -> Self {
-    Self::new()
-  }
+  /// How far the map runs before it repeats, east and south, in meters.
+  map_meters: [f64; 2],
 }
 
 impl FishSchool {
   /// The school before its first frame: every fish given its lane, all at the origin.
+  /// `map_meters` is how far the map runs before it
+  /// repeats, east and south, in meters.
   #[must_use]
-  pub fn new() -> Self {
+  pub fn new(map_meters: [f64; 2]) -> Self {
     let mut rng = Mulberry32::new(SEED);
 
     Self {
+      map_meters,
       school: std::array::from_fn(|_| {
         let size = SMALLEST + rng.next_f64() * SIZE_RANGE;
         let lane = NEAREST_LANE + rng.next_f64() * LANE_RANGE;
@@ -199,7 +198,10 @@ impl FishSchool {
       let floor = floor_at(x, z);
 
       shown.visible = floor < SHOAL;
-      shown.heading = facing(x - shown.x, z - shown.z);
+      shown.heading = facing(
+        step_across(x, shown.x, self.map_meters[0]),
+        step_across(z, shown.z, self.map_meters[1]),
+      );
       shown.x = x;
       shown.y = floor + OFF_THE_BED + fish.depth * max(LEAST_WATER, -floor + SHOAL);
       shown.z = z;

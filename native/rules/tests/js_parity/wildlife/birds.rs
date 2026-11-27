@@ -13,7 +13,7 @@
 
 use fixture_support::{Fixture, JsValue};
 use rules::color::hex_text;
-use rules::facing::facing;
+use rules::facing::{facing, step_across};
 use rules::wildlife::{BirdFlock, FLOCK, GULL_COLOR, INLAND_COLOR};
 
 /// Scripted days in the `days` group of `birds.json`.
@@ -23,7 +23,7 @@ const SHARES: usize = 11;
 /// Scripted runs in the `oddDays` group.
 const ODD_RUNS: usize = 1;
 /// Cases in the `headings` group, as the generator reports them.
-const HEADINGS: usize = 843;
+const HEADINGS: usize = 1099;
 
 /// A bird turns to face the way it went only if it moved further than this, squared, in
 /// meters. Same value as `MOVED` in bird-flock.js and in `rules::wildlife`'s birds.
@@ -36,7 +36,9 @@ const MOVED: f64 = 1e-8;
 fn played(args: &[JsValue]) -> JsValue {
   let mut before = [(0.0, 0.0, 0.0, 0.0); FLOCK];
   let record_every = usize::try_from(args[1].count()).unwrap();
-  let mut flock = BirdFlock::new();
+  // How far the fixture's map runs before it repeats, east and south, in meters.
+  let map = [args[2].list()[0].number(), args[2].list()[1].number()];
+  let mut flock = BirdFlock::new(map);
   let mut recorded = Vec::new();
 
   for (at, frame) in args[0].list().iter().enumerate() {
@@ -53,7 +55,11 @@ fn played(args: &[JsValue]) -> JsValue {
 
     for ((bird, (x, y, z, heading)), turned) in shown.birds.iter().zip(&mut before).zip(&mut turned)
     {
-      let (east, up, south) = (bird.x - *x, bird.y - *y, bird.z - *z);
+      let (east, up, south) = (
+        step_across(bird.x, *x, map[0]),
+        bird.y - *y,
+        step_across(bird.z, *z, map[1]),
+      );
 
       *turned = east * east + up * up + south * south > MOVED;
 

@@ -19,7 +19,7 @@ use rules::waystone_gates::{
   GATE_HEIGHT, GATE_LIFT, GATE_MONTH, GATE_SEEN_FROM, GATE_WIDTH, GateSky, LAMP_DECAY, LAMP_FULL,
   LAMP_REACH, WAVER, WAVER_RATE, gate_lights, gate_rings,
 };
-use world::{Landmark, World};
+use world::{Facing, Landmark, World};
 
 /// The sessions of `gate-travel.json` and the frames in each, as `npm run fixtures`
 /// reports them.
@@ -86,8 +86,13 @@ fn world_of_stones(fixture: &Fixture) -> World {
       x: stone.list()[0].number(),
       y: stone.list()[1].number(),
       rotation: 0.0,
+      facing: Facing::South,
       height,
+      width_tiles: 0.0,
+      depth_tiles: 0.0,
       footprint_tiles: 0.0,
+      rise_tiles: 0.0,
+      gate: None,
       collision_radius_tiles: 0.0,
       visible_from_tiles: 0.0,
       tiles: 1,

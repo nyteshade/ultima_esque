@@ -3,7 +3,7 @@
 
 use crate::spot::Spot;
 use std::f64::consts::PI;
-use world::js_number::{cos, sin};
+use world::js_number::{cos, min, sin};
 use world::{Landmark, Manifest, WorldSampler};
 
 /// How far a pier runs out from the shore, in meters. The pier model is built to match.
@@ -101,14 +101,31 @@ pub fn ring_reaches() -> impl Iterator<Item = f64> {
 }
 
 /// Looks outward from a settlement, ring by ring and compass point by compass point,
-/// for the nearest water deep enough to moor in. `pier` is how far the pier runs out, in
-/// tiles. `None` if the sea is too far.
-fn find_shore(sampler: &WorldSampler<'_>, x: f64, y: f64, pier: f64) -> Option<Shore> {
-  for reach in ring_reaches() {
+/// for the nearest water deep enough to moor in. Each look begins at the edge of the
+/// settlement's `ground`, which is half its footprint along the map's x and y; `pier` is how far the pier runs out, in tiles. `None` if the
+/// sea is too far.
+fn find_shore(
+  sampler: &WorldSampler<'_>,
+  x: f64,
+  y: f64,
+  pier: f64,
+  ground: (f64, f64),
+) -> Option<Shore> {
+  let (half_x, half_y) = ground;
+  let covers = half_x > 0.0 && half_y > 0.0;
+
+  for ring_reach in ring_reaches() {
     for step in 0..COMPASS_POINTS {
       let turn = f64::from(step) / f64::from(COMPASS_POINTS) * PI * PIS_IN_A_TURN;
       let dx = sin(turn);
       let dy = cos(turn);
+      // How far the footprint's edge is from its middle, looking this way.
+      let wall = if covers {
+        min(half_x / dx.abs(), half_y / dy.abs())
+      } else {
+        0.0
+      };
+      let reach = wall + ring_reach;
       let end = reach + pier;
       let edge = reach + REACH_STEP;
 
@@ -148,6 +165,7 @@ pub fn harbour_shore(
     landmark.x,
     landmark.y,
     PIER_LENGTH / manifest.tile_size_meters,
+    landmark.half_extent_on_map(),
   )
 }
 

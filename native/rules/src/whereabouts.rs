@@ -13,13 +13,16 @@ const FREEZING: [&str; 3] = ["snow", "tundra", "taiga"];
 /// `'snow'` in `whereabouts`.
 const ON_ICE_TERRAIN: &str = "snow";
 
-/// Height of the snow line above the sea at the equator, in meters. Same value as
-/// `SNOW_LINE_AT_EQUATOR` in whereabouts.js; the ground's colouring takes it from here.
-pub(crate) const SNOW_LINE_AT_EQUATOR: f64 = 92.0;
+/// Height of the snow line above the sea at the equator, in meters: only the highest
+/// crags of the world's 300 m massifs carry snow there (`tools/relief/relief.mjs`). Same
+/// value as `SNOW_LINE_AT_EQUATOR` in whereabouts.js, where its basis is given; the
+/// ground's colouring takes it from here.
+pub(crate) const SNOW_LINE_AT_EQUATOR: f64 = 300.0;
 
-/// How far the snow line has come down by the pole, in meters. Same value as
-/// `SNOW_LINE_DROP` in whereabouts.js; the ground's colouring takes it from here.
-pub(crate) const SNOW_LINE_DROP: f64 = 68.0;
+/// How far the snow line has come down by the pole, in meters, to 60 m above the sea.
+/// Same value as `SNOW_LINE_DROP` in whereabouts.js; the ground's colouring takes it
+/// from here.
+pub(crate) const SNOW_LINE_DROP: f64 = 240.0;
 
 /// Says how high the snow line is, in meters, on the scale heights are measured on (not
 /// above the sea). `latitude` is 0 at the equator and 1 at a pole; `sea_level_meters` is

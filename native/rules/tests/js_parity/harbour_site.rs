@@ -1,6 +1,6 @@
 //! `rules::harbour_site` against `renderer/harbour-site.js`, over the made-up world.
 
-use super::support::{MadeUpWorld, landmark, or_null, spot};
+use super::support::{MadeUpWorld, landmark, landmark_covering, or_null, spot};
 use fixture_support::{Fixture, JsValue};
 use rules::harbour_site::{PIER_LENGTH, harbour_shore, lighthouse_site, ring_reaches};
 use world::Manifest;
@@ -16,6 +16,8 @@ const NEAREST_REACH: f64 = 1.2;
 const FARTHEST_REACH: f64 = 6.0;
 /// How far the last ring may be from six tiles: the rounding of twelve steps of 0.4.
 const ROUNDING: f64 = 1e-12;
+/// Cases in the `harbourShoreOfFootprint` group.
+const HARBOUR_SHORE_OF_FOOTPRINT_CASES: usize = 3600;
 /// Cases in the `lighthouseSite` group.
 const LIGHTHOUSE_SITE_CASES: usize = 2090;
 
@@ -23,7 +25,7 @@ const LIGHTHOUSE_SITE_CASES: usize = 2090;
 fn the_fixture_holds_the_groups_these_tests_cover() {
   assert_eq!(
     Fixture::tracked("harbour-site").group_names(),
-    ["harbourShore", "lighthouseSite"]
+    ["harbourShore", "harbourShoreOfFootprint", "lighthouseSite"]
   );
 }
 
@@ -59,6 +61,29 @@ fn harbour_shore_finds_the_same_shore_on_the_same_compass_point() {
       ])
     }))
   });
+}
+
+#[test]
+fn harbour_shore_looks_from_the_edge_of_a_footprint_as_the_javascript_does() {
+  let world = MadeUpWorld::read();
+  let sampler = world.sampler();
+
+  // Within the one tolerance, as above: the same sines and cosines are taken.
+  Fixture::tracked("harbour-site").check_close(
+    "harbourShoreOfFootprint",
+    HARBOUR_SHORE_OF_FOOTPRINT_CASES,
+    |args| {
+      let shore = harbour_shore(&world.manifest, &sampler, &landmark_covering("town", args));
+
+      or_null(shore.map(|shore| {
+        JsValue::object([
+          ("x", shore.x.into()),
+          ("y", shore.y.into()),
+          ("turn", shore.turn.into()),
+        ])
+      }))
+    },
+  );
 }
 
 #[test]

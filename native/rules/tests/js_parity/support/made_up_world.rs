@@ -2,7 +2,7 @@
 //! carries its grids.
 
 use fixture_support::{Fixture, Grids, JsValue};
-use world::{Landmark, Manifest, WorldSampler};
+use world::{Facing, Landmark, Manifest, WorldSampler};
 
 use super::blank_manifest::{blank_manifest, terrain};
 
@@ -80,8 +80,38 @@ pub(crate) fn landmark(kind: &JsValue, x: &JsValue, y: &JsValue) -> Landmark {
     x: x.number(),
     y: y.number(),
     rotation: 0.0,
+    facing: Facing::South,
     height: 0.0,
+    width_tiles: 0.0,
+    depth_tiles: 0.0,
     footprint_tiles: 0.0,
+    rise_tiles: 0.0,
+    gate: None,
+    collision_radius_tiles: 0.0,
+    visible_from_tiles: 0.0,
+    tiles: 1,
+  }
+}
+
+/// A landmark of `kind` at true scale, from five values of a fixture case: the ground it
+/// covers across its front and from front to back, in tiles, which way it faces, and its
+/// place.
+pub(crate) fn landmark_covering(kind: &str, args: &[JsValue]) -> Landmark {
+  Landmark {
+    kind: kind.to_owned(),
+    model: String::new(),
+    name: String::new(),
+    x: args[3].number(),
+    y: args[4].number(),
+    rotation: 0.0,
+    facing: serde_json::from_value(serde_json::Value::String(args[2].text().to_owned()))
+      .expect("the case names a facing"),
+    height: 0.0,
+    width_tiles: args[0].number(),
+    depth_tiles: args[1].number(),
+    footprint_tiles: 0.0,
+    rise_tiles: 0.0,
+    gate: None,
     collision_radius_tiles: 0.0,
     visible_from_tiles: 0.0,
     tiles: 1,

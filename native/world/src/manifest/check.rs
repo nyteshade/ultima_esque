@@ -36,8 +36,10 @@ impl Manifest {
   /// [`WorldError::BadManifestValue`] naming the first entry at fault: a count of tiles,
   /// of vertices per tile or of tiles per chunk that is zero, a tile size that is not a
   /// number above zero, a sea level that is not finite, a grid size that is not the
-  /// tiles times the vertices per tile, a map that is not a whole number of chunks, or a
-  /// prop record of a size this build does not read.
+  /// tiles times the vertices per tile, a map that is not a whole number of chunks, a
+  /// prop record of a size this build does not read, or a landmark whose rotation is not
+  /// its facing's, that covers no ground, or that has a gate and does not face square to
+  /// the map.
   pub fn check(&self) -> Result<(), WorldError> {
     let counts = [
       ("widthTiles", self.width_tiles),
@@ -107,6 +109,42 @@ impl Manifest {
         self.prop_record_bytes,
         PROP_RECORD_BYTES.to_string(),
       );
+    }
+
+    for landmark in &self.landmarks {
+      // The facing itself is one of the eight by its type. Its turn is compared bit for
+      // bit: both are the same product of a whole number and a quarter of pi.
+      #[expect(
+        clippy::float_cmp,
+        reason = "the rotation is written as exactly this product, so any other value is wrong"
+      )]
+      if landmark.rotation != landmark.facing.turn() {
+        return refuse(
+          "landmarks.rotation",
+          number_text(landmark.rotation),
+          format!(
+            "the turn of its facing, {}",
+            number_text(landmark.facing.turn())
+          ),
+        );
+      }
+
+      for (entry, size) in [
+        ("landmarks.widthTiles", landmark.width_tiles),
+        ("landmarks.depthTiles", landmark.depth_tiles),
+      ] {
+        if !size.is_finite() || size <= 0.0 {
+          return refuse(entry, number_text(size), "a number above 0");
+        }
+      }
+
+      if landmark.gate.is_some() && !landmark.facing.is_cardinal() {
+        return refuse(
+          "landmarks.facing",
+          landmark.facing.name(),
+          "south, east, north or west for a place with a gate",
+        );
+      }
     }
 
     Ok(())

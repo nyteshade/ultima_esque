@@ -10,6 +10,8 @@ use rules::interiors::{RegionalStyle, regional_style};
 const CLIMATE_OF_CASES: usize = 374;
 /// Cases in the `climateAround` group.
 const CLIMATE_AROUND_CASES: usize = 686;
+/// Cases in the `climateAroundYard` group.
+const CLIMATE_AROUND_YARD_CASES: usize = 1760;
 /// Cases in the `regional` group: one for each climate.
 const REGIONAL_CASES: usize = 5;
 
@@ -41,7 +43,12 @@ fn style(style: &RegionalStyle) -> JsValue {
 fn the_fixture_holds_the_groups_these_tests_cover() {
   assert_eq!(
     Fixture::tracked("climate").group_names(),
-    ["climateAround", "climateOf", "regional"]
+    [
+      "climateAround",
+      "climateAroundYard",
+      "climateOf",
+      "regional"
+    ]
   );
 }
 
@@ -67,6 +74,29 @@ fn climate_around_reads_the_same_country_round_a_point() {
       args[1].number(),
     )
     .map_or_else(refusal, |climate| climate.id().into())
+  });
+}
+
+#[test]
+fn climate_around_looks_past_a_settlements_own_ground() {
+  let world = MadeUpWorld::read();
+  let sampler = world.sampler();
+
+  Fixture::tracked("climate").check("climateAroundYard", CLIMATE_AROUND_YARD_CASES, |args| {
+    // The case calls one terrain of the made-up world a yard.
+    let mut manifest = world.manifest.clone();
+    let mut at = 0.0;
+
+    for terrain in &mut manifest.terrains {
+      if at == args[0].number() {
+        "yard".clone_into(&mut terrain.id);
+      }
+
+      at += 1.0;
+    }
+
+    climate_around(&manifest, &sampler, args[1].number(), args[2].number())
+      .map_or_else(refusal, |climate| climate.id().into())
   });
 }
 

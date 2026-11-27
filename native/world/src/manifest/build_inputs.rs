@@ -15,6 +15,8 @@ pub struct BuildInputs {
   pub catalog_sha256: String,
   /// Checksum of the world config.
   pub config_sha256: String,
+  /// Checksum of the table of site footprints, `metadata/site-footprints.json`.
+  pub footprints_sha256: String,
   /// Where the tile map came from. The schema leaves this object open.
   pub source: serde_json::Value,
 }

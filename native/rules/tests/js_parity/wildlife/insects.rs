@@ -27,7 +27,9 @@ fn played(world: &MadeUpWorld, args: &[JsValue]) -> JsValue {
   let tile = world.manifest.tile_size_meters;
   let ground_at = |x: f64, z: f64| sampler.height_at(x / tile, z / tile) * tile;
   let record_every = usize::try_from(args[1].count()).unwrap();
-  let mut swarm = InsectSwarm::new();
+  // How far the fixture's map runs before it repeats, east and south, in meters.
+  let map = [args[2].list()[0].number(), args[2].list()[1].number()];
+  let mut swarm = InsectSwarm::new(map);
   let mut recorded = Vec::new();
 
   for (at, frame) in args[0].list().iter().enumerate() {

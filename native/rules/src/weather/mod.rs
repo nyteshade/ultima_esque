@@ -47,10 +47,12 @@ pub use cloud_look::{
   CLOUD_STORM, CLOUD_UNDERSIDE_DARK, CLOUD_UNDERSIDE_FROM, CLOUD_UNDERSIDE_FULL, CLOUD_WHITE,
   cloud_edge_for, cloud_layer_height, cloud_opacity, cloud_rim_alpha, cloud_tint, cloud_underside,
 };
-pub use cloud_pattern::{CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloud_lookup, cloud_pixel};
+pub use cloud_pattern::{
+  CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloud_lookup, cloud_pixel, cloud_tiles,
+};
 pub use cloud_shadow::{
   SHADOW_DARKEST, SHADOW_LOST_TO_GRAY, SHADOW_LOWEST_LIGHT, SHADOW_SOFT_EDGE, cloud_shadow_light,
-  cloud_shadow_offset, cloud_shadow_strength,
+  cloud_shadow_offset, cloud_shadow_reach, cloud_shadow_strength,
 };
 pub use lightning::{
   FIRST_WAIT, FLASH_LIFE, FLICKER_MIDDLE, FLICKER_RATE, FLICKER_SWING, Flash, Lightning,

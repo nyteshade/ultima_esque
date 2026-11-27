@@ -121,6 +121,7 @@ impl TinyWorld {
         tile_table_sha256: String::new(),
         catalog_sha256: String::new(),
         config_sha256: String::new(),
+        footprints_sha256: String::new(),
         source: serde_json::Value::Null,
       },
     };

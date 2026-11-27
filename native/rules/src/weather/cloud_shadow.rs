@@ -4,8 +4,6 @@
 use world::js_number::max;
 use world::noise::smoothstep;
 
-use super::cloud_look::CLOUD_HEIGHT;
-
 /// A cloud's shadow goes from none to full over this much thickness above the cloud's
 /// edge. Same value as `SHADOW_SOFT_EDGE` in cloud-shadow.js.
 pub const SHADOW_SOFT_EDGE: f64 = 0.08;
@@ -30,14 +28,30 @@ pub fn cloud_shadow_strength(day: f64, gray: f64) -> f64 {
   SHADOW_DARKEST * day * (1.0 - gray * SHADOW_LOST_TO_GRAY)
 }
 
-/// How far a cloud's shadow falls from the point right under it: what to add to a point
-/// on the ground, in meters east and south, to find the point under the cloud that shades
-/// it. The argument is the unit direction toward the sun or moon: east, up, south.
+/// How far a cloud's shadow falls from the point right under the cloud, in meters east and
+/// south for each meter the cloud stands above the point it shades: the line from the
+/// point toward the light meets the cloud layer that far across the ground, so a shadow on
+/// a hill lies nearer under its cloud than one on the shore. The argument is the unit
+/// direction toward the sun or moon: east, up, south. Mirrors `cloudShadowReach`.
 #[must_use]
-pub fn cloud_shadow_offset([x, y, z]: [f64; 3]) -> [f64; 2] {
-  let reach = CLOUD_HEIGHT / max(SHADOW_LOWEST_LIGHT, y);
+pub fn cloud_shadow_reach([x, y, z]: [f64; 3]) -> [f64; 2] {
+  let lowest = max(SHADOW_LOWEST_LIGHT, y);
 
-  [x * reach, z * reach]
+  [x / lowest, z / lowest]
+}
+
+/// How far a cloud's shadow falls from the point right under it: what to add to a point,
+/// in meters east and south, to find the point under the cloud that shades it. `light` is
+/// the unit direction toward the sun or moon and `above` how far the cloud layer stands
+/// above the point, in meters; a point at or above the layer has no cloud over it, and
+/// nothing shades it. Runs on the GPU in both versions, from [`cloud_shadow_reach`] and the
+/// point's own height; this is the same figures in plain arithmetic. Mirrors
+/// `cloudShadowOffset`.
+#[must_use]
+pub fn cloud_shadow_offset(light: [f64; 3], above: f64) -> [f64; 2] {
+  let [east, south] = cloud_shadow_reach(light);
+
+  [east * above, south * above]
 }
 
 /// How much sunlight reaches a point on the ground, as a multiplier for its colour: 1 in

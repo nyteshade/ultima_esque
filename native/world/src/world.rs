@@ -121,11 +121,16 @@ impl World {
   /// [`WorldError::UnknownChunk`] when the manifest lists no such chunk, and
   /// [`WorldError::PropRecordOutOfRange`] when its records run past the prop data.
   pub fn chunk_props(&self, cx: u32, cy: u32) -> Result<Vec<PropRecord>, WorldError> {
-    let chunk = self
-      .manifest
-      .prop_chunks
-      .iter()
-      .find(|chunk| chunk.cx == cx && chunk.cy == cy)
+    let chunks = &self.manifest.prop_chunks;
+    // The precompute step lists the chunks row by row, so a chunk is first looked for
+    // where that puts it: a lookup that does not grow with the map. A list in any other
+    // order is still searched.
+    let across = self.manifest.width_tiles / self.manifest.chunk_tiles.max(1);
+    let at = usize::try_from(u64::from(cy) * u64::from(across) + u64::from(cx)).ok();
+    let chunk = at
+      .and_then(|index| chunks.get(index))
+      .filter(|chunk| chunk.cx == cx && chunk.cy == cy)
+      .or_else(|| chunks.iter().find(|chunk| chunk.cx == cx && chunk.cy == cy))
       .ok_or(WorldError::UnknownChunk { cx, cy })?;
 
     (0..chunk.count)

@@ -10,12 +10,6 @@ use world::{World, WorldSampler};
 /// moved whole maps away.
 const PASSES: u64 = 3;
 
-/// Meridian's grid side, in vertices: 512 tiles of 4 vertices.
-const MERIDIAN_VERTEX_SIDE: u32 = 2048;
-
-/// Samples in one sweep: one per vertex cell of Meridian, 2048 times 2048.
-const SAMPLES_PER_PASS: u64 = 4_194_304;
-
 /// Bytes one sample adds to a row: two float64 answers and two byte answers. Same value
 /// as `SAMPLE_BYTES` in `tools/fixtures/cases/sampler-whole-map.cases.mjs`.
 const SAMPLE_BYTES: usize = 18;
@@ -42,20 +36,19 @@ fn the_rust_sampler_agrees_with_javascript_over_the_whole_map() {
   assert_eq!(fixture.sample_bytes, SAMPLE_BYTES);
   assert_eq!(
     (fixture.vertex_width, fixture.vertex_height),
-    (MERIDIAN_VERTEX_SIDE, MERIDIAN_VERTEX_SIDE)
-  );
-  assert_eq!(
-    (fixture.vertex_width, fixture.vertex_height),
     (world.manifest.vertex_width, world.manifest.vertex_height)
   );
 
+  // A sweep takes one sample in every vertex cell of the world, whatever its size.
+  let samples_per_pass =
+    u64::from(world.manifest.vertex_width) * u64::from(world.manifest.vertex_height);
   let sampler = WorldSampler::new(&world).unwrap();
   let mut swept = 0;
   let mut differing = Vec::new();
 
   for pass in &fixture.passes {
     assert_eq!(
-      pass.samples, SAMPLES_PER_PASS,
+      pass.samples, samples_per_pass,
       "samples in sweep {}",
       pass.name
     );
@@ -72,7 +65,7 @@ fn the_rust_sampler_agrees_with_javascript_over_the_whole_map() {
   }
 
   assert_eq!(u64::try_from(fixture.passes.len()).unwrap(), PASSES);
-  assert_eq!(u64::try_from(swept).unwrap(), SAMPLES_PER_PASS * PASSES);
+  assert_eq!(u64::try_from(swept).unwrap(), samples_per_pass * PASSES);
   assert!(
     differing.is_empty(),
     "{} rows of sampler answers differ from JavaScript. First {}: {:?}",

@@ -95,6 +95,8 @@ mod water_surface;
 #[cfg(test)]
 mod weather;
 #[cfg(test)]
+mod wet_ground;
+#[cfg(test)]
 mod whereabouts;
 #[cfg(test)]
 mod wildlife;

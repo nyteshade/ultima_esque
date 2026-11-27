@@ -8,6 +8,7 @@ use world::wrap::nearest_copy;
 use super::rabbit_land::RabbitLand;
 use crate::facing::facing;
 use crate::frame_step::frame_length;
+use crate::map_repeat::wave_number_fitting;
 
 /// How near the avatar may come before a rabbit runs, in meters. Same value as `NERVE` in
 /// rabbit-warren.js.
@@ -100,6 +101,12 @@ const EAR_TWITCH: f64 = 0.08;
 /// How fast the ears twitch, in radians for each second of nibbling. Same value as
 /// `EAR_PACE`.
 const EAR_PACE: f64 = 2.0;
+
+/// Rabbits a meter apart, east to west, twitch their ears this far out of step, in
+/// radians, so that no two twitch together. `wave_number_fitting` fits it to the map, so
+/// that a rabbit's ears keep their rhythm whichever copy of the map it is in. Same value
+/// as `EARS_APART`.
+const EARS_APART: f64 = 1.0;
 
 /// The copy of a rabbit's place along one axis nearest the avatar, all in meters, `map`
 /// being how far the map runs along it before it wraps: its own place unless the avatar
@@ -277,7 +284,9 @@ impl Rabbit {
     self.ears = if running {
       EARS_FLAT
     } else {
-      EARS_UP + sin(self.rest * EAR_PACE + self.x) * EAR_TWITCH
+      EARS_UP
+        + sin(self.rest * EAR_PACE + self.x * wave_number_fitting(EARS_APART, land.width()))
+          * EAR_TWITCH
     };
   }
 }

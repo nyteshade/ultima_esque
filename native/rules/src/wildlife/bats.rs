@@ -3,7 +3,7 @@
 
 use world::js_number::{cos, sin};
 
-use crate::facing::facing;
+use crate::facing::{facing, step_across};
 use crate::frame_step::frame_length;
 
 /// How many bats hunt round the avatar. Same value as `BAT_COUNT` in bat-colony.js.
@@ -110,22 +110,20 @@ struct Bat {
 pub struct BatColony {
   /// Every bat, out or not.
   bats: [Bat; BAT_COUNT],
-}
-
-impl Default for BatColony {
-  fn default() -> Self {
-    Self::new()
-  }
+  /// How far the map runs before it repeats, east and south, in meters.
+  map_meters: [f64; 2],
 }
 
 impl BatColony {
   /// The colony before any bat has flown: each on its own circle, a little out of step
-  /// with the last.
+  /// with the last. `map_meters` is how far the map runs before it
+  /// repeats, east and south, in meters.
   #[must_use]
-  pub fn new() -> Self {
+  pub fn new(map_meters: [f64; 2]) -> Self {
     let mut index = 0.0;
 
     Self {
+      map_meters,
       bats: std::array::from_fn(|_| {
         let bat = Bat {
           phase: index * PHASE_APART,
@@ -155,6 +153,7 @@ impl BatColony {
   /// where it was last seen.
   pub fn step(&mut self, length: f64, [x, y, z]: [f64; 3], out: f64) -> [ShownBat; BAT_COUNT] {
     let dt = frame_length(length);
+    let [width, depth] = self.map_meters;
 
     self.bats.each_mut().map(|bat| {
       bat.shown.visible = out > OUT_FROM;
@@ -174,7 +173,10 @@ impl BatColony {
       let py = y + OVERHEAD + bat.radius * HIGHER + sin(bat.phase * DIP_RHYTHM) * DIP;
       let beat = sin(bat.phase * WINGBEAT);
 
-      bat.shown.heading = facing(px - bat.shown.x, pz - bat.shown.z);
+      bat.shown.heading = facing(
+        step_across(px, bat.shown.x, width),
+        step_across(pz, bat.shown.z, depth),
+      );
       bat.shown.x = px;
       bat.shown.y = py;
       bat.shown.z = pz;

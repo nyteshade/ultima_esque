@@ -5,6 +5,8 @@
 //! `allow-unwrap-in-tests` covers the helper that writes the made-up worlds.
 
 #[cfg(test)]
+mod landmarks;
+#[cfg(test)]
 mod loading;
 #[cfg(test)]
 mod terrain_color;
