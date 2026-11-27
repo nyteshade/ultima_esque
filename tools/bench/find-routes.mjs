@@ -2,9 +2,9 @@
 
 // Finds the native bench's routes over a built world by what the ground is, and writes
 // them to `native/bench/routes/`, so a new survey of the world keeps every route on the
-// ground its name says: over both seams, along a coast, through a forest, a town and a
-// field. Each route's rule is written beside it. A route whose rule finds no ground
-// stops the tool.
+// ground its name says: over both seams, along a coast, through a forest and a field (the
+// town walk is laid by the native game: native/game/examples/lay_town_walk.rs). Each
+// route's rule is written beside it. A route whose rule finds no ground stops the tool.
 //
 // usage: node tools/bench/find-routes.mjs [world folder] [--write]
 
@@ -13,7 +13,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadWorld } from '../../shared/world-loader.mjs'
 import { serveRootImports } from '../fixtures/browser-root.mjs'
-import { facingTurn, toMap } from '../sites/facing.mjs'
 import { diskReader } from '../precompute/writer.mjs'
 
 // The walk finders' rules read the avatar's, whose module imports `/shared/…` as a page
@@ -37,16 +36,6 @@ const ROUTES = path.join(ROOT, 'native/bench/routes')
  */
 const ACROSS_ON_FIRST = [[72, 88], [296, 248], [440, 360], [600, 420], [712, 600]]
 const FIRST_SIDE = 512
-
-/**
- * The walk through a town as it was laid in Ulwick on the first Meridian, in meters in
- * the town's own frame (across its front, and out through its gate) from its middle: up
- * the main street from inside the gate to the square, round it, out along the cross
- * street and back, and down to the gate again.
- */
-const TOWN_WALK = [
-  [0, 36], [0, 12], [-5, -2], [-43, -2], [-14, -2], [0, -11], [5, -2], [0, 11], [0, 33],
-]
 
 /**
  * The run through a forest as it was laid on the first Meridian, in tiles from where it
@@ -80,6 +69,12 @@ const FIELD_TURN = 4
 
 /** Tiles between the places looked at for a route's anchor: every tile. */
 const ROUTE_LATTICE = 1
+
+/**
+ * How near a walker on a bench route comes to a waypoint before it counts it reached, in
+ * tiles. Same value as `ARRIVAL_TILES` in native/game/src/bench/route_walk.rs.
+ */
+const ARRIVAL_TILES = 0.5
 
 /** How long the run over a village's fields is either way of its middle, in tiles. */
 const PLOTS_REACH = 9
@@ -181,7 +176,6 @@ const world = await loadWorld(diskReader(worldDir))
 const look = lookAt(world)
 const walkable = walker(world)
 const { manifest } = world
-const ts = manifest.tileSizeMeters
 const dry = look.walkable
 const overSea = (/** @type {number} */ x, /** @type {number} */ y) => look.meters(x, y) < 0
 const is = (/** @type {string} */ id) => (/** @type {number} */ x, /** @type {number} */ y) =>
@@ -240,20 +234,9 @@ says['through-a-forest'] = 'A run on foot into the first stand of forest that re
 
 found['through-a-forest'] = FOREST_RUN.map(([dx, dy]) => [edge[0] + dx, edge[1] + dy])
 
-const town = manifest.landmarks.filter((/** @type {any} */ l) => l.kind === 'town')
-  .sort((/** @type {any} */ a, /** @type {any} */ b) => a.name.localeCompare(b.name))[0]
-const turn = facingTurn(town.facing)
-
-says['through-a-town-on-foot'] = `A walk on foot through the walled town of ${town.name}, the `
-  + 'first town by name, laid in its own frame as the walk was laid through Ulwick on the '
-  + '5 km map: up its main street from inside the gate to the market square, round it, out '
-  + 'along the cross street and back, and down the main street to the gate again, with the '
-  + 'camera low behind the avatar so doors, eaves and lamps pass close by.'
-found['through-a-town-on-foot'] = TOWN_WALK.map(([across, out]) => {
-  const off = toMap(turn, across / ts, out / ts)
-
-  return [town.x + off.x, town.y + off.y]
-})
+// The walk through a town is not found here: it is laid in the town as the native game
+// fits it to its ground (`game::town_walk`), which this tool cannot see. Run
+// `cargo run --release -p game --example lay_town_walk` from native/ after a new survey.
 
 const farm = is('farmland')
 /**
@@ -306,11 +289,14 @@ const plots = first(look, (x, y) => {
     Math.hypot(v.x - x, v.y - y) < 3 * PLOTS_REACH)
   let fields = 0
 
-  for (let t = -PLOTS_REACH; t <= PLOTS_REACH; t += 0.5) {
+  // A field that begins within the walker's arrival distance of the run's end is never
+  // walked into: the walker stops there.
+  for (let t = -PLOTS_REACH; t <= PLOTS_REACH - ARRIVAL_TILES; t += 0.5) {
     fields += farm(x + t, y) && !farm(x + t - 0.5, y) ? 1 : 0
   }
 
-  return own && farm(x, y) && fields >= 2
+  // It sets out from outside the fields, so each field it counts is one it goes into.
+  return own && farm(x, y) && fields >= 2 && !farm(x - PLOTS_REACH, y)
     && look.along(x - PLOTS_REACH, y, 1, 0, 2 * PLOTS_REACH, dry)
     && noHedge(x - PLOTS_REACH, y, 2 * PLOTS_REACH)
     && walkable([[x - PLOTS_REACH, y], [x + PLOTS_REACH, y]])

@@ -7,6 +7,7 @@ use world::wrap::wrap_coord;
 
 use super::dfg_table::{dfg_sampler, dfg_texture};
 use super::light::Light;
+use super::light_list::LightList;
 use super::scene_air::SceneAir;
 use super::target_shape::TargetShape;
 use crate::camera::{Camera, NEAR_METERS};
@@ -79,8 +80,11 @@ struct FrameValues {
   /// full shadow takes, and the height of the cloud layer.
   cloud_shade: [f32; 4],
   /// How far a cloud's shadow falls east and south per meter the cloud is above the
-  /// point, how wet the ground is, then an unused 0.
+  /// point, how wet the ground is, then how much daylight there is, 0–1.
   cloud_reach: [f32; 4],
+  /// How many lamps and how many rooms the frame lights with, then where the lamps out of
+  /// doors begin in the lamps and how many there are (`LightList::write`).
+  lights: [u32; 4],
 }
 
 /// The phase of a wave that turns `rate` radians a second, `seconds` in, brought within one
@@ -101,6 +105,21 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
     visibility,
     ty: wgpu::BindingType::Buffer {
       ty: wgpu::BufferBindingType::Uniform,
+      has_dynamic_offset: false,
+      min_binding_size: None,
+    },
+    count: None,
+  }
+}
+
+/// A read-only storage buffer the fragment stage reads: a list of the frame's lamps or
+/// rooms.
+fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+  wgpu::BindGroupLayoutEntry {
+    binding,
+    visibility: wgpu::ShaderStages::FRAGMENT,
+    ty: wgpu::BindingType::Buffer {
+      ty: wgpu::BufferBindingType::Storage { read_only: true },
       has_dynamic_offset: false,
       min_binding_size: None,
     },
@@ -130,6 +149,7 @@ impl FrameUniform {
     queue: &wgpu::Queue,
     shadows: &ShadowMaps,
     clouds: &CloudMap,
+    lights: &LightList,
     map_meters: (f64, f64),
   ) -> Self {
     let mirror_shares = dfg_texture(device, queue);
@@ -193,6 +213,8 @@ impl FrameUniform {
           ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
           count: None,
         },
+        storage_entry(8),
+        storage_entry(9),
       ],
     });
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -231,6 +253,14 @@ impl FrameUniform {
           binding: 7,
           resource: wgpu::BindingResource::Sampler(&clouds.sampler),
         },
+        wgpu::BindGroupEntry {
+          binding: 8,
+          resource: lights.lamps.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+          binding: 9,
+          resource: lights.rooms.as_entire_binding(),
+        },
       ],
     });
 
@@ -242,10 +272,15 @@ impl FrameUniform {
     }
   }
 
-  /// Sends this frame's camera, light, haze, wind, clouds and target size to the GPU.
-  /// `seconds` is how long the wind has been blowing: the water's own clock. Returns the
+  /// Sends this frame's camera, light, haze, wind, clouds and target size to the GPU, with
+  /// the counts of the `lights` it lights with (`LightList::write`). `seconds` is how
+  /// long the wind has been blowing: the water's own clock. Returns the
   /// camera's place on the map and the wind as they were sent, for the shadow maps' casters
   /// to be told the same.
+  #[expect(
+    clippy::too_many_arguments,
+    reason = "one frame's values are told everything they are made from at once"
+  )]
   pub(crate) fn write(
     &self,
     queue: &wgpu::Queue,
@@ -254,6 +289,7 @@ impl FrameUniform {
     weather: &SceneWeather<'_>,
     shape: TargetShape,
     seconds: f64,
+    lights: [u32; 4],
   ) -> ([f32; 4], [f32; 4]) {
     let light = Light::under(air);
     let (across, up_and_down) = Camera::half_extents(shape.aspect());
@@ -326,7 +362,8 @@ impl FrameUniform {
         clouds.height_meters,
       ]
       .map(narrow),
-      cloud_reach: [reach_east, reach_south, weather.wetness, 0.0].map(narrow),
+      cloud_reach: [reach_east, reach_south, weather.wetness, air.daylight.day].map(narrow),
+      lights,
     };
 
     queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&values));

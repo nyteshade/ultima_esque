@@ -1,7 +1,6 @@
 //! Where a frame is seen from, as the light and the weather ask it.
 
-use render::Camera;
-use rules::ZOOM_FAR_TILES;
+use rules::CameraRig;
 use rules::fog::arid_of;
 use rules::water_surface::Sea;
 use rules::whereabouts::whereabouts;
@@ -60,8 +59,8 @@ impl Standpoint {
         camera.east_meters / tile,
         camera.south_meters / tile,
         camera.height_meters,
-        // Half the widest zoom's width, seen at the edge of the view.
-        ZOOM_FAR_TILES * tile * 0.5 / Camera::half_extents(aspect).0,
+        // The widest zoom's, which the rig's own camera is never further than.
+        CameraRig::widest_distance(manifest, aspect),
       ),
     };
     let here = whereabouts(manifest, &sampler, x, y, altitude)?;

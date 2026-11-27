@@ -3,14 +3,16 @@
 use models::{Lod, LodChain};
 
 use super::bucket::{PICTURE, PICTURE_FADING};
-use super::things_renderer::{FIRST_FRAME, ThingsRenderer, instance_buffer};
+use super::things_renderer::{FIRST_FRAME, ThingsRenderer};
 use crate::camera::{Frustum, NEAR_METERS};
-use crate::detail::ViewScale;
+use crate::detail::{HazeClarity, ViewScale};
 use crate::gpu::Gpu;
 use crate::narrow::narrow;
 use crate::scene::SceneReport;
 use crate::shadow::{CASCADE_COUNT, ShadowCascade};
 use crate::terrain::PlacedChunk;
+use crate::things::box_distance::distance_to_turned_box;
+use crate::things::occlusion::SeenFrom;
 use crate::things::placed_thing::{LooseThing, ModelId};
 use crate::things::thing_instance::ThingInstance;
 use crate::things::thing_levels::{
@@ -25,6 +27,9 @@ pub(crate) struct ThingsView<'view> {
   pub(crate) cascades: &'view [ShadowCascade; CASCADE_COUNT],
   /// How large a length is on screen.
   pub(crate) scale: &'view ViewScale,
+  /// What the haze leaves of a thing at a distance: its level of detail follows what is
+  /// left of it to be seen, and one the haze hides whole is not drawn.
+  pub(crate) haze: HazeClarity,
   /// Where the camera is on the map, in meters east and south, and its height above sea
   /// level.
   pub(crate) camera: [f64; 3],
@@ -35,6 +40,8 @@ pub(crate) struct ThingsView<'view> {
   /// How long ago the frame before this one was chosen, in seconds: how far a change of
   /// level moves on.
   pub(crate) seconds: f64,
+  /// The view the frame is drawn from, as the culling shader reads it.
+  pub(crate) seen_from: SeenFrom,
 }
 
 /// How many texels across a shadow's edge is blurred: the lookups reach one and a half
@@ -165,12 +172,32 @@ impl ThingsRenderer {
         let radius = f64::from(thing.radius);
         let distance = ((ahead * ahead + up * up + across * across).sqrt() - radius).max(0.0);
 
-        if radius * 2.0 * pixels_per_meter < GONE_BELOW_PIXELS * distance {
+        let clear = view.haze.at(distance);
+
+        if radius * 2.0 * pixels_per_meter * clear < GONE_BELOW_PIXELS * distance {
           continue;
         }
 
-        let scale = f64::from(thing.thing.scale);
+        // Its level is chosen by how far its nearest part is, which its ball, reaching past
+        // it on every side, would put nearer (`distance_to_turned_box`).
+        let (low, high) = thing.bounds;
+        let distance = distance_to_turned_box(
+          [
+            -f64::from(place[0]),
+            height - f64::from(place[1]),
+            -f64::from(place[2]),
+          ],
+          thing.thing.turn,
+          low,
+          high,
+        )
+        .max(distance);
+
+        // What the haze leaves of the thing scales every difference it shows, as a
+        // greater distance would (`HazeClarity`).
+        let scale = f64::from(thing.thing.scale) * clear;
         let copy = copy_of(place, &thing.thing, thing.radius);
+        let ball = [middle[0], middle[1], middle[2], thing.radius];
         let model = thing.thing.model;
         let shown_level = if in_picture && view.frustum.intersects_ball(middle, thing.radius) {
           let chosen = self
@@ -188,6 +215,7 @@ impl ThingsRenderer {
                   fade: draw.shown,
                   ..copy
                 },
+                ball,
               );
               self.buckets.push(
                 PICTURE_FADING,
@@ -197,6 +225,7 @@ impl ThingsRenderer {
                   fade: draw.shown - 1.0,
                   ..copy
                 },
+                ball,
               );
 
               if draw.shown >= 0.5 {
@@ -219,6 +248,7 @@ impl ThingsRenderer {
                 model,
                 draw.level,
                 copy,
+                ball,
               );
 
               draw.level
@@ -235,7 +265,7 @@ impl ThingsRenderer {
             if casting[map] && cascade.may_hold_ball(center, radius) {
               self
                 .buckets
-                .push(1 + map, model, shown_level.max(floors[map]), copy);
+                .push(1 + map, model, shown_level.max(floors[map]), copy, ball);
             }
           }
         }
@@ -246,8 +276,11 @@ impl ThingsRenderer {
     // After four thousand million frames the count starts again, past the number kept for
     // "never".
     self.frame = frame.wrapping_add(1).max(FIRST_FRAME);
-    self.buckets.drain(&mut self.staged, &mut self.draws);
-    self.send(gpu, report);
+    self.culled.clear();
+    self
+      .buckets
+      .drain(&mut self.staged, &mut self.draws, &mut self.culled);
+    self.send(gpu, view, report);
   }
 
   /// Adds the frame's loose things: each at its copy nearest the camera, at the level it
@@ -273,8 +306,9 @@ impl ThingsRenderer {
       let middle = [east, thing.place[1] + middle_height, south];
       let (up, reach) = (middle[1] - height, narrow(radius));
       let distance = ((east * east + up * up + south * south).sqrt() - radius).max(0.0);
+      let clear = view.haze.at(distance);
       let level = thing.level.map_or_else(
-        || u8::try_from(self.levels.level(scale, distance, view.scale, None)).unwrap_or(0),
+        || u8::try_from(self.levels.level(scale * clear, distance, view.scale, None)).unwrap_or(0),
         // A loose thing names one of the four levels (`models::Lod`), which is every
         // other rung of its chain.
         |level| {
@@ -302,8 +336,10 @@ impl ThingsRenderer {
         reach,
       );
 
+      let ball = [narrow(east), narrow(middle[1]), narrow(south), reach];
+
       if view.frustum.intersects_ball(middle.map(narrow), reach) {
-        self.buckets.push(PICTURE, thing.model, level, copy);
+        self.buckets.push(PICTURE, thing.model, level, copy, ball);
       }
 
       for (map, cascade) in view.cascades.iter().enumerate() {
@@ -316,41 +352,7 @@ impl ThingsRenderer {
             level.max(floors[map])
           };
 
-          self.buckets.push(1 + map, thing.model, cast, copy);
-        }
-      }
-    }
-  }
-
-  /// Sends the staged copies to the GPU, making the buffer larger first if they do not
-  /// fit, and counts what the draws come to.
-  fn send(&mut self, gpu: &Gpu, report: &mut SceneReport) {
-    if self.staged.len() > self.capacity {
-      self.capacity = self.staged.len().next_power_of_two();
-      self.instances = instance_buffer(&gpu.device, self.capacity);
-    }
-
-    if !self.staged.is_empty() {
-      gpu
-        .queue
-        .write_buffer(&self.instances, 0, bytemuck::cast_slice(&self.staged));
-    }
-
-    for (view, draws) in self.draws.iter().enumerate() {
-      for draw in draws {
-        let Some(level) = self.level_of(draw.model, draw.level) else {
-          continue;
-        };
-        let calls = u32::from(!level.solid.is_empty()) + u32::from(!level.sheets.is_empty());
-
-        report.draw_calls += calls;
-
-        if view == PICTURE || view == PICTURE_FADING {
-          report.things_drawn += draw.count;
-          report.triangles_drawn += level.triangles() * u64::from(draw.count);
-        } else {
-          report.shadow_things_drawn += draw.count;
-          report.shadow_triangles_drawn += level.triangles() * u64::from(draw.count);
+          self.buckets.push(1 + map, thing.model, cast, copy, ball);
         }
       }
     }

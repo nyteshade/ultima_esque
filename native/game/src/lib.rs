@@ -17,6 +17,9 @@
 //!   a frame shows of a crossing, and [`GateSight`], the gates a frame draws.
 //! - `day_passes.rs`: [`day_passes`], the day moved on by the time a frame really took.
 //! - `grass_focus.rs`: [`grass_focus`], where a frame's grass, flowers and crops grow round.
+//! - `hud/`: [`GameHud`], the text on screen as the browser version shows it, with
+//!   [`HudFacts`], [`HELP_TEXT`], [`PICTURE_SCALE`], [`room_path`], [`room_word`] and
+//!   [`building_words`].
 //! - `land/`: [`Land`], what stands in each chunk of a world, [`ModelBook`], the models it is
 //!   drawn from, [`new_scene`], the scene with the land on it, and [`model_view`] with
 //!   [`ModelView`], one model looked at alone; [`shared_land`], the one land a run draws and
@@ -51,7 +54,8 @@
 //!   [`FrameStats`], [`BenchRecord`] and [`offscreen_bench`]: following a fixed route and
 //!   measuring it.
 //! - `sound/`: [`GameSound`], the window's sound through the audio device, with
-//!   [`SOUND_SEED`]; [`Hearer`], who listens; [`render_sound`] with [`SoundReport`] and
+//!   [`SOUND_SEED`]; [`Hearer`], who listens, and [`HeardRoom`], the room they stand in;
+//!   [`render_sound`] with [`SoundReport`] and
 //!   [`inside_building`], `--render-sound`.
 //! - `window/`: [`run_window`], [`Key`], [`HeldKeys`], [`KeyBindings`], [`Command`],
 //!   [`FlyControls`], [`FlyKey`], [`FrameMeter`] and [`FrameSummary`]: the program in a
@@ -66,7 +70,9 @@ mod frame_target;
 mod game_error;
 mod gates;
 mod grass_focus;
+mod hud;
 mod land;
+mod lights;
 mod main_display;
 mod options;
 mod outdoors;
@@ -83,6 +89,7 @@ mod window;
 pub use bench::{
   BenchFrame, BenchPilot, BenchRecord, BenchRoute, FIXED_STEP_SECONDS, Followed, FrameLine,
   FrameLog, FrameStats, FrameWater, Route, RouteFlight, RouteWalk, WalkRoute, offscreen_bench,
+  town_walk,
 };
 pub use day_passes::day_passes;
 pub use detail_governor::DetailGovernor;
@@ -92,6 +99,7 @@ pub use frame_target::{Display, FrameTarget, TargetSource};
 pub use game_error::GameError;
 pub use gates::{GateFrame, GateSight, GateWalk};
 pub use grass_focus::grass_focus;
+pub use hud::{GameHud, HELP_TEXT, HudFacts, PICTURE_SCALE, building_words, room_path, room_word};
 pub use land::{
   BridgeDeck, BuiltGround, DRY_ABOVE_SEA, DoorSteps, FOOTING_STONE, Flight, Footing, FootingReport,
   GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, ModelBook, ModelView, Mover, MoverKey,
@@ -99,6 +107,7 @@ pub use land::{
   SolidHit, SolidOutline, Standing, Subject, Unfit, Walker, WallStretch, at_landmark, land_solids,
   list_landmarks, model_view, new_scene, shared_land,
 };
+pub use lights::RoomLights;
 pub use main_display::main_display_millihertz;
 pub use options::{
   DetailChoice, LandOptions, Mode, Options, SoundOptions, USAGE, ViewKind, WeatherOptions,
@@ -111,7 +120,9 @@ pub use player::{
 };
 pub use run::run;
 pub use screenshot::{picture, screenshot};
-pub use sound::{GameSound, Hearer, SOUND_SEED, SoundReport, inside_building, render_sound};
+pub use sound::{
+  GameSound, HeardRoom, Hearer, SOUND_SEED, SoundReport, inside_building, render_sound,
+};
 pub use standpoint::Standpoint;
 pub use starting_camera::starting_camera;
 pub use weather::{ChimneySmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame};

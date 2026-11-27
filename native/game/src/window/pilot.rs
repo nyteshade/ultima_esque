@@ -5,6 +5,7 @@ use rules::day_clock::DayClock;
 use super::player_pilot::PlayerPilot;
 use crate::bench::{BenchFrame, BenchPilot, BenchRecord};
 use crate::game_error::GameError;
+use crate::hud::HudFacts;
 use crate::land::MoverKey;
 use crate::sound::Hearer;
 
@@ -67,6 +68,25 @@ impl Pilot {
     match self {
       Self::Player(player) => Hearer::avatar(player.player(), underwater),
       Self::Route { .. } => Hearer::view(view, tile, underwater),
+    }
+  }
+
+  /// What the readout is told of whoever this frame, `view`, follows: the player's avatar
+  /// (whether or not the free camera is flying), the avatar a route walks, or the camera
+  /// a route flies, in a picture whose width over height is `aspect` on a map of
+  /// `tile_meters` tiles.
+  pub(super) fn hud_facts(&self, view: &BenchFrame, tile_meters: f64, aspect: f64) -> HudFacts {
+    match self {
+      Self::Player(player) => HudFacts::of_player(player.player()),
+      Self::Route { pilot, .. } => match pilot {
+        BenchPilot::Walk(walk) => HudFacts::of_player(walk.player()),
+        BenchPilot::Flight { flight, .. } => HudFacts::of_camera(
+          &view.camera,
+          flight.route().speed_meters_per_second,
+          tile_meters,
+          aspect,
+        ),
+      },
     }
   }
 

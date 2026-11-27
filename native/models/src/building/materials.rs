@@ -7,12 +7,14 @@ use crate::mesh::{Paint, Surface};
 pub enum WallBuild {
   /// Coursed stone, plastered inside.
   Stone,
-  /// Stone or daub panels in a dark timber frame: corner posts and wall plates show.
+  /// Limewashed daub panels in a dark timber frame: corner posts and wall plates show.
   Framed,
   /// Planks or logs, inside and out.
   Timber,
   /// Sun-dried mud brick, rendered smooth.
   MudBrick,
+  /// Fired brick, laid fair-faced and plastered inside.
+  Brick,
 }
 
 /// The paints a building is finished in.
@@ -28,9 +30,11 @@ pub struct Materials {
   pub plaster: Paint,
   /// The dressed stone round openings: reveals, sills, thresholds.
   pub dressing: Paint,
-  /// The ground floor.
+  /// The ground floor: stone flags or boards laid under cover ([`Surface::FlagFloor`] or
+  /// [`Surface::BoardFloor`]).
   pub floor: Paint,
-  /// The boards of the upper floors.
+  /// The boards of the upper floors, stairs and ceilings and of a roof's deck, all under
+  /// cover ([`Surface::BoardFloor`]).
   pub boards: Paint,
   /// Structural timber: frames, beams, rafters, joists.
   pub timber: Paint,
@@ -103,9 +107,10 @@ impl Materials {
   ) -> Self {
     let wooden = build == WallBuild::Timber;
     let outside = match build {
-      WallBuild::Stone | WallBuild::Framed => Surface::Masonry,
+      WallBuild::Stone => Surface::Masonry,
       WallBuild::Timber => Surface::Wood,
-      WallBuild::MudBrick => Surface::Plaster,
+      WallBuild::Framed | WallBuild::MudBrick => Surface::Plaster,
+      WallBuild::Brick => Surface::Brick,
     };
 
     Self {
@@ -119,11 +124,11 @@ impl Materials {
       },
       dressing: Paint::new(DRESSING, Surface::Stone),
       floor: if flagged {
-        Paint::new(FLAG_FLOOR, Surface::Stone).mottled(WALL_MOTTLE)
+        Paint::new(FLAG_FLOOR, Surface::FlagFloor).mottled(WALL_MOTTLE)
       } else {
-        Paint::new(PLANK_FLOOR, Surface::Wood)
+        Paint::new(PLANK_FLOOR, Surface::BoardFloor)
       },
-      boards: Paint::new(PLANK_FLOOR, Surface::Wood),
+      boards: Paint::new(PLANK_FLOOR, Surface::BoardFloor),
       timber: Paint::new(TIMBER, Surface::Wood),
       roof: Paint::new(roof, cover).mottled(WALL_MOTTLE),
       door: Paint::new(DOOR, Surface::Wood),

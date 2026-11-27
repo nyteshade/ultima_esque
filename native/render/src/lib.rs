@@ -12,14 +12,17 @@
 //! - `camera/`: [`Camera`] and [`Frustum`], where the picture is taken from and what it sees.
 //! - `terrain/`: the ground. [`ChunkGrid`], [`ChunkCoord`], [`ChunkPlacement`], [`ChunkMesh`],
 //!   [`ChunkBuilder`], [`UploadQueue`], [`ChunkCache`], [`TerrainVertex`], [`chunk_index`],
-//!   and the coarser levels far chunks are drawn with: [`detail_index`], [`detail_error`].
+//!   the coarser levels far chunks are drawn with: [`detail_index`], [`detail_error`], how
+//!   far the ground reaches: [`GroundReach`], and the horizon beyond: [`HorizonMesh`].
 //!   The grain laid over it: [`rock_grain_pixel`], [`sand_grain_pixel`],
 //!   [`soil_grain_pixel`], [`detail_map`], [`GrainSpans`].
-//! - `detail/`: [`DetailChooser`] and [`ViewScale`], the level of detail a thing is drawn
-//!   with from its size on screen. The ground uses it; props and buildings will.
+//! - `detail/`: [`DetailChooser`], [`ViewScale`] and [`HazeClarity`], the level of detail a
+//!   thing is drawn with from its size on screen and what the haze leaves of it.
 //! - `figure/`: the avatar. [`FigureMesh`], [`FigureVertex`], [`FigurePlacement`], [`Solid`],
 //!   [`joint_transforms`].
-//! - `overlay/`: figures over the picture. [`glyph_bits`], [`GlyphInstance`], [`layout_text`].
+//! - `overlay/`: panels of text over the picture in a built-in font. [`TextPanel`],
+//!   [`PanelCorner`], [`PanelStyle`], [`OverlayQuad`], [`layout_panels`], [`glyph_bits`],
+//!   [`missing_glyph_bits`], [`font_characters`].
 //! - `scene/`: [`Scene`], one frame's picture, with [`SceneFrame`], [`SceneAir`],
 //!   [`SceneWater`], [`GroundReadiness`], [`SceneReport`] and [`TargetShape`].
 //! - `shadow/`: the sun's four shadow maps. [`ShadowCascade`], [`shadow_cascades`],
@@ -79,7 +82,7 @@ mod water;
 mod weather;
 
 pub use camera::{Camera, Frustum};
-pub use detail::{DetailChooser, ViewScale};
+pub use detail::{DetailChooser, HazeClarity, ViewScale};
 pub use figure::{FigureMesh, FigurePlacement, FigureVertex, Solid, joint_transforms};
 pub use gate::{GateInstance, GateOval, OvalMesh};
 pub use gpu::Gpu;
@@ -90,12 +93,16 @@ pub use grass::{
   cover_fade, kept_share, seen_share, widening,
 };
 pub use narrow::narrow;
-pub use overlay::{GlyphInstance, glyph_bits, layout_text};
+pub use overlay::{
+  OverlayQuad, PanelCorner, PanelStyle, TextPanel, font_characters, glyph_bits, layout_panels,
+  missing_glyph_bits,
+};
 pub use pass_timer::{FrameTimes, PassTime, PassTimer, TimedPass};
 pub use post::BloomKernel;
 pub use render_error::RenderError;
 pub use scene::{
-  GroundReadiness, Scene, SceneAir, SceneFrame, SceneReport, SceneWater, TargetShape,
+  GroundReadiness, Lamp, LitRoom, MOST_LAMPS, MOST_ROOMS, Scene, SceneAir, SceneFrame, SceneReport,
+  SceneWater, TargetShape,
 };
 pub use shadow::{
   CASCADE_COUNT, CASCADE_RATIO, GroundSpan, ShadowCascade, shadow_cascades, shadow_reach,
@@ -103,16 +110,16 @@ pub use shadow::{
 pub use target::{OffscreenTarget, WindowFrame, WindowSurface};
 pub use terrain::{
   BuiltMesh, COARSER_LEVELS, ChunkBuilder, ChunkCache, ChunkCoord, ChunkGrid, ChunkMesh,
-  ChunkPlacement, DETAIL_MAP_CHANNELS, DETAIL_MAP_TEXELS, DETAIL_STRIDES, GrainSpans,
-  ROCK_GRAIN_TEXELS, SAND_GRAIN_TEXELS, SLOPE_GAIN, SLOPE_ZERO, SOIL_GRAIN_TEXELS, TerrainVertex,
-  UploadQueue, chunk_index, detail_error, detail_index, detail_map, has_detail_level,
-  rock_grain_pixel, sand_grain_pixel, slope_byte, soil_grain_pixel,
+  ChunkPlacement, DETAIL_MAP_CHANNELS, DETAIL_MAP_TEXELS, DETAIL_STRIDES, GrainSpans, GroundReach,
+  HorizonMesh, ROCK_GRAIN_TEXELS, SAND_GRAIN_TEXELS, SLOPE_GAIN, SLOPE_ZERO, SOIL_GRAIN_TEXELS,
+  TerrainVertex, UploadQueue, chunk_index, detail_error, detail_index, detail_map,
+  has_detail_level, rock_grain_pixel, sand_grain_pixel, slope_byte, soil_grain_pixel,
 };
 pub use things::{
   ChunkThings, GONE_BELOW_PIXELS, GRAIN_CHANNELS, GRAIN_FLAT_SLOPE, GRAIN_RELIEF_METERS,
   GRAIN_SLOPE_GAIN, GRAIN_TEXELS, LEVEL_FADE_SECONDS, LevelDraw, LevelFade, LooseThing, ModelId,
   PlacedThing, THING_LEVELS, ThingInstance, ThingLevels, ThingSource, ThingVertex,
-  WHOLE_FROM_PIXELS, grain_picture, grain_pixel, grain_span, has_grain,
+  WHOLE_FROM_PIXELS, distance_to_turned_box, grain_picture, grain_pixel, grain_span, has_grain,
 };
 pub use water::{
   BubbleInstance, BubbleMesh, RingInstance, RingMesh, SeaFigures, WaterMesh, mip_chain,

@@ -4,11 +4,11 @@ use std::sync::LazyLock;
 
 use render::{
   BuiltCell, CellBuilder, CellKey, ChunkCoord, ChunkThings, FAR_KEPT, GrassTier, PatchKey,
-  RenderError, ThingSource,
+  RenderError, ThingSource, narrow,
 };
 use rules::grass::{COVER_KINDS, GrassCell, GrassCover};
 use rules::whereabouts::whereabouts;
-use world::WorldSampler;
+use world::{MATERIALS_PER_VERTEX, WorldSampler};
 
 use super::meridian::{meridian, shared_meridian};
 
@@ -92,12 +92,95 @@ fn built(tier: GrassTier, key: CellKey) -> BuiltCell {
   BuiltCell::scatter(&cover(), across, tier, key, None).unwrap()
 }
 
+/// How many cells the map is across and down, as whole numbers of cells to offset a key by.
+#[expect(
+  clippy::cast_possible_truncation,
+  reason = "a whole number of cells, checked against the float it came from"
+)]
+fn map_cells() -> [i32; 2] {
+  BuiltCell::cells_across(&meridian().manifest).map(|cells| {
+    let whole = cells as i32;
+
+    assert_eq!(f64::from(whole).to_bits(), cells.to_bits());
+
+    whole
+  })
+}
+
+/// The vertex number at or west of (north of) a distance east (south) in meters.
+#[expect(
+  clippy::cast_possible_truncation,
+  reason = "a vertex number within a few maps of the origin, far inside an i64"
+)]
+fn vertex_at(meters: f64) -> i64 {
+  let manifest = &meridian().manifest;
+  let vertex_meters = manifest.tile_size_meters / f64::from(manifest.vertices_per_tile);
+
+  (meters / vertex_meters).floor() as i64
+}
+
+/// The north-west cell of the first far block, row by row from the north-west, under which
+/// every vertex, and every vertex one round it, carries only the terrain `terrain` among its
+/// weighted materials: a block wholly of that country, found by rule so that it holds in a
+/// world drawn again.
+fn block_wholly_of(terrain: &str) -> CellKey {
+  let world = meridian();
+  let manifest = &world.manifest;
+  let index = u8::try_from(
+    manifest
+      .terrains
+      .iter()
+      .position(|listed| listed.id == terrain)
+      .unwrap(),
+  )
+  .unwrap();
+  let block_cells = usize::try_from(GrassTier::Far.span_cells()).unwrap();
+  let [across, down] = map_cells();
+  let width = i64::from(manifest.vertex_width);
+  let height = i64::from(manifest.vertex_height);
+  // Vertices a block spans, and one more each side for the clumps rooted on its rim.
+  let reach = vertex_at(GrassTier::Far.span_meters(GrassCell::of(manifest))[0]) + 3;
+  let only_this = |column: i64, row: i64| {
+    let vertex =
+      usize::try_from(row.rem_euclid(height) * width + column.rem_euclid(width)).unwrap();
+    let per_vertex = MATERIALS_PER_VERTEX as usize;
+    let slots = vertex * per_vertex..(vertex + 1) * per_vertex;
+
+    world.material_ids[slots.clone()]
+      .iter()
+      .zip(&world.material_weights[slots])
+      .all(|(id, weight)| *weight == 0 || *id == index)
+  };
+
+  for row in (0..down).step_by(block_cells) {
+    for column in (0..across).step_by(block_cells) {
+      let west = vertex_at(f64::from(column) * cell_side()) - 1;
+      let north = vertex_at(f64::from(row) * cell_side()) - 1;
+      let wholly = (north..=north + reach)
+        .all(|vertex_row| (west..=west + reach).all(|vertex| only_this(vertex, vertex_row)));
+
+      if wholly {
+        return [column, row];
+      }
+    }
+  }
+
+  panic!("no far block of {terrain} in the world");
+}
+
 #[test]
-fn meridian_is_640_cells_across_and_down() {
-  assert_eq!(
-    BuiltCell::cells_across(&meridian().manifest),
-    [640.0, 640.0]
-  );
+fn meridian_is_as_many_cells_across_and_down_as_fit_its_map() {
+  let manifest = &meridian().manifest;
+  let [across, down] = BuiltCell::cells_across(manifest);
+  let cell = GrassCell::of(manifest);
+  let tile = manifest.tile_size_meters;
+
+  // A whole number of cells each way, which together are exactly the map.
+  assert_eq!(across.fract().to_bits(), 0.0_f64.to_bits());
+  assert_eq!(down.fract().to_bits(), 0.0_f64.to_bits());
+  assert!((across * cell.width - f64::from(manifest.width_tiles) * tile).abs() < 1e-9);
+  assert!((down * cell.depth - f64::from(manifest.height_tiles) * tile).abs() < 1e-9);
+  assert!(across >= 1.0 && down >= 1.0);
 }
 
 #[test]
@@ -170,7 +253,11 @@ fn a_patchs_clumps_are_in_the_order_they_go_and_root_inside_it() {
         tier.ranks().contains(&f64::from(clump.rank))
           && (0.0..wide).contains(&f64::from(clump.root[0]))
           && (0.0..deep).contains(&f64::from(clump.root[2]))
-          && (patch.low..=patch.high).contains(&f64::from(clump.root[1]))
+          // A root is stored as an `f32`, rounded to the nearest; the lowest and highest
+          // roots are kept as doubles. Rounding to the nearest keeps order, so a stored root
+          // lies within the bounds rounded the same way (a root can round a hair below the
+          // double it came from).
+          && (narrow(patch.low)..=narrow(patch.high)).contains(&clump.root[1])
           && clump.cell.map(f64::from) == key.map(f64::from)
       }));
     }
@@ -184,18 +271,19 @@ fn a_patch_past_the_maps_edge_is_the_patch_it_wraps_onto() {
     (GrassTier::Far, meadow_block()),
   ] {
     let here = built(tier, key);
+    let [across, down] = map_cells();
 
-    assert_eq!(built(tier, [key[0] + 640, key[1] - 640]), here);
-    assert_eq!(built(tier, [key[0] - 1280, key[1]]), here);
+    assert_eq!(built(tier, [key[0] + across, key[1] - down]), here);
+    assert_eq!(built(tier, [key[0] - 2 * across, key[1]]), here);
   }
 }
 
 #[test]
 fn nothing_grows_in_the_desert_or_on_the_snow() {
-  // Tiles 472, 196 (desert) and 80, 8 (snow), as cells.
-  for key in [[590, 245], [100, 10]] {
+  // A far block wholly of desert and one wholly of snow, and the first cell of each.
+  for key in [block_wholly_of("desert"), block_wholly_of("snow")] {
     for tier in GrassTier::ALL {
-      let patch = built(tier, key.map(|cell: i32| cell.div_euclid(4) * 4));
+      let patch = built(tier, key);
 
       assert!(patch.instances.is_empty(), "{tier:?} at {key:?}");
       assert_eq!(patch.counts, [0; 3]);
@@ -209,9 +297,15 @@ fn a_patch_built_on_a_worker_is_the_patch_built_in_place() {
   let wanted: Vec<PatchKey> = vec![
     (GrassTier::Near, meadow()),
     (GrassTier::Far, meadow_block()),
-    (GrassTier::Near, [MEADOW[0] + 640, MEADOW[1]]),
-    (GrassTier::Near, [100, 10]),
-    (GrassTier::Far, [-4, 636]),
+    (GrassTier::Near, [MEADOW[0] + map_cells()[0], MEADOW[1]]),
+    (GrassTier::Near, block_wholly_of("snow")),
+    (
+      GrassTier::Far,
+      [
+        -GrassTier::Far.span_cells(),
+        map_cells()[1] - GrassTier::Far.span_cells(),
+      ],
+    ),
   ];
 
   builder.order(wanted.iter().copied());
@@ -280,7 +374,7 @@ fn nothing_grows_where_the_land_is_built_on_and_the_rest_keeps_its_turn() {
       &cover(),
       across,
       tier,
-      [key[0] + 640, key[1]],
+      [key[0] + map_cells()[0], key[1]],
       Some(&HalfPaved),
     )
     .unwrap();

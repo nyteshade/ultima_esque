@@ -69,7 +69,9 @@ impl PlayerPilot {
 
   /// Notes that a key went down or came up, for both cameras. `pressed` is true for the
   /// first event of a press and false for a release or a repeat; `now_milliseconds` is the
-  /// program's clock, for telling a double tap.
+  /// program's clock, for telling a double tap. Returns the command a press asks of the
+  /// window rather than of the avatar and its cameras (hiding the text on screen), for the
+  /// window to carry out; `None` for every other key.
   ///
   /// # Errors
   ///
@@ -81,19 +83,19 @@ impl PlayerPilot {
     down: bool,
     pressed: bool,
     now_milliseconds: f64,
-  ) -> Result<(), GameError> {
+  ) -> Result<Option<Command>, GameError> {
     if let Some(fly_key) = fly_key {
       self.fly.set(fly_key, down);
     }
 
     let Some(key) = key else {
-      return Ok(());
+      return Ok(None);
     };
 
     self.held.set(key, down);
 
     if !pressed {
-      return Ok(());
+      return Ok(None);
     }
 
     match self.bindings.pressed(key, now_milliseconds) {
@@ -108,10 +110,11 @@ impl PlayerPilot {
           None => Some(self.player.camera()),
         };
       }
+      Some(Command::ToggleText) => return Ok(Some(Command::ToggleText)),
       None => {}
     }
 
-    Ok(())
+    Ok(None)
   }
 
   /// Lets go of every key, as when the window loses the keyboard.

@@ -45,6 +45,9 @@ pub(crate) struct StoredModel {
   pub(crate) radius: f64,
   /// Height of the middle of the model above its origin, in meters at scale 1.
   pub(crate) middle_height: f64,
+  /// The box the model fills at its finest, in meters at scale 1 from its origin: its
+  /// lowest and its highest east, up and south.
+  pub(crate) bounds: ([f64; 3], [f64; 3]),
 }
 
 /// Adds one mesh's corners and triangles to the lists a model is uploaded from, and says
@@ -78,11 +81,24 @@ fn ball_of(model: &Model) -> (f64, f64) {
   ((east * east + up * up + south * south).sqrt(), middle)
 }
 
-/// Every model that has been handed over, by its [`ModelId`].
+/// Every model that has been handed over and is still in use, by its [`ModelId`].
+///
+/// A model a chunk hands over is held for as long as some chunk kept by the terrain names
+/// it, and let go when the last of them is: each building is a model of its own, so a store
+/// that kept everything ever met would grow with every town the camera passes. A chunk that
+/// comes back hands its models over again. A model the frame hands over itself (a door, a
+/// mill's sails, a model looked at alone) is kept for good.
 #[derive(Default)]
 pub(crate) struct ModelStore {
-  /// The models, each at the place its number names; `None` for a number not met yet.
+  /// The models, each at the place its number names; `None` for a number not met yet, or
+  /// let go.
   models: Vec<Option<StoredModel>>,
+  /// How many kept chunks name each model.
+  users: Vec<u32>,
+  /// Whether each model was handed over by the frame, and so is never let go.
+  pinned: Vec<bool>,
+  /// The bytes every model held takes on the GPU.
+  bytes: u64,
 }
 
 impl ModelStore {
@@ -96,6 +112,45 @@ impl ModelStore {
     self.models.len()
   }
 
+  /// How many models are held, and the bytes they take on the GPU.
+  pub(crate) fn held(&self) -> (usize, u64) {
+    (self.models.iter().flatten().count(), self.bytes)
+  }
+
+  /// Notes that one more kept chunk names `id`.
+  pub(crate) fn hold(&mut self, id: ModelId) {
+    if let Some(users) = self.users.get_mut(id.0 as usize) {
+      *users += 1;
+    }
+  }
+
+  /// Notes that the frame itself handed `id` over, so it is never let go.
+  pub(crate) fn pin(&mut self, id: ModelId) {
+    if let Some(pinned) = self.pinned.get_mut(id.0 as usize) {
+      *pinned = true;
+    }
+  }
+
+  /// Notes that a kept chunk naming `id` was let go, and lets the model go when no kept
+  /// chunk names it and the frame did not hand it over.
+  pub(crate) fn release(&mut self, id: ModelId) {
+    let place = id.0 as usize;
+    let Some(users) = self.users.get_mut(place) else {
+      return;
+    };
+
+    *users = users.saturating_sub(1);
+
+    if *users == 0
+      && !self.pinned.get(place).copied().unwrap_or(true)
+      && let Some(gone) = self.models.get_mut(place).and_then(Option::take)
+    {
+      self.bytes = self
+        .bytes
+        .saturating_sub(gone.vertices.size() + gone.indices.size());
+    }
+  }
+
   /// Uploads `chain` under `id`, unless a model is already kept under it: a model is
   /// uploaded once, however many chunks name it.
   pub(crate) fn add(&mut self, gpu: &Gpu, id: ModelId, chain: &LodChain) {
@@ -107,6 +162,8 @@ impl ModelStore {
 
     if self.models.len() <= place {
       self.models.resize_with(place + 1, || None);
+      self.users.resize(place + 1, 0);
+      self.pinned.resize(place + 1, false);
     }
 
     let mut vertices = Vec::new();
@@ -134,6 +191,9 @@ impl ModelStore {
 
     let levels = std::array::from_fn(|rung| uploaded.get(rung).cloned().unwrap_or_default());
     let (radius, middle_height) = ball_of(&chain.levels[0]);
+    let bounds = chain.levels[0]
+      .bounds()
+      .map_or(([0.0; 3], [0.0; 3]), |bounds| (bounds.min, bounds.max));
 
     // A buffer of no bytes cannot be bound, so a model with nothing in it keeps one unused
     // corner and no triangles.
@@ -155,6 +215,9 @@ impl ModelStore {
         })
     };
 
+    self.bytes +=
+      (vertices.len() * size_of::<ThingVertex>() + indices.len() * size_of::<u32>()) as u64;
+
     if let Some(slot) = self.models.get_mut(place) {
       *slot = Some(StoredModel {
         vertices: buffer(
@@ -170,6 +233,7 @@ impl ModelStore {
         levels,
         radius,
         middle_height,
+        bounds,
       });
     }
   }

@@ -40,11 +40,20 @@ pub enum Surface {
   /// Window glass with a lamp behind it: as [`Surface::Glass`] by day, glowing warm
   /// after dark until the household goes to bed.
   LitGlass,
+  /// Stone flags laid as a floor under cover: a house's ground floor, a cellar's, a
+  /// dungeon's. Drawn as [`Surface::Stone`], but rain never reaches it, so it never
+  /// takes the wet a street's flags take.
+  FlagFloor,
+  /// Sawn boards laid under cover: a floor, a stair's treads, a ceiling, a roof's deck
+  /// under its covering. Drawn as [`Surface::Wood`], but rain never reaches it.
+  BoardFloor,
+  /// Fired brick laid in courses with mortar between: a brick house's walls.
+  Brick,
 }
 
 impl Surface {
   /// Every surface, in the order of its number.
-  pub const ALL: [Self; 16] = [
+  pub const ALL: [Self; 19] = [
     Self::Plain,
     Self::Bark,
     Self::Leaf,
@@ -61,6 +70,9 @@ impl Surface {
     Self::Water,
     Self::Earth,
     Self::LitGlass,
+    Self::FlagFloor,
+    Self::BoardFloor,
+    Self::Brick,
   ];
 
   /// The surface's number, for a vertex attribute or a material table: its place in
@@ -84,6 +96,9 @@ impl Surface {
       Self::Water => 13,
       Self::Earth => 14,
       Self::LitGlass => 15,
+      Self::FlagFloor => 16,
+      Self::BoardFloor => 17,
+      Self::Brick => 18,
     }
   }
 
@@ -94,7 +109,14 @@ impl Surface {
   #[must_use]
   pub fn roughness(self) -> f64 {
     match self {
-      Self::Plain | Self::Stone | Self::Masonry | Self::Wood | Self::Tile => ROUGH,
+      Self::Plain
+      | Self::Stone
+      | Self::Masonry
+      | Self::Wood
+      | Self::Tile
+      | Self::FlagFloor
+      | Self::BoardFloor
+      | Self::Brick => ROUGH,
       Self::Bark | Self::Thatch | Self::Plaster | Self::Cloth | Self::Earth => MATT,
       Self::Leaf => LEAFY,
       Self::Metal => WORN_METAL,
@@ -124,7 +146,37 @@ impl Surface {
       Self::Water => "water",
       Self::Earth => "earth",
       Self::LitGlass => "lit-glass",
+      Self::FlagFloor => "flag-floor",
+      Self::BoardFloor => "board-floor",
+      Self::Brick => "brick",
     }
+  }
+
+  /// The surface this one is drawn as: its grain, its bump and how it takes light. A
+  /// floor under cover is drawn as the stone or wood it is laid in; every other surface
+  /// is drawn as itself.
+  #[must_use]
+  pub fn drawn_as(self) -> Self {
+    match self {
+      Self::FlagFloor => Self::Stone,
+      Self::BoardFloor => Self::Wood,
+      other => other,
+    }
+  }
+
+  /// Says whether rain darkens the surface and gives it a sheen where it faces the sky, as
+  /// it does the ground (`rules::wet_ground`): the stone of streets, steps and sills, laid
+  /// masonry and brick, roof tiles and thatch, and bare earth, which are all laid out of
+  /// doors. Never
+  /// a floor under cover ([`Surface::FlagFloor`], [`Surface::BoardFloor`]), however it
+  /// faces, nor what is mostly found indoors or does not soak (sawn wood, which is mostly
+  /// furniture, plaster, cloth, metal, glass, water and what glows).
+  #[must_use]
+  pub fn wets_in_rain(self) -> bool {
+    matches!(
+      self,
+      Self::Stone | Self::Masonry | Self::Brick | Self::Tile | Self::Thatch | Self::Earth
+    )
   }
 }
 

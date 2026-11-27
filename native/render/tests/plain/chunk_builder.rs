@@ -146,9 +146,24 @@ fn the_most_wanted_chunk_is_built_first() {
 
 #[test]
 fn a_chunk_the_map_does_not_have_is_never_ordered() {
-  let (builder, _, _) = builder(2);
+  let (builder, grid, _) = builder(2);
+  // The first column east of the map's last one: a chunk the map does not have.
+  let past_the_east_edge = grid.map_tiles().0 / grid.chunk_tiles();
 
-  builder.order([ChunkCoord { cx: 16, cy: 0 }, ChunkCoord { cx: 1, cy: 1 }]);
+  assert_eq!(
+    grid.index_of(ChunkCoord {
+      cx: past_the_east_edge,
+      cy: 0
+    }),
+    None
+  );
+  builder.order([
+    ChunkCoord {
+      cx: past_the_east_edge,
+      cy: 0,
+    },
+    ChunkCoord { cx: 1, cy: 1 },
+  ]);
 
   let built = all_of(&builder);
 

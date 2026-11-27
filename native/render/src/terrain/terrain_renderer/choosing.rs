@@ -92,8 +92,24 @@ impl TerrainRenderer {
       }
     }
 
+    let whole = u32::try_from(self.placed.len()).unwrap_or(u32::MAX);
+
+    self.horizon_in_picture.clear();
+
+    for (place, chunk) in (whole..).zip(&self.horizon_placed) {
+      let (low, high) = chunk.corners(side_meters);
+
+      if frustum.intersects_box(low, high) {
+        self.horizon_in_picture.push(place);
+      }
+    }
+
     let count = |chunks: usize| u32::try_from(chunks).unwrap_or(u32::MAX);
 
+    triangles += u64::from(self.horizon.index_count / INDICES_PER_TRIANGLE)
+      * self.horizon_in_picture.len() as u64;
+    report.horizon_chunks_drawn = count(self.horizon_in_picture.len());
+    report.draw_calls += report.horizon_chunks_drawn;
     report.chunks_drawn = count(self.in_picture.len());
     report.shadow_chunks_drawn = count(self.casting.iter().map(Vec::len).sum());
     report.triangles_drawn += triangles;
@@ -145,7 +161,7 @@ impl TerrainRenderer {
   /// Draws the chunks the camera sees into `pass`, which must already have the frame's
   /// group bound as group 0. `sea` is what the shore is drawn by.
   pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sea: &SeaGroup) {
-    if self.in_picture.is_empty() {
+    if self.in_picture.is_empty() && self.horizon_in_picture.is_empty() {
       return;
     }
 
@@ -153,6 +169,33 @@ impl TerrainRenderer {
     pass.set_bind_group(1, &sea.bind_group, &[]);
     pass.set_bind_group(2, &self.grain.bind_group, &[]);
     self.draw_placed(pass, &self.in_picture, &self.in_picture_levels);
+    self.draw_horizon(pass);
+  }
+
+  /// Draws the chunks of the horizon the camera sees into `pass`, after the whole chunks so
+  /// that the nearer ground is already in the depth buffer. Each is its part of the one
+  /// horizon buffer, found by its first vertex.
+  fn draw_horizon(&self, pass: &mut wgpu::RenderPass<'_>) {
+    if self.horizon_in_picture.is_empty() {
+      return;
+    }
+
+    pass.set_vertex_buffer(0, self.horizon.vertices.slice(..));
+    pass.set_vertex_buffer(1, self.offsets.slice(..));
+    pass.set_index_buffer(self.horizon.index.slice(..), wgpu::IndexFormat::Uint16);
+
+    let whole = self.placed.len();
+
+    for place in &self.horizon_in_picture {
+      let chunk = usize::try_from(*place)
+        .ok()
+        .and_then(|place| place.checked_sub(whole))
+        .and_then(|at| self.horizon_placed.get(at));
+
+      if let Some(base) = chunk.and_then(|chunk| self.horizon.base_vertex(chunk.position)) {
+        pass.draw_indexed(0..self.horizon.index_count, base, *place..*place + 1);
+      }
+    }
   }
 
   /// Draws the chunks that may cast into shadow map `cascade` into `pass`, which must be

@@ -10,7 +10,9 @@ use world::World;
 
 use crate::game_error::GameError;
 use crate::gates::GateSight;
+use crate::hud::GameHud;
 use crate::land::{Land, MoverTurns, new_scene};
+use crate::lights::RoomLights;
 use crate::options::Options;
 use crate::weather::{ChimneySmoke, WeatherRun};
 
@@ -37,6 +39,10 @@ pub(super) struct WindowSession {
   pub(super) weather: Option<WeatherRun>,
   /// The smoke of the chimneys near the camera.
   pub(super) smoke: ChimneySmoke,
+  /// The lamps and the rooms near the camera.
+  pub(super) lights: RoomLights,
+  /// The text on screen: the readout, the help line and the steadiness.
+  pub(super) hud: GameHud,
 }
 
 impl WindowSession {
@@ -98,9 +104,11 @@ impl WindowSession {
     )?;
     let movers = MoverTurns::new(land.clone());
     let smoke = ChimneySmoke::new(land.clone());
+    let lights = RoomLights::new(land.clone());
     let gates = GateSight::new(&world, land.clone());
     let scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
     let timer = PassTimer::new(&gpu);
+    let hud = GameHud::new(&world, gpu.backend_name());
 
     println!("gpu: {}", gpu.describe());
     println!("surface: {}", surface.describe());
@@ -115,7 +123,19 @@ impl WindowSession {
       timer,
       weather: None,
       smoke,
+      lights,
+      hud,
     })
+  }
+
+  /// Shows the text on screen as it now stands, sized for the scale of the monitor the
+  /// window is on (2 on a Retina display), as the browser version's page sizes its own.
+  pub(super) fn show_hud(&mut self) {
+    let panels = self.hud.panels();
+
+    self
+      .scene
+      .show_text(&self.gpu, &panels, self.window.scale_factor());
   }
 
   /// Follows the window to a new size, in physical pixels. Also called after a change of
@@ -127,6 +147,8 @@ impl WindowSession {
   pub(super) fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), GameError> {
     self.surface.resize(&self.gpu, size.width, size.height)?;
     self.scene.resize(&self.gpu, self.surface.shape())?;
+    // The panels stand in the picture's corners and are sized by the monitor's scale.
+    self.show_hud();
 
     Ok(())
   }

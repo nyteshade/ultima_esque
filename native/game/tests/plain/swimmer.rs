@@ -5,6 +5,28 @@ use rules::tide_height::tide_at;
 use rules::water_surface::Sea;
 
 use super::meridian::meridian;
+use super::places::{at_sea, on_land, tile_meters};
+
+/// A screenshot's command line set down in the open sea, with `more` asked after it.
+fn at_sea_line(more: &str) -> String {
+  let (x, y) = at_sea();
+
+  format!("--view third --at {x},{y}{more}")
+}
+
+/// A screenshot's command line set down on level open country, with `more` asked after it.
+fn ashore_line(more: &str) -> String {
+  let (x, y) = on_land();
+
+  format!("--view third --at {x},{y}{more}")
+}
+
+/// The open sea the swimmer is set down in, in meters east and south.
+fn sea_meters() -> (f64, f64) {
+  let (x, y) = at_sea();
+
+  (x * tile_meters(), y * tile_meters())
+}
 
 /// Width over height of the display this is built on, 3456 by 2234.
 const ASPECT: f64 = 3456.0 / 2234.0;
@@ -36,8 +58,10 @@ fn set_down_in_the_sea_the_avatar_is_afloat_at_once_and_has_left_nothing_on_the_
   // At high water, at low water and between: wherever the sea's surface stands there, it
   // is afloat in it.
   for hour in [13.5, 7.5, 10.0] {
-    let player = Player::new(world.clone(), None, 173.0, 173.0, ASPECT, tide_at(hour)).unwrap();
-    let surface = Sea::of(&world.manifest, 0.0, tide_at(hour)).rise_at(1730.0, 1730.0);
+    let (x, y) = at_sea();
+    let player = Player::new(world.clone(), None, x, y, ASPECT, tide_at(hour)).unwrap();
+    let (east, south) = sea_meters();
+    let surface = Sea::of(&world.manifest, 0.0, tide_at(hour)).rise_at(east, south);
 
     // Afloat, feet 0.55 m under the surface, without having come up from the bed.
     assert!(player.avatar().swimming && !player.avatar().submerged);
@@ -48,7 +72,15 @@ fn set_down_in_the_sea_the_avatar_is_afloat_at_once_and_has_left_nothing_on_the_
     );
   }
 
-  let player = Player::new(world.clone(), None, 173.0, 173.0, ASPECT, tide_at(13.5)).unwrap();
+  let player = Player::new(
+    world.clone(),
+    None,
+    at_sea().0,
+    at_sea().1,
+    ASPECT,
+    tide_at(13.5),
+  )
+  .unwrap();
   let water = player.water();
 
   // The water the frame is drawn with has the tide the avatar floats in.
@@ -57,16 +89,25 @@ fn set_down_in_the_sea_the_avatar_is_afloat_at_once_and_has_left_nothing_on_the_
   assert!(water.bubbles.iter().all(|bubble| bubble.radius == 0.0));
 
   // On land it stands where the ground is, as before.
-  let ashore = Player::new(meridian(), None, 172.0, 177.0, ASPECT, tide_at(13.5)).unwrap();
+  let ashore = Player::new(
+    meridian(),
+    None,
+    on_land().0,
+    on_land().1,
+    ASPECT,
+    tide_at(13.5),
+  )
+  .unwrap();
 
   assert!(!ashore.avatar().swimming && ashore.avatar().altitude > 0.0);
 }
 
 #[test]
 fn a_swimmer_spreads_a_ring_with_every_stroke_and_a_walker_on_dry_land_leaves_none() {
-  let treading = posed("--view third --at 173,173").water();
-  let swimming = posed("--view third --at 173,173 --yaw 90 --walk 3").water();
-  let ashore = posed("--view third --at 172,177 --walk 1").water();
+  let treading = posed(&at_sea_line("")).water();
+  let swimming = posed(&at_sea_line(" --yaw 90 --walk 3")).water();
+  let ashore = posed(&ashore_line(" --walk 1")).water();
+  let (east, south) = sea_meters();
   let glowing =
     |water: &game::FrameWater| water.rings.iter().filter(|ring| ring.glow > 0.0).count();
 
@@ -97,7 +138,7 @@ fn a_swimmer_spreads_a_ring_with_every_stroke_and_a_walker_on_dry_land_leaves_no
   assert!(
     behind
       .iter()
-      .all(|ring| ring.x > 1730.0 && (ring.z - 1730.0).abs() < 2.0)
+      .all(|ring| ring.x > east && (ring.z - south).abs() < 2.0)
   );
   // Nobody is under the water, so there are no bubbles in it.
   assert!(swimming.bubbles.iter().all(|bubble| bubble.radius == 0.0));
@@ -106,7 +147,7 @@ fn a_swimmer_spreads_a_ring_with_every_stroke_and_a_walker_on_dry_land_leaves_no
 #[test]
 fn the_waters_clock_is_the_time_the_avatars_frames_add_up_to() {
   // Two seconds of standing, then a second and a half of walking, in steps of 1/120 s.
-  let water = posed("--view third --at 172,177 --walk 1.5").water();
+  let water = posed(&ashore_line(" --walk 1.5")).water();
 
   assert!((water.seconds - 3.5).abs() < TOLERANCE, "{}", water.seconds);
   // Being set down takes no time.
@@ -114,8 +155,8 @@ fn the_waters_clock_is_the_time_the_avatars_frames_add_up_to() {
     Player::new(
       meridian(),
       None,
-      173.0,
-      173.0,
+      at_sea().0,
+      at_sea().1,
       ASPECT,
       tide_at(DEFAULT_HOUR)
     )
@@ -129,7 +170,8 @@ fn the_waters_clock_is_the_time_the_avatars_frames_add_up_to() {
 
 #[test]
 fn a_diver_goes_under_and_breathes_out_bubbles_that_rise_and_two_dives_are_the_same() {
-  let diver = posed("--view third --at 173,173 --dive 0.65");
+  let diver = posed(&at_sea_line(" --dive 0.65"));
+  let (east, south) = sea_meters();
   let water = diver.water();
   let rising: Vec<_> = water
     .bubbles
@@ -139,7 +181,7 @@ fn a_diver_goes_under_and_breathes_out_bubbles_that_rise_and_two_dives_are_the_s
 
   assert!(diver.avatar().submerged && diver.avatar().swimming);
   let sea = Sea::of(&meridian().manifest, water.seconds, water.tide_meters);
-  let surface = sea.rise_at(1730.0, 1730.0);
+  let surface = sea.rise_at(east, south);
 
   // Two thirds of a second at 2.4 m a second, from 0.55 m under the surface.
   assert!(
@@ -157,7 +199,7 @@ fn a_diver_goes_under_and_breathes_out_bubbles_that_rise_and_two_dives_are_the_s
       "{}",
       bubble.y
     );
-    assert!((bubble.x - 1730.0).abs() < 1.0 && (bubble.z - 1730.0).abs() < 1.0);
+    assert!((bubble.x - east).abs() < 1.0 && (bubble.z - south).abs() < 1.0);
     assert!(
       bubble.radius > 0.015 && bubble.radius < 0.08,
       "{}",
@@ -168,13 +210,10 @@ fn a_diver_goes_under_and_breathes_out_bubbles_that_rise_and_two_dives_are_the_s
   // Going under broke the surface: a burst of rings is spreading above.
   assert!(water.rings.iter().filter(|ring| ring.glow > 0.0).count() >= 3);
   // The bubbles are scattered by a seeded draw, so the same dive gives the same picture.
-  assert_eq!(
-    posed("--view third --at 173,173 --dive 0.65").water(),
-    water
-  );
+  assert_eq!(posed(&at_sea_line(" --dive 0.65")).water(), water);
   // A swimmer who has not dived has breathed out none.
   assert!(
-    posed("--view third --at 173,173")
+    posed(&at_sea_line(""))
       .water()
       .bubbles
       .iter()

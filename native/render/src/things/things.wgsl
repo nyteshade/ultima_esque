@@ -10,6 +10,9 @@ struct VertexOutput {
   @location(1) color: vec3<f32>,
   // Where the point is, relative to the camera's place on the map.
   @location(2) position: vec3<f32>,
+  // The way the part runs at the point, in the model's own frame: what the grain of wood
+  // and bark is laid along. Zero where the part has no direction.
+  @location(3) along: vec3<f32>,
   // What the surface is made of.
   @location(4) @interpolate(flat) surface: u32,
   // How much of the copy shows: ThingInstance::fade, with the fading of a thing only a
@@ -32,7 +35,8 @@ fn vs_main(in: VertexInput) -> VertexOutput {
   out.normal = in.normal_wind.xyz;
   out.local = in.position * in.place_scale.w;
   out.turn = in.turn_fade.xyz;
-  out.surface = in.surface.x;
+  out.surface = in.surface_along.x;
+  out.along = corner_along(in);
   out.color = corner_color(in) * select(in.tint_phase.rgb, in.leaf_size.rgb, out.surface == SURFACE_LEAF);
 
   // How wide the whole thing is on screen, in pixels: it thins out below a few.
@@ -77,7 +81,7 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   // The grain shows only where the surface has one and the haze has not hidden it; where
   // a whole repeat of it falls inside one pixel it is its own mean gray.
   if SURFACE_HAS_GRAIN[min(in.surface, u32(SURFACE_HAS_GRAIN_COUNT) - 1u)] > 0.5 && haze < 1.0 {
-    let grain = grain_of(in.surface, in.local, normal, dx, dy);
+    let grain = grain_along(in.surface, in.local, normal, in.along, dx, dy);
 
     color *= grain.gray;
 
@@ -91,18 +95,27 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   let outward = turned(in.turn, normal);
   var rough = roughness;
 
-  // Rain darkens a roof and gives it a sheen as it does the ground (rules::wet_ground), as
-  // far as the roof faces the sky. Only roofs: stone flags are laid both in the street and
-  // on the floors under the roofs, and nothing here tells the two apart.
-  if in.surface == SURFACE_TILE {
+  // Rain darkens what it falls on (a roof, a street's flags, a stone wall, thatch) and
+  // gives it a sheen as it does the ground (rules::wet_ground), as far as it faces the sky
+  // (models::Surface::wets_in_rain). A floor under cover is a surface of its own and never
+  // wet, and nothing inside a room near the camera is either.
+  let rained_on = SURFACE_WETS[min(in.surface, u32(SURFACE_WETS_COUNT) - 1u)] > 0.5;
+
+  if rained_on && room_holding(in.position) < 0 {
     let wet = wetness() * max(outward.y, 0.0);
 
     color *= 1.0 - WET_DARKER * wet;
     rough -= WET_SMOOTHER * wet;
   }
 
-  if in.surface == SURFACE_LIT_GLASS {
-    // A window with a lamp behind it: dark glass by day, warm light after dark.
+  // A pane seen from inside a room near the camera shows the day beyond it or the dark;
+  // from the street, dark glass by day and, with a lamp behind it, warm light after dark.
+  let glass = in.surface == SURFACE_LIT_GLASS || in.surface == SURFACE_GLASS;
+  let from_inside = glass && room_holding(frame.camera_position.xyz) >= 0;
+
+  if from_inside {
+    color = mix(ROOM_PANE_NIGHT, ROOM_PANE_DAY, frame.cloud_reach.w);
+  } else if in.surface == SURFACE_LIT_GLASS {
     color = frame.lamp.rgb;
     glow = FLAME_COLOR * frame.lamp.a;
   } else if in.surface == SURFACE_GLASS {

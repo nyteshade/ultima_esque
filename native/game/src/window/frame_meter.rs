@@ -33,19 +33,15 @@ impl FrameSummary {
     MILLISECONDS_PER_SECOND / self.mean_milliseconds
   }
 
-  /// The lines shown on screen, which hold digits only: the mean frame time in milliseconds
-  /// to two places; the frame rate as a whole number; then the target rate, how many frames
-  /// missed it in the period and the worst frame in milliseconds to one place.
+  /// The line shown on screen over the top-right corner: how steady the period was, which
+  /// the readout's smoothed frame time cannot say. The target rate, how many of the
+  /// period's frames missed it, and the worst frame in milliseconds to one place.
   #[must_use]
-  pub fn overlay_lines(&self) -> [String; 3] {
-    [
-      format!("{:.2}", self.mean_milliseconds),
-      format!("{:.0}", self.frames_per_second()),
-      format!(
-        "{:.0} {} {:.1}",
-        self.target_hertz, self.missed, self.worst_milliseconds
-      ),
-    ]
+  pub fn overlay_line(&self) -> String {
+    format!(
+      "{:.0} Hz · {} of {} missed · worst {:.1} ms",
+      self.target_hertz, self.missed, self.frames, self.worst_milliseconds
+    )
   }
 
   /// The same in words, for the log: the mean, the worst and the rate, then the target and

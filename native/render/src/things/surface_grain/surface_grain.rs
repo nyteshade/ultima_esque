@@ -50,6 +50,8 @@ pub fn has_grain(surface: Surface) -> bool {
 /// - leaf: mottling of a couple of centimeters on a spray 30 cm wide;
 /// - stone: its coarse speckle 12 to a repeat, lichen and weathering patches of 10 cm;
 /// - masonry: eight courses of 25 cm up and four blocks of 50 cm along: 2 m each way;
+/// - brick: the masonry's pattern at brick size: four stretchers of 23 cm and their 1 cm
+///   joints along (0.96 m) and eight courses of 7.5 cm up (0.6 m);
 /// - plaster: five blotches to a repeat, each most of a meter: 3 m;
 /// - wood: four planks to a repeat, each 20 cm wide: 0.8 m across, and its grain twice as
 ///   far along;
@@ -65,10 +67,11 @@ pub fn has_grain(surface: Surface) -> bool {
 pub fn grain_span(surface: Surface) -> [f64; 2] {
   match surface {
     Surface::Bark | Surface::Metal | Surface::Leaf => [0.3, 0.3],
-    Surface::Stone | Surface::Earth => [1.5, 1.5],
+    Surface::Stone | Surface::FlagFloor | Surface::Earth => [1.5, 1.5],
     Surface::Masonry => [2.0, 2.0],
+    Surface::Brick => [0.96, 0.6],
     Surface::Plaster => [3.0, 3.0],
-    Surface::Wood => [0.8, 1.6],
+    Surface::Wood | Surface::BoardFloor => [0.8, 1.6],
     Surface::Thatch | Surface::Tile => [1.2, 1.2],
     Surface::Cloth => [0.125, 0.125],
     Surface::Plain | Surface::Glass | Surface::LitGlass | Surface::Glow | Surface::Water => {
@@ -85,11 +88,11 @@ pub fn grain_pixel(surface: Surface, across: f64, up: f64) -> u8 {
   let gray = match surface {
     Surface::Bark => bark(across, up),
     Surface::Leaf => leaf(across, up),
-    Surface::Stone => stone(across, up),
+    Surface::Stone | Surface::FlagFloor => stone(across, up),
     // The atlas's masonry runs its courses along its first coordinate.
-    Surface::Masonry => masonry(up, across),
+    Surface::Masonry | Surface::Brick => masonry(up, across),
     Surface::Plaster => plaster(across, up),
-    Surface::Wood => wood(across, up),
+    Surface::Wood | Surface::BoardFloor => wood(across, up),
     Surface::Thatch => thatch(across, up),
     Surface::Tile => tile(across, up),
     Surface::Metal => metal(across, up),

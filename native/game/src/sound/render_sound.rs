@@ -193,7 +193,7 @@ pub fn render_sound(options: &crate::options::Options, output: &Path) -> Result<
 
     mixer.render(&mut frames[from..]);
     mixing += began.elapsed();
-    report.room(hearer.room);
+    report.room(hearer.room.map(|room| room.kind));
     last_scene = Some((scene, soundscape.seconds()));
   }
 

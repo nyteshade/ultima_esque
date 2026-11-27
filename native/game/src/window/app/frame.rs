@@ -103,18 +103,14 @@ impl App {
       );
     }
 
+    // Whether the text on screen changed this frame and must be shown again.
+    let mut text_changed = false;
+
     if let Some(summary) = since_last.and_then(|seconds| self.meter.frame(seconds, &budget)) {
-      let [frame_time, frame_rate, steadiness] = summary.overlay_lines();
       let (gpu_total, gpu_count) = std::mem::take(&mut self.gpu_passes);
 
-      session.scene.show_text(
-        &session.gpu,
-        &[
-          frame_time.as_str(),
-          frame_rate.as_str(),
-          steadiness.as_str(),
-        ],
-      );
+      session.hud.set_steadiness(summary.overlay_line());
+      text_changed = true;
       // The window may have been moved to another monitor, or the display's mode changed,
       // with no event to say so: asked again for the second that follows.
       reread_budget = true;
@@ -175,6 +171,35 @@ impl App {
       weather,
       &mut session.smoke,
     )?;
+    session.lights.step(
+      &view.camera,
+      (self.clock.hour, view.water.seconds),
+      air.daylight.day,
+      weather.now().conditions.sun,
+    )?;
+    // The readout is rewritten five times a second, as the browser version's is.
+    if let Some(seconds) = since_last {
+      text_changed |= session.hud.frame(
+        &self.world,
+        seconds * MILLISECONDS_PER_SECOND,
+        &self
+          .pilot
+          .hud_facts(&view, manifest.tile_size_meters, aspect),
+        weather.name(),
+        self.clock.hour,
+        &view.gate.notice,
+      )?;
+    }
+
+    // Field by field, as `WindowSession::show_hud` does, while the weather is borrowed.
+    if text_changed {
+      session.scene.show_text(
+        &session.gpu,
+        &session.hud.panels(),
+        session.window.scale_factor(),
+      );
+    }
+
     // The sound hears from where the picture is seen: under the sea when the camera is.
     let hearer = self
       .pilot
@@ -214,6 +239,8 @@ impl App {
         dark: view.gate.dark,
         grass: grass_focus(&self.world, &self.options.land, &view)?,
         ground,
+        lamps: session.lights.lamps(),
+        rooms: session.lights.rooms(),
       },
     )?;
     let window = &session.window;

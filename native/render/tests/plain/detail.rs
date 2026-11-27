@@ -94,3 +94,40 @@ fn a_prop_is_given_its_level_by_how_many_pixels_it_covers() {
   assert_eq!(level(110.0, Some(1)), 1);
   assert_eq!(level(107.0, Some(1)), 0);
 }
+
+#[test]
+fn the_haze_leaves_all_of_a_thing_before_it_begins_none_where_it_is_complete_and_fades_between() {
+  use render::HazeClarity;
+  use rules::fog::Fog;
+
+  let fog = Fog {
+    near_meters: 100.0,
+    far_meters: 700.0,
+  };
+  let haze = HazeClarity::of(&fog);
+  let mut last = 1.0;
+  let mut steps = 0;
+
+  assert_eq!(haze.at(0.0), 1.0);
+  assert_eq!(haze.at(100.0), 1.0);
+  assert_eq!(haze.at(700.0), 0.0);
+  assert_eq!(haze.at(5000.0), 0.0);
+  // Halfway between, a smoothstep leaves half, as `haze_at` in frame.wgsl hazes half.
+  assert!((haze.at(400.0) - 0.5).abs() < 1e-12);
+  assert_eq!(
+    haze.at(f64::NAN),
+    1.0,
+    "a distance that is not a number hides nothing"
+  );
+  assert_eq!(HazeClarity::clear().at(1e9), 1.0);
+
+  for meters in (100..=700).step_by(25) {
+    let left = haze.at(f64::from(meters));
+
+    assert!(left <= last, "{meters} m");
+    last = left;
+    steps += 1;
+  }
+
+  assert_eq!(steps, 25);
+}

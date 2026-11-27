@@ -1,6 +1,12 @@
 //! The figures of how three.js lights a surface with a sheen, which the browser version's
 //! water and bubbles are `MeshStandardMaterial`s of. glossy.wgsl reads them.
 
+use rules::color::srgb_to_linear;
+use rules::interiors::room_light::{
+  NEAREST_FALLOFF, ROOM_PANE_DAY_BYTES, ROOM_PANE_NIGHT_BYTES, room_around,
+};
+
+use crate::narrow::narrow;
 use crate::shader_source::WgslConstant;
 
 /// The share of light a surface that is not metal mirrors when it is faced squarely. Same
@@ -25,6 +31,10 @@ const AVERAGE_GLANCE_SHARE: f32 = 0.047_619;
 /// in three.js's `MathNode.js`.
 const LEAST_SHADOWING: f32 = 1e-6;
 
+/// The nearest a lamp is taken to be from what it lights, in meters, for its direction: a
+/// millimeter, far nearer than any surface stands to a flame.
+const LAMP_NEAREST_METERS: f32 = 0.001;
+
 /// The figures glossy.wgsl needs, as WGSL `const` lines.
 pub(crate) fn gloss_constants() -> Vec<WgslConstant> {
   vec![
@@ -34,5 +44,26 @@ pub(crate) fn gloss_constants() -> Vec<WgslConstant> {
     WgslConstant::F32("GLOSS_AVERAGE_GLANCE_SHARE", AVERAGE_GLANCE_SHARE),
     WgslConstant::F32("GLOSS_LEAST_SHADOWING", LEAST_SHADOWING),
     WgslConstant::F32("PI", std::f32::consts::PI),
+    WgslConstant::F32("LAMP_NEAREST_METERS", LAMP_NEAREST_METERS),
+    WgslConstant::F32("LAMP_NEAREST_FALLOFF", narrow(NEAREST_FALLOFF)),
+    // What a matt white surface sends back of the room's light all round, facing up and
+    // facing down: its strength over pi, as `Light` sets the sky's.
+    WgslConstant::Vec3(
+      "ROOM_AROUND_UP",
+      room_around(1.0).map(|part| narrow(part / std::f64::consts::PI)),
+    ),
+    // A window pane seen from inside a room, by day and by night (`room_pane`).
+    WgslConstant::Vec3(
+      "ROOM_PANE_DAY",
+      srgb_to_linear(ROOM_PANE_DAY_BYTES).map(narrow),
+    ),
+    WgslConstant::Vec3(
+      "ROOM_PANE_NIGHT",
+      srgb_to_linear(ROOM_PANE_NIGHT_BYTES).map(narrow),
+    ),
+    WgslConstant::Vec3(
+      "ROOM_AROUND_DOWN",
+      room_around(-1.0).map(|part| narrow(part / std::f64::consts::PI)),
+    ),
   ]
 }

@@ -20,10 +20,35 @@ use world::noise::smoothstep;
 
 use super::meridian::meridian;
 
-/// How far Meridian runs before it wraps, in meters, and the side of one of its tiles.
-const MERIDIAN_METERS: f64 = 5120.0;
-/// See [`MERIDIAN_METERS`].
-const TILE_METERS: f64 = 10.0;
+/// How far Meridian runs before it wraps, east and south alike, in meters: from its
+/// manifest, so the tests follow the world when it is drawn again.
+fn meridian_meters() -> f64 {
+  let manifest = &meridian().manifest;
+
+  assert_eq!(manifest.width_tiles, manifest.height_tiles);
+
+  f64::from(manifest.width_tiles) * manifest.tile_size_meters
+}
+
+/// The side of one of Meridian's tiles, in meters.
+fn tile_meters() -> f64 {
+  meridian().manifest.tile_size_meters
+}
+
+/// The sample lattice of [`samples`], as shares of the map's side so that it covers the
+/// same latitudes and as many floes on a map of any size: it was first laid in meters over
+/// a 5120 m map, and these are those meters over 5120.
+///
+/// How far west of the west seam the lattice begins, and the step east between columns.
+const LATTICE_WEST: f64 = 260.0 / 5120.0;
+/// See [`LATTICE_WEST`].
+const LATTICE_EAST_STEP: f64 = 5.87 / 5120.0;
+/// How far north of the north seam the lattice begins, and the step south between rows.
+const LATTICE_NORTH: f64 = 700.0 / 5120.0;
+/// See [`LATTICE_NORTH`].
+const LATTICE_SOUTH_STEP: f64 = 15.73 / 5120.0;
+/// How far east the third copy of the lattice is moved, besides a whole map south.
+const LATTICE_THIRD_EAST: f64 = 2437.0 / 5120.0;
 
 /// Ice over more than this share of the water bears weight. Same value as the `> 0.5` in
 /// `footingAt` of collision.js.
@@ -85,9 +110,9 @@ impl FloeMap {
   /// The floe map at a place, as water.wgsl adds it up: `(patches, floes)`.
   fn drawn(&self, east: f64, south: f64) -> (f64, f64) {
     let half_texel = 0.5 / f64::from(CLOUD_SHADE_TEXELS);
-    let across = floe_spans(MERIDIAN_METERS);
-    let along = floe_spans(MERIDIAN_METERS);
-    let icy = ice_cover(south, MERIDIAN_METERS);
+    let across = floe_spans(meridian_meters());
+    let along = floe_spans(meridian_meters());
+    let icy = ice_cover(south, meridian_meters());
     let mut patches = 0.0;
 
     for layer in 0..2 {
@@ -109,8 +134,8 @@ impl FloeMap {
 
 /// The map value the rule works out at a place, before the floe's edge is cut from it.
 fn ruled_patches(east: f64, south: f64) -> f64 {
-  let across = floe_spans(MERIDIAN_METERS);
-  let along = floe_spans(MERIDIAN_METERS);
+  let across = floe_spans(meridian_meters());
+  let along = floe_spans(meridian_meters());
 
   (0..2)
     .map(|layer| {
@@ -130,14 +155,16 @@ fn samples() -> Vec<(f64, f64)> {
 
   for column in 0..90 {
     for row in 0..90 {
-      // From 260 m west of the map's west edge to 260 m east of it, and the same about
-      // its east edge; from the south pole's ice, over the seam, to the north pole's.
-      let east = -260.0 + f64::from(column) * 5.87;
-      let south = -700.0 + f64::from(row) * 15.73;
+      // From a twentieth of the map west of its west edge to as far east of it, and the
+      // same about its east edge; from the south pole's ice, over the seam, to the north
+      // pole's.
+      let map = meridian_meters();
+      let east = map * (-LATTICE_WEST + f64::from(column) * LATTICE_EAST_STEP);
+      let south = map * (-LATTICE_NORTH + f64::from(row) * LATTICE_SOUTH_STEP);
 
       places.push((east, south));
-      places.push((east + MERIDIAN_METERS, south));
-      places.push((east + 2437.0, south + MERIDIAN_METERS));
+      places.push((east + map, south));
+      places.push((east + map * LATTICE_THIRD_EAST, south + map));
     }
   }
 
@@ -159,7 +186,7 @@ fn the_map_the_picture_reads_is_the_pattern_the_rule_works_out() {
 
   // At a texel's own corner the lookup is that texel alone: the half texel is what makes
   // the place the rule asks about and the place the picture reads the same.
-  let across = floe_spans(MERIDIAN_METERS)[0];
+  let across = floe_spans(meridian_meters())[0];
   let texel = across / f64::from(CLOUD_SHADE_TEXELS);
   let (drawn, _) = map.drawn(37.0 * texel, -91.0 * texel);
   let byte = 0.5 / 255.0;
@@ -176,9 +203,10 @@ fn where_the_picture_shows_a_floe_the_avatar_has_ice_to_stand_on_across_both_sea
   // Where a floe is does not turn on the moment; any will do.
   let sea = Sea::of(&world.manifest, 0.0, 0.0);
   let (mut over_the_sea, mut on_ice, mut differing, mut near_an_edge) = (0, 0, 0, 0);
+  let mut on_a_bridge = 0;
 
   for (east, south) in samples() {
-    let (x, y) = (east / TILE_METERS, south / TILE_METERS);
+    let (x, y) = (east / tile_meters(), south / tile_meters());
 
     // Ice is only drawn, and only stood on, over the sea.
     if sampler.height_at(x, y) >= world.manifest.sea_level {
@@ -188,8 +216,16 @@ fn where_the_picture_shows_a_floe_the_avatar_has_ice_to_stand_on_across_both_sea
     over_the_sea += 1;
 
     let (_, drawn) = map.drawn(east, south);
-    let ruled = sea_ice_at(east, south, MERIDIAN_METERS, MERIDIAN_METERS);
-    let stands_on_ice = collision.footing_at(&sampler, &sea, x, y).surface == Surface::Ice;
+    let ruled = sea_ice_at(east, south, meridian_meters(), meridian_meters());
+    let surface = collision.footing_at(&sampler, &sea, x, y).surface;
+
+    // A bridge's deck is stood on above whatever is below it, ice or water.
+    if surface == Surface::Deck {
+      on_a_bridge += 1;
+      continue;
+    }
+
+    let stands_on_ice = surface == Surface::Ice;
 
     assert_eq!(stands_on_ice, ruled > BEARING_ICE, "{east}, {south}");
     on_ice += usize::from(stands_on_ice);
@@ -206,8 +242,13 @@ fn where_the_picture_shows_a_floe_the_avatar_has_ice_to_stand_on_across_both_sea
     near_an_edge += usize::from((ruled - BEARING_ICE).abs() < CLEAR_OF_THE_EDGE);
   }
 
-  // The lattice saw a good deal of sea, floes and open water both, and edges between.
+  // The lattice saw a good deal of sea, floes and open water both, and edges between; a
+  // bridge crosses only a sliver of it.
   assert!(over_the_sea > 10_000, "{over_the_sea} samples over the sea");
+  assert!(
+    on_a_bridge * 100 < over_the_sea,
+    "{on_a_bridge} of {over_the_sea} on a bridge"
+  );
   assert!(
     on_ice > 2_000 && over_the_sea - on_ice > 2_000,
     "{on_ice} of {over_the_sea}"
@@ -234,7 +275,7 @@ fn a_floe_is_stood_on_where_it_is_drawn_in_the_surface_at_high_water_and_at_low(
   let (mut floes, mut moved) = (0, 0);
 
   for (east, south) in samples() {
-    let (x, y) = (east / TILE_METERS, south / TILE_METERS);
+    let (x, y) = (east / tile_meters(), south / tile_meters());
     let mut tops = Vec::new();
 
     for (tide, seconds) in [(TIDE_REACH, 12.5), (-TIDE_REACH, 12.5), (TIDE_REACH, 431.0)] {
@@ -248,7 +289,7 @@ fn a_floe_is_stood_on_where_it_is_drawn_in_the_surface_at_high_water_and_at_low(
       // The water's shader lifts the surface by the same rise at each corner of its grid
       // and joins them straight (`sea_surface_at` in sea.wgsl is `Sea::rise_at`), and the
       // ice is drawn in that surface: the floe's top is its own thickness above it.
-      let drawn = sea_level + sea.rise_at(east, south) / TILE_METERS;
+      let drawn = sea_level + sea.rise_at(east, south) / tile_meters();
 
       assert!(
         (footing.height - drawn - ICE_TOP).abs() < 1e-12,
@@ -261,7 +302,7 @@ fn a_floe_is_stood_on_where_it_is_drawn_in_the_surface_at_high_water_and_at_low(
     if let [high, low, _later] = tops[..] {
       floes += 1;
       // Toward the open sea the tide still moves the floes; in the solid pack it does not.
-      moved += usize::from((high - low) * TILE_METERS > 0.05);
+      moved += usize::from((high - low) * tile_meters() > 0.05);
     }
   }
 

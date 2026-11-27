@@ -187,7 +187,7 @@ fn on_face(kit: &mut Kit, face: &WallFace, dressed: &Paint, chance: &mut Chance)
 
 /// Lays a cell's floor with flags.
 fn flags(kit: &mut Kit, middle: Vec3, level: &DungeonLevel, chance: &mut Chance) {
-  let stone = Paint::new(level.kind.floor(), Surface::Stone).mottled(STONE_MOTTLE);
+  let stone = Paint::new(level.kind.floor(), Surface::FlagFloor).mottled(STONE_MOTTLE);
   let (count, joint, proud) = FLAGS;
   let side = CELL / real(count);
 

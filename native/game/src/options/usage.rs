@@ -36,9 +36,9 @@ The gates: by night, while the moon is up and the sun down, an oval of light sta
 ring of every waystone, silver under a full moon and violet under a new one. An avatar that
 walks into one is carried to another waystone: the picture fades to dark and back, and it is
 set down beside the far stone. Which stone a gate leads to changes with the night of the
-moon's eight-day month. Near a waystone the log says where its gate leads or when it opens
-(the overlay draws figures only). A screenshot at a night --hour shows them; --walk can walk
-the avatar through one.
+moon's eight-day month. Near a waystone the readout and the log say where its gate leads or
+when it opens. A screenshot at a night --hour shows them; --walk can walk the avatar through
+one.
 
 The view (a bench takes its own from the route):
   --view V        third (behind the avatar), first (through its eyes) or fly (the free
@@ -133,6 +133,9 @@ The picture:
                   with no window, and the system's choice for --windowed. Ignored in
                   fullscreen, which uses the display's own size.
   --windowed      an ordinary window instead of borderless fullscreen.
+  --hud           with --screenshot: draw the text on screen over the picture as the window
+                  shows it (the readout top left, the help line bottom left), sized for the
+                  built-in Retina panel. The window always shows it; H hides it there.
   --no-vsync      present frames as soon as they are drawn instead of waiting for the display.
   --frames N      stop by itself after N frames (window and bench).
   --frame-log F   with --bench and no window: write one line per frame to the file F (frame
@@ -179,8 +182,9 @@ how the audio thread kept up.
                   walks along --yaw for the first --walk seconds of it (--run runs) and holds
                   the dive key for the --dive seconds after. The hour stands still; the weather
                   settles to --weather first, as for a screenshot.
-  --inside KIND   with --render-sound: set the avatar down in the largest ground-floor room of
-                  the nearest building of that kind to --at, such as cottage, inn or barracks.
+  --inside KIND   with --render-sound or --screenshot (--view third or first): set the avatar
+                  down in the largest ground-floor room of the nearest building of that kind
+                  to --at, such as cottage, inn or barracks.
 
 Other:
   --world DIR     the world folder to read. Default: build/worlds/meridian of this checkout.

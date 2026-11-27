@@ -11,8 +11,9 @@ struct VertexInput {
   @location(1) normal_wind: vec4<f32>,
   // rgb: the square root of each channel's share of BRIGHTEST_COLOR. a is unused.
   @location(2) packed_color: vec4<f32>,
-  // x: what the corner is made of (models::Surface::id). yzw are unused.
-  @location(3) surface: vec4<u32>,
+  // x: what the corner is made of (models::Surface::id). yzw: the way the part runs there,
+  // each part a signed byte stored as its bits (ThingVertex::surface_along).
+  @location(3) surface_along: vec4<u32>,
   // xyz: the model's origin relative to the camera's place on the map. w: its scale.
   @location(5) place_scale: vec4<f32>,
   // xyz: the turn's quaternion, whose w is not negative. w: how much shows (ThingInstance::fade).
@@ -62,6 +63,15 @@ fn corner_place(in: VertexInput, place: vec2<f32>, wind: vec4<f32>) -> vec3<f32>
   }
 
   return moved;
+}
+
+// The way the part runs at a corner, in the model's own frame, as ThingVertex packed it:
+// each part from -1 to 1, all zero where the part has no direction.
+fn corner_along(in: VertexInput) -> vec3<f32> {
+  let bytes = in.surface_along.yzw;
+  let signed = vec3<f32>(bytes) - select(vec3<f32>(0.0), vec3<f32>(BYTE_VALUES), bytes > vec3<u32>(u32(SIGNED_BYTE_WHOLE)));
+
+  return signed / SIGNED_BYTE_WHOLE;
 }
 
 // The corner's own colour, linear, as ThingVertex packed it.

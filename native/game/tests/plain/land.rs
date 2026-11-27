@@ -8,19 +8,22 @@ use models::{PROP_VARIANTS, Prop, PropSpecies};
 use render::{ChunkCoord, ThingSource};
 
 use crate::meridian::meridian;
-
-/// The side of one of Meridian's chunks, in metres: 32 tiles of 10 m.
-const CHUNK_METERS: f64 = 320.0;
+use crate::places::{chunk_holding, chunk_meters, chunks_across, first_of_model};
 
 #[test]
 fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_hands_over() {
   let world = meridian();
   let land = Land::new(world.clone(), 1.0);
   let (mut swept, mut planted, mut untouched) = (0, 0, 0);
+  let chunk_meters = chunk_meters();
+  // A column of chunks from the north edge to the south, through the first town the
+  // manifest lists (whose streets are planted with trees) and across sea, forest and
+  // farmland.
+  let (_, town) = first_of_model("town");
+  let column = chunk_holding(town.x, town.y).cx;
 
-  // A column of chunks from the north edge to the south, across sea, forest and farmland.
-  for cy in 0..16 {
-    let chunk = ChunkCoord { cx: 6, cy };
+  for cy in 0..chunks_across().1 {
+    let chunk = ChunkCoord { cx: column, cy };
     let things = land.chunk(chunk).unwrap();
     let records = world.chunk_props(chunk.cx, chunk.cy).unwrap();
     let handed: BTreeSet<_> = things.models.iter().map(|(id, _chain)| *id).collect();
@@ -29,15 +32,15 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
     // trees a settlement plants in its own yards and streets. The planted ones are counted
     // from the settlements themselves, each in the one chunk its own place is in.
     let middle = (
-      (f64::from(chunk.cx) + 0.5) * CHUNK_METERS,
-      (f64::from(chunk.cy) + 0.5) * CHUNK_METERS,
+      (f64::from(chunk.cx) + 0.5) * chunk_meters,
+      (f64::from(chunk.cy) + 0.5) * chunk_meters,
     );
     let corner = (
-      f64::from(chunk.cx) * CHUNK_METERS,
-      f64::from(chunk.cy) * CHUNK_METERS,
+      f64::from(chunk.cx) * chunk_meters,
+      f64::from(chunk.cy) * chunk_meters,
     );
     let near = land
-      .sites_near(middle.0, middle.1, CHUNK_METERS * FRAC_1_SQRT_2)
+      .sites_near(middle.0, middle.1, chunk_meters * FRAC_1_SQRT_2)
       .unwrap();
     let planted_here = near
       .iter()
@@ -50,8 +53,8 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
       })
       .filter(|(stood, shift)| {
         matches!(stood.subject, Subject::Prop(_))
-          && (0.0..CHUNK_METERS).contains(&(stood.x + shift.0 - corner.0))
-          && (0.0..CHUNK_METERS).contains(&(stood.z + shift.1 - corner.1))
+          && (0.0..chunk_meters).contains(&(stood.x + shift.0 - corner.0))
+          && (0.0..chunk_meters).contains(&(stood.z + shift.1 - corner.1))
       })
       .count();
     let of_prop_models = things
@@ -64,10 +67,10 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
     let props = of_prop_models - planted_here;
 
     if near.is_empty() {
-      assert_eq!(props, records.len(), "chunk 6,{cy}");
+      assert_eq!(props, records.len(), "chunk {column},{cy}");
       untouched += 1;
     } else {
-      assert!(props <= records.len(), "chunk 6,{cy}");
+      assert!(props <= records.len(), "chunk {column},{cy}");
     }
 
     assert_eq!(
@@ -86,8 +89,10 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
         continue;
       }
 
-      // Within its chunk, which is 320 m a side.
-      assert!((0.0..320.0).contains(&thing.place[0]) && (0.0..320.0).contains(&thing.place[2]));
+      // Within its chunk.
+      let inside = |along: f32| (0.0..chunk_meters).contains(&f64::from(along));
+
+      assert!(inside(thing.place[0]) && inside(thing.place[2]));
       // A unit quaternion about the vertical.
       let [x, y, z, w] = thing.turn;
 

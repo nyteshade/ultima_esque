@@ -14,7 +14,8 @@ static MERIDIAN: LazyLock<Arc<World>> = LazyLock::new(|| {
   Arc::new(World::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join(MERIDIAN_DIR)).unwrap())
 });
 
-/// The Meridian world: 512 by 512 tiles, 4 vertices a tile, 32-tile chunks, wrapping both ways.
+/// The Meridian world, wrapping both ways; its sizes are in its manifest, never written
+/// down here.
 pub(crate) fn meridian() -> &'static World {
   &MERIDIAN
 }

@@ -1,6 +1,8 @@
 //! Everything in `game` that needs no window and no GPU: reading the command line and route
 //! files, flying and walking a route, the player's frame, the marks a swimmer leaves, the
-//! keys, the flight controls, the figures a bench reports, and the weather of a run.
+//! keys, the flight controls, the figures a bench reports, the weather of a run, and the text
+//! on screen. The
+//! places the tests use are found by rule (`places.rs`), never written down as tiles.
 //!
 //! Each module is marked `#[cfg(test)]`, which is always true in this crate, so that Clippy's
 //! `allow-unwrap-in-tests` and its siblings cover the helpers the tests call.
@@ -30,6 +32,8 @@ mod gates;
 #[cfg(test)]
 mod grass_route;
 #[cfg(test)]
+mod hud;
+#[cfg(test)]
 mod indoors;
 #[cfg(test)]
 mod land;
@@ -47,6 +51,8 @@ mod obstacles;
 mod options;
 #[cfg(test)]
 mod outdoors;
+#[cfg(test)]
+mod places;
 #[cfg(test)]
 mod player;
 #[cfg(test)]

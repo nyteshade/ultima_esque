@@ -96,6 +96,8 @@ pub struct Options {
   pub land: LandOptions,
   /// Whether to play sound, how loud, and where to write it.
   pub sound: SoundOptions,
+  /// For a screenshot: draw the text on screen over the picture, as the window shows it.
+  pub hud: bool,
 }
 
 /// The value that follows a flag, or an error saying what the flag expects.
@@ -176,6 +178,7 @@ impl Options {
       target_hertz: None,
       land: LandOptions::default(),
       sound: SoundOptions::default(),
+      hud: false,
     };
     let mut screenshot = None;
     let mut bench = None;
@@ -285,6 +288,7 @@ impl Options {
           options.size = Some((width, height));
         }
         "--windowed" => options.windowed = true,
+        "--hud" => options.hud = true,
         "--no-vsync" => options.vsync = false,
         "--frames" => {
           let expected = "a whole number of frames, at least 1";

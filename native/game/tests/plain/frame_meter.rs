@@ -33,7 +33,7 @@ fn a_summary_comes_once_a_second_with_the_mean_and_the_worst_frame() {
 }
 
 #[test]
-fn the_overlay_shows_milliseconds_to_two_places_and_whole_frames_a_second() {
+fn the_overlay_shows_the_target_the_frames_that_missed_it_and_the_worst() {
   let summary = FrameSummary {
     frames: 120,
     mean_milliseconds: 1000.0 / 120.0,
@@ -42,10 +42,10 @@ fn the_overlay_shows_milliseconds_to_two_places_and_whole_frames_a_second() {
     missed: 0,
   };
 
-  // Digits, points and spaces only, which is all the overlay draws.
+  // The readout already gives the smoothed frame time; this line says how steady it was.
   assert_eq!(
-    summary.overlay_lines(),
-    ["8.33".to_owned(), "120".to_owned(), "120 0 9.0".to_owned()]
+    summary.overlay_line(),
+    "120 Hz · 0 of 120 missed · worst 9.0 ms"
   );
   assert_eq!(
     summary.log_line(),

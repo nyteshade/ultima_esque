@@ -25,7 +25,7 @@ pub struct GateSight {
   /// The land the waystones stand on, which knows how high each stands and how it is
   /// turned. `None` on bare ground.
   land: Option<Arc<Land>>,
-  /// The HUD's line as it was last logged.
+  /// The HUD's line about the gate as it was last logged.
   said: String,
 }
 
@@ -88,7 +88,7 @@ impl GateSight {
   /// The gates `view` draws at the hour and day of `clock`: every open gate seen from
   /// where the avatar is, or the free camera when there is none, wavering by the water's
   /// clock. Logs what the HUD says of the gate at hand, once each time it changes to
-  /// something: the overlay draws figures only, so the words are not on the screen.
+  /// something; the readout shows it on screen (`GameHud`).
   ///
   /// # Errors
   ///

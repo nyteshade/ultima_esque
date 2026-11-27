@@ -9,16 +9,12 @@ use models::{Collider, ColliderShape, LodChain, Model, PROP_VARIANTS, PropSpecie
 use render::{ChunkCoord, ChunkThings, ModelId, PlacedThing, RenderError, ThingSource};
 
 use crate::meridian::meridian;
-
-/// Side of one of Meridian's chunks, in meters: 32 tiles of 10 m.
-pub(crate) const CHUNK: f64 = 320.0;
-
-/// Side of Meridian, in meters: 512 tiles of 10 m.
-const MAP: f64 = 5120.0;
+use crate::places::{chunk_meters, chunks_across, map_meters};
 
 /// How far either side of an outline's edge a walker is stood to find the edge, in
 /// meters: a hundredth of a millimeter. A prop's place is kept in single precision,
-/// which at 320 m is good to 0.03 mm, and the outline is worked out in double from it.
+/// which across a 320 m chunk is good to 0.03 mm, and the outline is worked out in double
+/// from it.
 pub(crate) const EDGE: f64 = 1e-5;
 
 /// The avatar as the solids meet it.
@@ -124,7 +120,7 @@ fn an_outline_is_turned_scaled_and_set_down_as_its_thing_is() {
     Collider::rect(2.0, 0.0, 1.0, 0.5, 3.0),
     thing_at([100.0, 50.0, 100.0], FRAC_PI_2, 2.0),
   );
-  let (west, north) = (5.0 * CHUNK + 100.0, 7.0 * CHUNK + 100.0);
+  let (west, north) = (5.0 * chunk_meters() + 100.0, 7.0 * chunk_meters() + 100.0);
   let stopped =
     |east: f64, south: f64, feet: f64| solids.first_hit(west + east, north + south, feet, &AVATAR);
 
@@ -173,7 +169,12 @@ fn what_is_lower_than_a_knee_is_stepped_over_and_what_is_above_the_head_walked_u
   let solids = one_thing(chunk, beam, thing_at([50.0, 10.0, 50.0], 0.0, 1.0));
   let under = |feet: f64| {
     solids
-      .first_hit(2.0 * CHUNK + 50.0, 2.0 * CHUNK + 50.0, feet, &AVATAR)
+      .first_hit(
+        2.0 * chunk_meters() + 50.0,
+        2.0 * chunk_meters() + 50.0,
+        feet,
+        &AVATAR,
+      )
       .unwrap()
       .is_some()
   };
@@ -197,6 +198,7 @@ fn a_thing_at_the_maps_seam_stops_a_walker_on_either_side_of_it_and_on_any_copy_
     thing_at([0.2, 0.0, 0.2], 0.0, 1.0),
   );
   let reach = 0.5 + AVATAR.radius;
+  let map = map_meters();
   let stopped = |east: f64, south: f64| solids.first_hit(east, south, 0.0, &AVATAR).unwrap();
 
   // From the far side of the seam: the last chunk east, the last south, and the corner.
@@ -210,30 +212,44 @@ fn a_thing_at_the_maps_seam_stops_a_walker_on_either_side_of_it_and_on_any_copy_
     // The place itself, and the same place on the copies of the map around.
     for (copies_east, copies_south) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-2.0, 3.0)] {
       assert!(
-        stopped(east + copies_east * MAP, south + copies_south * MAP).is_some(),
+        stopped(east + copies_east * map, south + copies_south * map).is_some(),
         "not stopped at {east}, {south} on copy {copies_east}, {copies_south}"
       );
     }
   }
 
   assert!(stopped(0.2 - reach - EDGE, 0.2).is_none());
-  assert!(stopped(MAP + 0.2 - reach - EDGE, 0.2).is_none());
-  assert!(stopped(0.2, MAP + 0.2 + reach + EDGE).is_none());
+  assert!(stopped(map + 0.2 - reach - EDGE, 0.2).is_none());
+  assert!(stopped(0.2, map + 0.2 + reach + EDGE).is_none());
 
-  // The real map: a trunk of its first column of chunks stops a walker a whole map east
-  // and a whole map west of where it is drawn.
+  // The real map: a thing of its first column of chunks, the first from the north that
+  // has one with an outline, stops a walker a whole map east and a whole map west of
+  // where it is drawn.
   let real = self::solids();
-  let chunk = ChunkCoord { cx: 0, cy: 6 };
-  let outlines = real.chunk(chunk).unwrap();
+  let (chunk, outline) = (0..chunks_across().1)
+    .map(|cy| ChunkCoord { cx: 0, cy })
+    .find_map(|chunk| {
+      let outlines = real.chunk(chunk).unwrap();
+
+      outlines
+        .outlines()
+        .iter()
+        .find(|outline| outline.thing.is_some())
+        .copied()
+        .map(|outline| (chunk, outline))
+    })
+    .expect("the first column of chunks has a solid thing");
   let things = LAND.chunk(chunk).unwrap();
-  let outline = outlines.outlines().first().expect("chunk 0,6 has trunks");
   let feet = f64::from(things.things[usize::try_from(outline.thing.unwrap()).unwrap()].place[1]);
-  let (east, south) = (outline.collider.x, 6.0 * CHUNK + outline.collider.z);
+  let (east, south) = (
+    outline.collider.x,
+    f64::from(chunk.cy) * chunk_meters() + outline.collider.z,
+  );
 
   for copy in [-1.0, 0.0, 1.0] {
     assert!(
       real
-        .first_hit(east + copy * MAP, south, feet, &AVATAR)
+        .first_hit(east + copy * map, south, feet, &AVATAR)
         .unwrap()
         .is_some()
     );

@@ -21,6 +21,7 @@ mod furnish;
 mod furnisher;
 mod furnishing;
 mod gable_frame;
+mod house_way;
 mod joinery;
 mod kinds;
 mod lay;
@@ -74,6 +75,7 @@ pub use door::{
 };
 pub use fabric::DOOR_APPROACH;
 pub use footprint::Footprint;
+pub use house_way::house_way;
 pub use materials::{Materials, WallBuild};
 pub use opening::{
   Fill, Opening, SLIT_HEIGHT, SLIT_WIDTH, WINDOW_HEIGHT, WINDOW_SILL, WINDOW_WIDTH, WallRef,

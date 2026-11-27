@@ -31,4 +31,6 @@ pub enum Key {
   FirstPerson,
   /// V: the free-flying camera of phase 1, or back to the avatar. Native only.
   FreeCamera,
+  /// H: hide the text on screen, or bring it back.
+  HideText,
 }

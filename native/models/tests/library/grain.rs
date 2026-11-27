@@ -4,9 +4,10 @@
 
 use models::{Detail, Lod, Mesh, Surface, model_names, named_model};
 
-/// True for a surface whose grain has a direction.
+/// True for a surface whose grain has a direction: wood and bark, and boards laid as a
+/// floor, which are drawn as wood.
 fn grained(surface: Surface) -> bool {
-  matches!(surface, Surface::Wood | Surface::Bark)
+  matches!(surface.drawn_as(), Surface::Wood | Surface::Bark)
 }
 
 /// How many corners of grained parts in `mesh` there are, and how many say no way.

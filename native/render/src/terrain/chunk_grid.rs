@@ -217,21 +217,23 @@ impl ChunkGrid {
     })
   }
 
-  /// The furthest the ground is drawn from the camera, in tiles: half the map less one chunk.
+  /// The furthest a chunk is ever drawn from the camera, in tiles: half the map less one
+  /// chunk. How far the ground is drawn is `GroundReach`'s to say, within this.
   ///
   /// Each chunk is drawn once, at its copy nearest the camera, which is only right while
   /// nothing in view is further than half the map away (see `nearest_wrapped_delta`). A chunk
   /// whose near edge is in view reaches one chunk further, hence the chunk taken off. Never
   /// below zero: on a map too small for that, only the chunk under the camera is drawn.
   #[must_use]
-  pub fn view_tiles(&self) -> f64 {
+  pub fn copy_reach_tiles(&self) -> f64 {
     let narrowest = f64::from(self.width_tiles.min(self.height_tiles));
 
     (narrowest / HALVES - f64::from(self.chunk_tiles)).max(0.0)
   }
 
   /// The most chunks that can be within `view_tiles` of any one point: the most
-  /// [`ChunkGrid::placements`] ever returns for that view.
+  /// [`ChunkGrid::placements`] ever returns for that view, and so how many chunks a cache
+  /// must keep for it (`GroundReach::chunk_budget`).
   ///
   /// A chunk is in view when its centre is less than `view_tiles` and half a chunk from the
   /// point on both axes, a window `2 * view_tiles + chunk_tiles` wide. Centres are a chunk
@@ -255,17 +257,6 @@ impl ChunkGrid {
     };
 
     on_axis(self.chunks_wide) * on_axis(self.chunks_high)
-  }
-
-  /// How many built chunks are kept before the furthest are let go: as many as one view can
-  /// need at once ([`ChunkGrid::most_in_view`] of [`ChunkGrid::view_tiles`]).
-  ///
-  /// Nothing in view is ever let go, because a view never needs more than this; and a chunk
-  /// that has gone out of view is kept for as long as the view in use needs fewer, which
-  /// spares rebuilding it if the camera turns back.
-  #[must_use]
-  pub fn chunk_budget(&self) -> usize {
-    self.most_in_view(self.view_tiles())
   }
 
   /// Where a chunk's nearest copy is relative to a point, in tiles: the placement

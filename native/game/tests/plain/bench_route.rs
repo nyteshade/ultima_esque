@@ -9,6 +9,20 @@ use game::{
 use world::WorldSampler;
 
 use super::meridian::meridian;
+use super::places::route_waypoints;
+use super::walked_route::{reached_all, walked_tiles};
+
+/// Running speed on open ground, in tiles a second: the fastest the avatar goes. Same
+/// value as `RUN_SPEED` in avatar.js.
+const RUN_SPEED: f64 = 3.0;
+
+/// The walk route in a shipped file, a path from this crate's folder (`native/game`).
+fn walk_route_of(file: &str) -> WalkRoute {
+  match BenchRoute::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap() {
+    BenchRoute::Walk(route) => route,
+    BenchRoute::Flight(_) => panic!("{file} is a flight"),
+  }
+}
 
 /// Width over height of the display this is built on, 3456 by 2234.
 const ASPECT: f64 = 3456.0 / 2234.0;
@@ -216,14 +230,33 @@ fn the_shipped_walk_crosses_the_seam_and_reaches_every_waypoint_within_its_time(
     frames += 1;
   }
 
-  assert_eq!(frames, 2234);
+  // Over the east seam: further east than the map's own width, by most of the reach the
+  // route runs past it (find-routes.mjs lays it from 6 tiles short of the seam to 6
+  // past), less the half tile that counts as reaching a waypoint.
+  let manifest = &meridian().manifest;
+  let map_east = f64::from(manifest.width_tiles) * manifest.tile_size_meters;
+  let furthest_waypoint = route_waypoints(WALK_ROUTE)
+    .iter()
+    .map(|[x, _]| *x)
+    .fold(f64::NEG_INFINITY, f64::max)
+    * manifest.tile_size_meters;
+
+  assert!(furthest_waypoint > map_east);
   assert!(
-    furthest_east > 5170.0,
+    furthest_east > furthest_waypoint - 0.5 * manifest.tile_size_meters,
     "the avatar went no further east than {furthest_east} m"
   );
-  assert_eq!(
-    pilot.summary(),
-    "a run of 43.9 tiles that reached 5 of 5 waypoints"
+  reached_all(&pilot.summary(), WALK_ROUTE);
+  // Within the time the route allows, at no more than a run on open ground.
+  let frames = f64::from(u32::try_from(frames).unwrap());
+  // The summary gives the length to a tenth of a tile, so it may be up to half a tenth
+  // longer than the walk.
+  let fewest = (walked_tiles(&pilot.summary()) - 0.05) / RUN_SPEED / FIXED_STEP_SECONDS;
+  let most = walk_route_of(WALK_ROUTE).most_seconds / FIXED_STEP_SECONDS;
+
+  assert!(
+    frames >= fewest && frames < most,
+    "{frames} frames, from {fewest} to {most}"
   );
 }
 

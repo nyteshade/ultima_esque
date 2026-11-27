@@ -1,6 +1,5 @@
 //! Who is listening, and what there is to hear where they are.
 
-use models::BuildingKind;
 use rules::atmosphere::Conditions;
 use rules::audio::{IndoorListener, OutdoorListener, SoundScene, listen_indoors, listen_outdoors};
 use rules::day_clock::DayClock;
@@ -8,6 +7,7 @@ use rules::daylight::Daylight;
 use rules::whereabouts::whereabouts;
 use world::{World, WorldSampler};
 
+use super::heard_room::HeardRoom;
 use crate::bench::BenchFrame;
 use crate::game_error::GameError;
 use crate::player::Player;
@@ -33,8 +33,9 @@ pub struct Hearer {
   pub flying: bool,
   /// Whether they are swimming.
   pub swimming: bool,
-  /// The kind of building whose room they stand in; `None` out of doors.
-  pub room: Option<BuildingKind>,
+  /// The room they stand in, with the kind of building it is in and whether that has a
+  /// hearth; `None` out of doors.
+  pub room: Option<HeardRoom>,
   /// Whether the camera is under the sea, as the picture finds it (`SceneAir::under_sea`):
   /// the browser hears from where it sees.
   pub underwater: bool,
@@ -53,7 +54,7 @@ impl Hearer {
       speed: avatar.speed,
       flying: avatar.flying,
       swimming: avatar.swimming,
-      room: player.room_kind(),
+      room: player.heard_room(),
       underwater,
     }
   }
@@ -91,8 +92,9 @@ impl Hearer {
   }
 
   /// What there is to hear for this hearer at `clock`'s hour under `conditions`: by the
-  /// rules' `listen_indoors` in a room, named for the kind of building it is in, and by
-  /// `listen_outdoors` elsewhere.
+  /// rules' `listen_indoors` in a room, named for the kind of building it is in and with
+  /// its fire only where that building's plan has a hearth, and by `listen_outdoors`
+  /// elsewhere.
   ///
   /// # Errors
   ///
@@ -109,16 +111,17 @@ impl Hearer {
     let here = whereabouts(manifest, &sampler, self.x, self.y, self.altitude)?;
     let day = Daylight::at(clock.hour, clock.days).day;
 
-    if let Some(kind) = self.room {
+    if let Some(room) = self.room {
       return Ok(listen_indoors(&IndoorListener {
         outdoor: false,
-        title: kind.name(),
+        title: room.kind.name(),
         speed: self.speed * manifest.tile_size_meters,
         fall: conditions.fall,
         wind: conditions.wind,
         day,
         hour: clock.hour,
         freezing: here.freezing,
+        hearth: room.hearth,
       }));
     }
 

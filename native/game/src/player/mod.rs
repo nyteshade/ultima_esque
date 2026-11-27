@@ -6,6 +6,8 @@
 //!   a gate at a waystone, and what a frame shows of that.
 //! - `room_heard.rs`: a further `impl Player`: which building's room the avatar is in, for
 //!   the sound.
+//! - `room_seen.rs`: a further `impl Player`: which building and room the avatar is in,
+//!   for the readout.
 //! - `swimmer_marks.rs`: `SwimmerMarks`, the rings and bubbles the avatar leaves in the
 //!   water.
 //! - `obstacles.rs`: [`Obstacles`], what stands in the avatar's way, and one frame of the
@@ -27,6 +29,7 @@ mod near_buildings;
 mod obstacles;
 mod player;
 mod room_heard;
+mod room_seen;
 mod start_player;
 mod starting_place;
 mod swimmer_marks;

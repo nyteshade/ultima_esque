@@ -8,23 +8,24 @@ use world::World;
 use super::depth_buffer::DepthBuffer;
 use super::frame_uniform::FrameUniform;
 use super::hdr_target::HdrTarget;
+use super::light_list::LightList;
 use super::scene_frame::SceneFrame;
 use super::scene_report::SceneReport;
 use super::target_shape::TargetShape;
 use crate::camera::{Camera, Frustum};
-use crate::detail::ViewScale;
+use crate::detail::{HazeClarity, ViewScale};
 use crate::figure::FigureRenderer;
 use crate::gate::GateRenderer;
 use crate::gpu::Gpu;
 use crate::grass::{GrassRenderer, GrassView};
-use crate::overlay::OverlayRenderer;
+use crate::overlay::{OverlayRenderer, TextPanel};
 use crate::post::{BloomPass, OcclusionPass, OutputPass};
 use crate::render_error::RenderError;
 use crate::shadow::{ShadowMaps, shadow_cascades, shadow_reach};
 use crate::sky::SkyRenderer;
 use crate::terrain::TerrainRenderer;
 use crate::things::ThingLevels;
-use crate::things::{ModelId, ThingSource, ThingsRenderer, ThingsView};
+use crate::things::{ModelId, SeenFrom, ThingSource, ThingsRenderer, ThingsView};
 use crate::water::{SeaFigures, SeaGroup, WaterRenderer};
 use crate::weather::{CloudMap, WeatherRenderer};
 
@@ -36,6 +37,8 @@ pub struct Scene {
   pub(super) frame: FrameUniform,
   /// The sun's shadow maps.
   pub(super) shadows: ShadowMaps,
+  /// The frame's lamps and rooms.
+  lights: LightList,
   /// The ground.
   pub(super) terrain: TerrainRenderer,
   /// What stands on the ground.
@@ -103,20 +106,14 @@ impl Scene {
     let sea_figures = SeaFigures::of(&world.manifest)?;
     let map_meters = sea_figures.map_meters;
     let clouds = CloudMap::new(gpu)?;
-    let frame = FrameUniform::new(device, &gpu.queue, &shadows, &clouds, map_meters);
+    let lights = LightList::new(device);
+    let frame = FrameUniform::new(device, &gpu.queue, &shadows, &clouds, &lights, map_meters);
     let sea = SeaGroup::new(gpu)?;
     let size = (shape.width, shape.height);
     let figure = FigureRenderer::new(gpu, &frame, &shadows, map_meters)?;
     let water = WaterRenderer::new(gpu, &frame, &sea, &sea_figures)?;
     let grass = GrassRenderer::new(gpu, &world, &frame, map_meters, things.clone())?;
     let terrain = TerrainRenderer::new(gpu, world, &frame, &shadows, &sea, &sea_figures, things)?;
-    let things = ThingsRenderer::new(
-      gpu,
-      &frame,
-      &shadows,
-      terrain.chunk_count(),
-      ThingLevels::STOCK_DETAIL,
-    )?;
     let sky = SkyRenderer::new(gpu, &frame);
     let gates = GateRenderer::new(gpu, &frame);
     let weather = WeatherRenderer::new(gpu, &frame);
@@ -124,6 +121,14 @@ impl Scene {
     let picture = HdrTarget::new(device, shape.width, shape.height);
     let depth = DepthBuffer::new(device, shape.width, shape.height);
     let occlusion = OcclusionPass::new(device, &frame, &depth.view, size);
+    let things = ThingsRenderer::new(
+      gpu,
+      &frame,
+      &shadows,
+      terrain.chunk_count(),
+      ThingLevels::STOCK_DETAIL,
+      (&depth.view, size),
+    )?;
     let bloom = BloomPass::new(device, &picture.resolved, &occlusion.kept, size);
     let output = OutputPass::new(
       gpu,
@@ -138,6 +143,7 @@ impl Scene {
     Ok(Self {
       frame,
       shadows,
+      lights,
       terrain,
       things,
       grass,
@@ -175,6 +181,7 @@ impl Scene {
       self.picture = HdrTarget::new(device, shape.width, shape.height);
       self.depth = DepthBuffer::new(device, shape.width, shape.height);
       self.occlusion.resize(device, &self.depth.view, size);
+      self.things.resize(device, &self.depth.view, size);
       self
         .bloom
         .resize(device, &self.picture.resolved, &self.occlusion.kept, size);
@@ -204,12 +211,19 @@ impl Scene {
   pub fn prepare(&mut self, gpu: &Gpu, frame: &SceneFrame<'_>) -> Result<SceneReport, RenderError> {
     let camera = frame.camera;
     let air = frame.air;
-    let (mut report, ground) = self.terrain.take_in(gpu, camera, frame.ground)?;
+    let (mut report, ground) =
+      self
+        .terrain
+        .take_in(gpu, camera, air.fog.far_meters, frame.ground)?;
     for (position, things) in self.terrain.take_things() {
       self.things.keep(gpu, position, things);
     }
 
     self.things.let_go(|position| self.terrain.holds(position));
+    let (models, model_bytes) = self.things.models_held();
+
+    report.models_held = u32::try_from(models).unwrap_or(u32::MAX);
+    report.model_bytes = model_bytes;
 
     let (figure_triangles, span) =
       self
@@ -260,6 +274,7 @@ impl Scene {
         frustum: &frustum,
         cascades: &cascades,
         scale: &scale,
+        haze: HazeClarity::of(&air.fog),
         camera: [
           camera.east_meters,
           camera.south_meters,
@@ -268,6 +283,7 @@ impl Scene {
         map_meters: self.sea_figures.map_meters,
         chunk_meters: self.terrain.chunk_meters(),
         seconds: since_last,
+        seen_from: SeenFrom::of(camera, self.shape.aspect()),
       },
       &mut report,
     );
@@ -299,10 +315,22 @@ impl Scene {
     self
       .sea
       .write(&gpu.queue, &self.sea_figures, frame.water, camera, air);
-    let (place, wind) =
-      self
-        .frame
-        .write(&gpu.queue, camera, air, frame.weather, self.shape, seconds);
+    let counts = self.lights.write(
+      &gpu.queue,
+      [camera.east_meters, camera.south_meters],
+      self.sea_figures.map_meters,
+      frame.lamps,
+      frame.rooms,
+    );
+    let (place, wind) = self.frame.write(
+      &gpu.queue,
+      camera,
+      air,
+      frame.weather,
+      self.shape,
+      seconds,
+      counts,
+    );
 
     self.shadows.write(&gpu.queue, &cascades, place, wind);
     self.under_sea = air.under_sea;
@@ -318,10 +346,25 @@ impl Scene {
     Ok(report)
   }
 
-  /// Replaces the figures shown over the top-left corner. Each line may hold digits, decimal
-  /// points and spaces; anything else shows as a blank. No lines shows nothing.
-  pub fn show_text(&mut self, gpu: &Gpu, lines: &[&str]) {
-    self.overlay.show(gpu, lines, self.shape.height);
+  /// Replaces the panels of text shown over the picture, sized for a display of `scale`
+  /// pixels per CSS pixel: the window's own scale factor, 2 on a Retina display. No panels
+  /// shows nothing.
+  pub fn show_text(&mut self, gpu: &Gpu, panels: &[TextPanel], scale: f64) {
+    self
+      .overlay
+      .show(gpu, panels, self.shape.width, self.shape.height, scale);
+  }
+
+  /// How many copies of models, and how many triangles of them, the last frame drawn put
+  /// into the picture once what the frame before hid was left out: read back from the GPU,
+  /// blocking until it has finished. For a bench with no window, between frames; what a
+  /// frame chose before culling is in its [`SceneReport`].
+  ///
+  /// # Errors
+  ///
+  /// Any error of waiting for the GPU or reading the counts back.
+  pub fn kept_after_culling(&self, gpu: &Gpu) -> Result<(u64, u64), RenderError> {
+    self.things.kept_after_culling(gpu)
   }
 
   /// Hands over a model for the frame's loose things to be drawn from
@@ -332,7 +375,10 @@ impl Scene {
   ///
   /// [`RenderError::Gpu`] if wgpu rejected the upload.
   pub fn add_model(&mut self, gpu: &Gpu, id: ModelId, chain: &LodChain) -> Result<(), RenderError> {
-    self.things.store_mut().add(gpu, id, chain);
+    let store = self.things.store_mut();
+
+    store.add(gpu, id, chain);
+    store.pin(id);
 
     gpu.check_errors()
   }

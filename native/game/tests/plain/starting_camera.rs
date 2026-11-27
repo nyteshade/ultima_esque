@@ -4,6 +4,7 @@ use game::{Options, USAGE, starting_camera};
 use world::WorldSampler;
 
 use super::meridian::meridian;
+use super::places::highest_ground;
 
 /// The options of a command line written as one string.
 fn options(line: &str) -> Options {
@@ -14,17 +15,19 @@ fn options(line: &str) -> Options {
 fn the_camera_stands_the_asked_height_above_the_ground_at_the_asked_tile() {
   let world = &*meridian();
   let sampler = WorldSampler::new(world).unwrap();
-  // The mountains by the wrap seam, where the ground is well above the sea.
+  // The world's highest ground, well above the sea.
+  let (x, y) = highest_ground();
+  let tile = world.manifest.tile_size_meters;
   let camera = starting_camera(
-    &options("--at 504,40 --height 25 --yaw 90 --pitch -30"),
+    &options(&format!("--at {x},{y} --height 25 --yaw 90 --pitch -30")),
     world,
   )
   .unwrap();
-  let ground = sampler.height_at(504.0, 40.0) * 10.0;
+  let ground = sampler.height_at(x, y) * tile;
 
   assert!(ground > 0.0);
-  assert_eq!(camera.east_meters.to_bits(), 5040.0_f64.to_bits());
-  assert_eq!(camera.south_meters.to_bits(), 400.0_f64.to_bits());
+  assert_eq!(camera.east_meters.to_bits(), (x * tile).to_bits());
+  assert_eq!(camera.south_meters.to_bits(), (y * tile).to_bits());
   assert_eq!(camera.height_meters.to_bits(), (ground + 25.0).to_bits());
   assert_eq!(camera.yaw().to_bits(), 90.0_f64.to_radians().to_bits());
   assert_eq!(camera.pitch().to_bits(), (-30.0_f64).to_radians().to_bits());
@@ -37,8 +40,8 @@ fn over_the_sea_the_height_is_measured_from_the_water_not_the_seabed() {
   let (mut x, mut y) = (0.0, 0.0);
 
   // The first tile centre found under water.
-  'search: for row in 0..512_u32 {
-    for column in 0..512_u32 {
+  'search: for row in 0..world.manifest.height_tiles {
+    for column in 0..world.manifest.width_tiles {
       (x, y) = (f64::from(column) + 0.5, f64::from(row) + 0.5);
 
       if sampler.height_at(x, y) < -0.5 {
@@ -59,8 +62,10 @@ fn with_no_place_asked_the_camera_starts_at_the_worlds_first_landmark() {
   let landmark = &world.manifest.landmarks[0];
   let camera = starting_camera(&options(""), world).unwrap();
 
-  assert_eq!(camera.east_meters.to_bits(), (landmark.x * 10.0).to_bits());
-  assert_eq!(camera.south_meters.to_bits(), (landmark.y * 10.0).to_bits());
+  let tile = world.manifest.tile_size_meters;
+
+  assert_eq!(camera.east_meters.to_bits(), (landmark.x * tile).to_bits());
+  assert_eq!(camera.south_meters.to_bits(), (landmark.y * tile).to_bits());
 }
 
 #[test]

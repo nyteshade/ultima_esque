@@ -30,6 +30,8 @@ mod furniture_pieces;
 #[cfg(test)]
 mod grain;
 #[cfg(test)]
+mod house_ways;
+#[cfg(test)]
 mod ladder;
 #[cfg(test)]
 mod landmarks;

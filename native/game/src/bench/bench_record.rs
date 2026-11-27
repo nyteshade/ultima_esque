@@ -12,6 +12,12 @@ use crate::frame_target::FrameTarget;
 /// Nanoseconds in a millisecond, for turning GPU pass times into the report's unit.
 const NANOSECONDS_PER_MILLISECOND: f64 = 1_000_000.0;
 
+/// Triangles in a million, for the report's figures of where a frame's triangles go.
+const TRIANGLES_PER_MILLION: f64 = 1_000_000.0;
+
+/// Bytes in a megabyte, for the report's figure of what the ground holds on the GPU.
+const BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
+
 /// Milliseconds in a second, for turning measured durations into the report's unit.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
@@ -66,6 +72,18 @@ pub struct BenchRecord {
   most_chunks_waiting: u32,
   /// Built terrain chunks let go during the run, to keep within the budget.
   chunks_let_go: u64,
+  /// The most built terrain chunks kept at once.
+  most_chunks_held: u32,
+  /// The most chunks drawn from the horizon in one frame.
+  most_horizon_chunks: u32,
+  /// The most bytes the ground held on the GPU at once.
+  most_ground_bytes: u64,
+  /// The most models held on the GPU at once, and the most bytes they took.
+  most_models: (u32, u64),
+  /// Copies of models and their triangles the picture drew after culling, each frame.
+  kept: Vec<[f64; 2]>,
+  /// Triangles of things in the picture, and copies, by level, added over every frame.
+  by_level: Vec<(u64, u64)>,
   /// What each frame drew: triangles in the picture, triangles of things in the shadow
   /// maps, draw calls, and copies of models in the picture.
   drawn: Vec<[f64; 4]>,
@@ -83,12 +101,38 @@ impl BenchRecord {
     self.most_chunks_waiting = self.most_chunks_waiting.max(report.chunks_waiting);
     self.most_shadow_chunks = self.most_shadow_chunks.max(report.shadow_chunks_drawn);
     self.chunks_let_go += u64::from(report.chunks_let_go);
+    self.most_chunks_held = self.most_chunks_held.max(report.chunks_held);
+    self.most_horizon_chunks = self.most_horizon_chunks.max(report.horizon_chunks_drawn);
+    self.most_ground_bytes = self.most_ground_bytes.max(report.ground_bytes);
+    self.most_models = (
+      self.most_models.0.max(report.models_held),
+      self.most_models.1.max(report.model_bytes),
+    );
+    self
+      .by_level
+      .resize(report.thing_triangles_by_level.len(), (0, 0));
+
+    for ((triangles, copies), (level_triangles, level_copies)) in self.by_level.iter_mut().zip(
+      report
+        .thing_triangles_by_level
+        .iter()
+        .zip(report.things_by_level),
+    ) {
+      *triangles += level_triangles;
+      *copies += u64::from(level_copies);
+    }
     self.drawn.push([
       count_of(report.triangles_drawn),
       count_of(report.shadow_triangles_drawn),
       f64::from(report.draw_calls),
       f64::from(report.things_drawn),
     ]);
+  }
+
+  /// Adds what culling left of one frame's things in the picture: copies and triangles, as
+  /// read back from the GPU (`Scene::kept_after_culling`).
+  pub fn kept(&mut self, (copies, triangles): (u64, u64)) {
+    self.kept.push([count_of(copies), count_of(triangles)]);
   }
 
   /// Adds one whole-frame time, in seconds. In a window the first frame has none, since it
@@ -236,11 +280,25 @@ impl BenchRecord {
       self.most_shadow_chunks,
       self.most_chunks_waiting
     );
+    let _ = writeln!(
+      text,
+      "most chunks kept built: {}; most drawn from the horizon in a frame: {}; most the ground \
+       held on the GPU: {:.1} MB",
+      self.most_chunks_held,
+      self.most_horizon_chunks,
+      count_of(self.most_ground_bytes) / BYTES_PER_MEGABYTE
+    );
+    let _ = writeln!(
+      text,
+      "most models of things held on the GPU: {}, taking {:.1} MB",
+      self.most_models.0,
+      count_of(self.most_models.1) / BYTES_PER_MEGABYTE
+    );
     for (column, what) in [
-      "triangles in the picture",
+      "triangles in the picture, chosen before culling",
       "triangles of things in the shadow maps",
       "draw calls for the ground and the things on it",
-      "things in the picture",
+      "things in the picture, chosen before culling",
     ]
     .into_iter()
     .enumerate()
@@ -256,6 +314,43 @@ impl BenchRecord {
       }
     }
 
+    for (column, what) in [
+      "things in the picture after culling",
+      "triangles of things in the picture after culling",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+      let column: Vec<f64> = self.kept.iter().map(|frame| frame[column]).collect();
+
+      if let Some(stats) = FrameStats::of(&column) {
+        let _ = writeln!(
+          text,
+          "{what}, a frame: {:.0} mean, {:.0} most",
+          stats.mean, stats.worst
+        );
+      }
+    }
+
+    let frames = count_of(self.cpu.len() as u64).max(1.0);
+    let levels: Vec<String> = self
+      .by_level
+      .iter()
+      .enumerate()
+      .map(|(level, (triangles, copies))| {
+        format!(
+          "{level}: {:.0} copies, {:.2} M triangles",
+          count_of(*copies) / frames,
+          count_of(*triangles) / frames / TRIANGLES_PER_MILLION
+        )
+      })
+      .collect();
+
+    let _ = writeln!(
+      text,
+      "things in the picture by level, a frame on average: {}",
+      levels.join("; ")
+    );
     let _ = writeln!(text, "target: {}", target.describe());
     let _ = writeln!(text, "{}", self.held_line(budget, line));
 

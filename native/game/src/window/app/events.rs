@@ -11,7 +11,7 @@ use winit::window::WindowId;
 
 use super::app::App;
 use super::frame::FrameOutcome;
-use crate::window::controls::Key;
+use crate::window::controls::{Command, Key};
 use crate::window::fly_controls::FlyKey;
 use crate::window::mouse::MouseCue;
 use crate::window::pilot::Pilot;
@@ -43,6 +43,7 @@ fn key_of(code: KeyCode) -> Option<Key> {
     KeyCode::Digit3 => Some(Key::ZoomFar),
     KeyCode::KeyF => Some(Key::FirstPerson),
     KeyCode::KeyV => Some(Key::FreeCamera),
+    KeyCode::KeyH => Some(Key::HideText),
     _ => None,
   }
 }
@@ -131,8 +132,13 @@ impl ApplicationHandler for App {
           let down = state == ElementState::Pressed;
           let now = self.started.elapsed().as_secs_f64() * MILLISECONDS_PER_SECOND;
 
-          if let Err(error) = player.key(key_of(code), fly_key(code), down, down && !repeat, now) {
-            self.fail(event_loop, error);
+          match player.key(key_of(code), fly_key(code), down, down && !repeat, now) {
+            Ok(Some(Command::ToggleText)) => {
+              session.hud.toggle();
+              session.show_hud();
+            }
+            Ok(_) => {}
+            Err(error) => self.fail(event_loop, error),
           }
         }
       }

@@ -12,17 +12,23 @@ pub(crate) const BRIGHTEST_COLOR: f32 = 4.0;
 const TEN_BITS: f32 = 1023.0;
 
 /// The largest whole number a signed byte holds: the steps of a normal's part as packed.
-const SEVEN_BITS: f32 = 127.0;
+/// things_shared.wgsl is given the same figure to unpack the part's direction by.
+pub(crate) const SEVEN_BITS: f32 = 127.0;
+
+/// How many values one byte holds: a signed part stored as its bits reads this much too
+/// high when it is below zero. things_shared.wgsl is given the same figure.
+pub(crate) const BYTE_VALUES: f32 = 256.0;
 
 /// One vertex of a model, laid out exactly as the vertex buffer stores it: a
-/// `models::Vertex` packed into 24 bytes from its 44.
+/// `models::Vertex` packed into 24 bytes from its 56.
 ///
 /// A frame of forest reads fifteen million of these, so each byte left out is fifteen
 /// megabytes the GPU does not fetch that frame. The position keeps its full precision. The
 /// normal is a signed byte a part (half a degree, far finer than these rough surfaces
 /// show). The colour is ten bits a channel of its square root, which spends the steps on
 /// the dark colours where the eye tells them apart: a bark of 0.05 is stored to within one
-/// part in eighty.
+/// part in eighty. The direction the part runs, which the grain of wood and bark is laid
+/// along, is a signed byte a part like the normal, in the bytes beside the surface's.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ThingVertex {
@@ -34,8 +40,11 @@ pub struct ThingVertex {
   /// The colour: red, green and blue from the lowest bits up, ten bits each, each the
   /// square root of the channel's share of [`BRIGHTEST_COLOR`]; the top two bits unused.
   pub color: u32,
-  /// What the corner is made of (`models::Surface::id`), then three unused bytes.
-  pub surface: [u8; 4],
+  /// What the corner is made of (`models::Surface::id`), then the direction the part runs
+  /// there (`models::Vertex::along`), each part a signed byte of 127 to the whole stored
+  /// as its bits: all three zero where the part has no direction. The shader reads the
+  /// four bytes as unsigned and takes 256 off a part above 127.
+  pub surface_along: [u8; 4],
 }
 
 /// A part of a unit vector, or a share from 0 to 1, as a signed byte.
@@ -84,8 +93,22 @@ impl ThingVertex {
         signed_byte(vertex.wind.clamp(0.0, 1.0)),
       ],
       color: red | (green << 10) | (blue << 20),
-      surface: [vertex.surface.id(), 0, 0, 0],
+      surface_along: [
+        vertex.surface.id(),
+        signed_byte(vertex.along[0]).to_ne_bytes()[0],
+        signed_byte(vertex.along[1]).to_ne_bytes()[0],
+        signed_byte(vertex.along[2]).to_ne_bytes()[0],
+      ],
     }
+  }
+
+  /// The direction the part runs as the shader unpacks it: each part from -1 to 1, all
+  /// zero where the part has none.
+  #[must_use]
+  pub fn unpacked_along(&self) -> [f32; 3] {
+    let [_, x, y, z] = self.surface_along;
+
+    [x, y, z].map(|byte| f32::from(i8::from_ne_bytes([byte])) / SEVEN_BITS)
   }
 
   /// The colour the shader unpacks from this vertex: linear red, green and blue.

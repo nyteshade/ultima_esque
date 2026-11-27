@@ -1,8 +1,9 @@
-//! What a key press does. Mirrors the parts of `bindKeys` in `renderer/keys.js` that phase 2
-//! has something for: the zoom presets, taking off and landing, and first person.
+//! What a key press does. Mirrors the parts of `bindKeys` in `renderer/keys.js` that this
+//! program has something for: the zoom presets, taking off and landing, first person, and
+//! hiding the text on screen.
 //!
-//! The rest of keys.js (E to speak or enter, T weather, G the hour, M mute, H the text on
-//! screen) waits for the phases that bring what those keys act on.
+//! The rest of keys.js (E to speak or enter, T weather, G the hour, M mute) waits for what
+//! those keys act on.
 
 use rules::{ZOOM_FAR_TILES, ZOOM_MIDDLE_TILES, ZOOM_NEAR_TILES};
 
@@ -25,6 +26,8 @@ pub enum Command {
   ToggleFirstPerson,
   /// Switch between the avatar and the free-flying camera.
   ToggleFreeCamera,
+  /// Hide the text on screen, or bring it back. Same as `'hide-text'` in keys.js.
+  ToggleText,
 }
 
 /// Turns key presses into commands. Keeps only what a double tap needs: when Space was
@@ -62,6 +65,7 @@ impl KeyBindings {
       Key::Control => Some(Command::Land),
       Key::FirstPerson => Some(Command::ToggleFirstPerson),
       Key::FreeCamera => Some(Command::ToggleFreeCamera),
+      Key::HideText => Some(Command::ToggleText),
       Key::Forward | Key::Back | Key::Left | Key::Right | Key::Shift | Key::Dive => None,
     }
   }

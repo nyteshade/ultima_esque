@@ -55,6 +55,7 @@ fn keys_that_are_only_pressed_are_not_held_and_losing_the_keyboard_lets_go_of_al
     Key::ZoomFar,
     Key::FirstPerson,
     Key::FreeCamera,
+    Key::HideText,
   ] {
     held.set(key, true);
   }
@@ -106,7 +107,7 @@ fn space_twice_within_350_milliseconds_takes_off_and_once_does_not() {
 }
 
 #[test]
-fn ctrl_lands_f_changes_person_v_changes_camera_and_movement_keys_ask_for_nothing() {
+fn ctrl_lands_f_changes_person_v_changes_camera_h_hides_text_and_movement_asks_nothing() {
   let mut bindings = KeyBindings::default();
 
   assert_eq!(bindings.pressed(Key::Control, 0.0), Some(Command::Land));
@@ -117,6 +118,10 @@ fn ctrl_lands_f_changes_person_v_changes_camera_and_movement_keys_ask_for_nothin
   assert_eq!(
     bindings.pressed(Key::FreeCamera, 0.0),
     Some(Command::ToggleFreeCamera)
+  );
+  assert_eq!(
+    bindings.pressed(Key::HideText, 0.0),
+    Some(Command::ToggleText)
   );
 
   for key in [

@@ -124,7 +124,7 @@ impl Modelled for DungeonLevel {
           ) * rough
       }
     });
-    let floor = Paint::new(self.kind.floor(), Surface::Stone).mottled(ROCK_MOTTLE);
+    let floor = Paint::new(self.kind.floor(), Surface::FlagFloor).mottled(ROCK_MOTTLE);
     let wall_surface = if rough == 0.0 {
       Surface::Masonry
     } else {

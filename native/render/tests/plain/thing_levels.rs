@@ -177,7 +177,7 @@ fn a_packed_vertex_keeps_its_colour_to_a_part_in_eighty_and_its_normal_to_half_a
 
   assert_eq!(size_of::<ThingVertex>(), 24);
   assert_eq!(packed.position, vertex.position);
-  assert_eq!(packed.surface[0], Surface::Leaf.id());
+  assert_eq!(packed.surface_along[0], Surface::Leaf.id());
 
   for (kept, was) in packed.unpacked_color().iter().zip(vertex.color) {
     assert!((kept - was).abs() <= was / 80.0, "{kept} for {was}");
@@ -195,4 +195,46 @@ fn a_packed_vertex_keeps_its_colour_to_a_part_in_eighty_and_its_normal_to_half_a
   });
 
   assert_eq!(glare.unpacked_color(), [4.0, 0.0, 0.0]);
+}
+
+#[test]
+fn a_packed_vertex_keeps_the_way_its_part_runs_to_half_a_degree_and_none_as_none() {
+  use models::{Surface, Vertex};
+  use render::ThingVertex;
+
+  let lying = Vertex {
+    position: [0.0; 3],
+    normal: [0.0, 1.0, 0.0],
+    color: [0.3; 3],
+    surface: Surface::Wood,
+    wind: 0.0,
+    // A board laid east and a little south, leaning down toward its end.
+    along: [0.8, -0.36, 0.48],
+  };
+  let packed = ThingVertex::of(&lying);
+  let along = packed.unpacked_along();
+
+  assert_eq!(packed.surface_along[0], Surface::Wood.id());
+
+  for (kept, was) in along.iter().zip(lying.along) {
+    assert!((kept - was).abs() <= 0.5 / 127.0, "{kept} for {was}");
+  }
+
+  // Signed parts survive the unsigned bytes they travel in, both ends of the range.
+  let ends = ThingVertex::of(&Vertex {
+    along: [-1.0, 1.0, -0.5],
+    ..lying
+  });
+
+  assert_eq!(ends.unpacked_along()[0], -1.0);
+  assert_eq!(ends.unpacked_along()[1], 1.0);
+  assert!((ends.unpacked_along()[2] + 0.5).abs() <= 0.5 / 127.0);
+  assert_eq!(
+    ThingVertex::of(&Vertex {
+      along: [0.0; 3],
+      ..lying
+    })
+    .unpacked_along(),
+    [0.0; 3]
+  );
 }

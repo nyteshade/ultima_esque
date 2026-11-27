@@ -27,6 +27,9 @@ struct Cell {
   surface: u8,
 }
 
+/// How many surfaces there are: one share of what shows for each.
+const SURFACES: usize = Surface::ALL.len();
+
 /// What a model shows seen from one side.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Look {
@@ -35,7 +38,7 @@ pub(crate) struct Look {
   /// The mean lit colour of those cells, linear.
   pub(crate) color: [f64; 3],
   /// The share of those cells that show each surface, by [`Surface::id`].
-  pub(crate) surfaces: [f64; 16],
+  pub(crate) surfaces: [f64; SURFACES],
 }
 
 impl Look {
@@ -77,7 +80,7 @@ impl Look {
       );
     }
 
-    let (mut covered, mut color, mut surfaces) = (0, [0.0; 3], [0.0; 16]);
+    let (mut covered, mut color, mut surfaces) = (0, [0.0; 3], [0.0; SURFACES]);
 
     for shown in cells.iter().flatten() {
       covered += 1;
@@ -86,7 +89,7 @@ impl Look {
         color[channel] += shown.color[channel];
       }
 
-      surfaces[usize::from(shown.surface) % 16] += 1.0;
+      surfaces[usize::from(shown.surface) % SURFACES] += 1.0;
     }
 
     let all = real(covered.max(1));

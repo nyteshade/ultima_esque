@@ -93,6 +93,89 @@ fn edge_roughness_of(normal: vec3<f32>) -> f32 {
 // `outward` the unit normal of the surface's own shape, by which shadows are looked up.
 // How far off the point is, for the haze, is worked out here from `position` (`haze_at`):
 // no caller says, so none can give the distance ahead of the camera in its place.
+// The room of the frame's list whose inside `position` is in, or -1 for none: out of doors,
+// or in a room too far off to be listed.
+fn room_holding(position: vec3<f32>) -> i32 {
+  for (var at = 0u; at < min(frame.lights.y, arrayLength(&rooms)); at++) {
+    let room = rooms[at];
+    let from_middle = position - room.middle.xyz;
+    let local = vec3<f32>(
+      dot(from_middle.xz, room.axes.xy),
+      from_middle.y,
+      dot(from_middle.xz, room.axes.zw),
+    );
+
+    if all(abs(local) <= room.half.xyz) {
+      return i32(at);
+    }
+  }
+
+  return -1;
+}
+
+// The light the frame's lamps send back from a surface of `color` and `roughness` at
+// `position`, facing along `normal`, seen along `to_eye`, in `room` (-1 out of doors): each
+// lamp of the same room, or each lamp out of doors for a point out of doors, as three.js
+// lights a surface with a point light, matt and with its highlight.
+fn lamps_on(
+  color: vec3<f32>,
+  roughness: f32,
+  highlight_gain: f32,
+  position: vec3<f32>,
+  normal: vec3<f32>,
+  to_eye: vec3<f32>,
+  room: i32,
+) -> vec3<f32> {
+  var lit = vec3<f32>(0.0);
+  // The lamps come grouped by room (`LightList::write`): only the room's own, or only those
+  // out of doors, are looked at.
+  var first = frame.lights.z;
+  var count = frame.lights.w;
+
+  if room >= 0 {
+    let own = rooms[u32(room)];
+
+    first = u32(own.middle.w);
+    count = u32(own.half.w);
+  }
+
+  let past = min(first + count, min(frame.lights.x, arrayLength(&lamps)));
+
+  for (var at = first; at < past; at++) {
+    let lamp = lamps[at];
+    let toward = lamp.at_reach.xyz - position;
+    let reach = lamp.at_reach.w;
+    let squared = dot(toward, toward);
+
+    if squared >= reach * reach {
+      continue;
+    }
+
+    let distance = sqrt(squared);
+    let to_lamp = toward / max(distance, LAMP_NEAREST_METERS);
+    let facing = dot(normal, to_lamp);
+
+    if facing <= 0.0 {
+      continue;
+    }
+
+    // three.js's `getDistanceAttenuation`: the inverse power, softened to nothing at the
+    // reach.
+    let share = distance / reach;
+    let soft = saturate(1.0 - share * share * share * share);
+    let falls = soft * soft / max(pow(distance, lamp.light_decay.w), LAMP_NEAREST_FALLOFF);
+    let between = normalize(to_lamp + to_eye);
+    let weight = glance_weight(saturate(dot(to_eye, between)));
+    let mirrored = GLOSS_MIRROR_SHARE * (1.0 - weight) + weight;
+    let matt = color * (1.0 - mirrored);
+    let shine = PI * highlight(roughness, normal, to_lamp, to_eye) * highlight_gain;
+
+    lit += lamp.light_decay.rgb * falls * facing * (matt + shine);
+  }
+
+  return lit;
+}
+
 fn lit_and_hazed(
   color: vec3<f32>,
   roughness: f32,
@@ -114,8 +197,15 @@ fn lit_and_hazed(
   let to_eye = normalize(frame.camera_position.xyz - position);
   let rough = min(max(roughness, GLOSS_LEAST_ROUGHNESS) + edge_roughness, 1.0);
   let facing_eye = saturate(dot(normal, to_eye));
-  // The sky lights what faces up and the ground what faces down, blended between.
-  let around = mix(frame.ground_light.rgb, frame.sky_light.rgb, normal.y * 0.5 + 0.5);
+  let room = room_holding(position);
+  // The sky lights what faces up and the ground what faces down, blended between. Inside a
+  // room near the camera the light all round is the room's own.
+  let up_share = normal.y * 0.5 + 0.5;
+  let around = select(
+    mix(frame.ground_light.rgb, frame.sky_light.rgb, up_share),
+    mix(ROOM_AROUND_DOWN, ROOM_AROUND_UP, up_share),
+    room >= 0,
+  );
   let facets = mirroring(rough, facing_eye);
   var lit = color * around * (1.0 - facets.away);
   let to_sun = frame.sun_direction.xyz;
@@ -132,6 +222,8 @@ fn lit_and_hazed(
 
     lit += frame.sun_light.rgb * facing_sun * sun_reaching(position, outward) * (matt + shine);
   }
+
+  lit += lamps_on(color, rough, facets.highlight_gain, position, normal, to_eye, room);
 
   // Under a cloud's shadow everything at the point is darker together. The browser version
   // multiplies the matt colour of the ground, the grass and the water by it; here the

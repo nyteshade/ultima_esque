@@ -50,7 +50,7 @@ pub use building::{
   RoofForm, Room, RoomUse, SLIT_HEIGHT, SLIT_WIDTH, SPIRE_PITCH, STAIR_HEADROOM, STAIR_WIDTH,
   STEP_GOING, STEP_RISE, SpiralFlight, Stair, Stairwell, StandingRoom, THATCH_PITCH, TILE_PITCH,
   WALKER_HEIGHT, WALKER_KNEE, WALKER_RADIUS, WINDOW_HEIGHT, WINDOW_SILL, WINDOW_WIDTH, Walk,
-  WallBuild, WallRef, WallSide, WindowFill,
+  WallBuild, WallRef, WallSide, WindowFill, house_way,
 };
 pub use catalog::{CatalogEntry, catalog, model_names, named_ladder, named_lods, named_model};
 pub use detail::{Detail, Lod, LodChain, LodLadder, LodRung, Modelled};

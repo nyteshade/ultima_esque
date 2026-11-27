@@ -4,7 +4,7 @@
 /// buffers in the renderer, anything at all in a test, since nothing here touches a GPU.
 ///
 /// A chunk is named by its position in `ChunkGrid::index_of`'s order. The budget is at least
-/// what one view can need (`ChunkGrid::chunk_budget`), so letting chunks go never takes one
+/// what one view can need (`GroundReach::chunk_budget`), so letting chunks go never takes one
 /// that is in view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChunkCache<T> {

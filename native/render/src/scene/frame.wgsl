@@ -56,8 +56,11 @@ struct Frame {
   cloud_shade: vec4<f32>,
   // xy: how far a cloud's shadow falls east and south of the point right under the cloud,
   // in meters for each meter the cloud is above the point that it shades. z: how wet the
-  // ground is, 0 dry to 1 soaked. w is unused.
+  // ground is, 0 dry to 1 soaked. w: how much daylight there is, 0-1.
   cloud_reach: vec4<f32>,
+  // x: how many of `lamps` shine this frame, y: how many of `rooms` are lit. z: where the
+  // lamps out of doors begin in `lamps`, w: how many there are.
+  lights: vec4<u32>,
 }
 
 struct Shadows {
@@ -66,6 +69,27 @@ struct Shadows {
   to_map: array<mat4x4<f32>, SHADOW_MAPS>,
   // For each shadow map: the side of one texel, in meters.
   texel_meters: vec4<f32>,
+}
+
+// One lamp (scene/light_list.rs, GpuLamp).
+struct Lamp {
+  // xyz: where it is, relative to the camera's place on the map. w: its reach, meters.
+  at_reach: vec4<f32>,
+  // rgb: what a matt white surface facing it one meter off sends back before it falls off.
+  // w: the power its light falls off by.
+  light_decay: vec4<f32>,
+  // x: the room it lights, or -1 out of doors.
+  room: vec4<f32>,
+}
+
+// The inside of one room (GpuRoom).
+struct Room {
+  // xyz: its middle, relative to the camera's place on the map. w: where its lamps begin.
+  middle: vec4<f32>,
+  // xy: its own width's direction, east and south; zw: its own depth's.
+  axes: vec4<f32>,
+  // xyz: half its width, height and depth, in meters. w: how many lamps it has.
+  half: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -81,6 +105,9 @@ struct Shadows {
 // lies under the cloud that casts it.
 @group(0) @binding(6) var cloud_map: texture_2d<f32>;
 @group(0) @binding(7) var cloud_sampler: sampler;
+// The frame's lamps and rooms, the nearest to the camera first (scene/light_list.rs).
+@group(0) @binding(8) var<storage, read> lamps: array<Lamp>;
+@group(0) @binding(9) var<storage, read> rooms: array<Room>;
 
 // How wet rain has left the ground, 0 dry to 1 soaked (rules::wet_ground).
 fn wetness() -> f32 {

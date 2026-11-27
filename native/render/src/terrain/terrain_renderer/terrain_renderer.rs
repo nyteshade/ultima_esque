@@ -6,6 +6,7 @@ use rules::GroundPalette;
 use wgpu::util::DeviceExt;
 use world::World;
 
+use super::horizon::Horizon;
 use super::pipelines::{ChunkOffset, picture_pipeline, shadow_pipeline};
 use super::placed_chunk::PlacedChunk;
 use crate::gpu::Gpu;
@@ -20,6 +21,7 @@ use crate::terrain::chunk_index::chunk_index;
 use crate::terrain::chunk_mesh::ChunkMesh;
 use crate::terrain::detail_index::{DETAIL_STRIDES, detail_index, has_detail_level};
 use crate::terrain::grain::GrainGroup;
+use crate::terrain::ground_reach::GroundReach;
 use crate::terrain::upload_queue::UploadQueue;
 use crate::things::{ChunkThings, ThingSource};
 use crate::water::{SeaFigures, SeaGroup};
@@ -43,17 +45,31 @@ pub(super) struct ChunkBuffers {
 /// What the builder's threads make for one chunk: its ground, and what stands on it.
 pub(super) type BuiltChunk = (BuiltMesh, Result<ChunkThings, RenderError>);
 
-/// Every terrain chunk of one world.
+/// Every terrain chunk of one world, and the horizon beyond them.
 ///
-/// Nothing is built up front. A chunk's mesh is built on a worker thread when it first comes
-/// within the view distance, nearest first, and uploaded in the frame after it is finished,
-/// so building never holds a frame up. Built chunks are kept up to the grid's budget and the
-/// furthest out of view are then let go. Each frame the chunks in view that are built are
-/// drawn at their copies nearest the camera, so the map repeats without a seam: into the
-/// picture those the camera sees, and into each shadow map those that can cast into it.
+/// The horizon, the whole map at the coarsest level, is built when the world is opened. No
+/// whole chunk is built up front: a chunk's mesh is built on a worker thread when it first
+/// comes within the whole chunks' reach (`GroundReach`), nearest first, and uploaded in the
+/// frame after it is finished, so building never holds a frame up. Built chunks are kept up
+/// to the reach's budget and the furthest out of view are then let go. Each frame the chunks
+/// within that reach that are built are drawn at their copies nearest the camera, so the
+/// map repeats without a seam: into the picture those the camera sees, and into each shadow
+/// map those that can cast into it. Every other chunk within the frame's haze is drawn into
+/// the picture from the horizon.
 pub(crate) struct TerrainRenderer {
   /// How the world is cut into chunks.
   pub(super) grid: ChunkGrid,
+  /// How far the ground is drawn, and how far of it from whole chunks.
+  pub(super) reach: GroundReach,
+  /// How far whole chunks are drawn this frame, in meters.
+  pub(super) whole_meters: f64,
+  /// The whole map's ground at the coarsest level.
+  pub(super) horizon: Horizon,
+  /// The chunks drawn from the horizon this frame, nearest first. Each one's place in the
+  /// instance buffer of chunk offsets is its place here after the whole chunks of `placed`.
+  pub(super) horizon_placed: Vec<PlacedChunk>,
+  /// Places in the instance buffer of the chunks of `horizon_placed` the camera sees.
+  pub(super) horizon_in_picture: Vec<u32>,
   /// Builds the meshes on other threads.
   pub(super) builder: ChunkBuilder<BuiltChunk>,
   /// The chunks the builder has finished that have not yet been uploaded.
@@ -113,6 +129,8 @@ impl TerrainRenderer {
     things: Option<Arc<dyn ThingSource>>,
   ) -> Result<Self, RenderError> {
     let grid = ChunkGrid::new(&world.manifest)?;
+    let reach = GroundReach::of(&world.manifest, &grid);
+    let horizon = Horizon::new(gpu, &world, &grid)?;
     let palette = GroundPalette::new(&world.manifest)?;
     let indices = chunk_index(&grid)?;
     let builder = {
@@ -172,7 +190,12 @@ impl TerrainRenderer {
       coarser,
       level_of: vec![0; grid.chunk_count() as usize],
       in_picture_levels: Vec::new(),
-      chunks: ChunkCache::new(grid.chunk_count() as usize, grid.chunk_budget()),
+      chunks: ChunkCache::new(grid.chunk_count() as usize, reach.chunk_budget(&grid)),
+      reach,
+      whole_meters: reach.whole_meters(),
+      horizon,
+      horizon_placed: Vec::new(),
+      horizon_in_picture: Vec::new(),
       // A `ChunkGrid` holds at most 255 quads a side, so six indices a quad fit `u32`.
       index_count: grid.quads_per_side() * grid.quads_per_side() * INDICES_PER_QUAD,
       grid,
@@ -190,10 +213,22 @@ impl TerrainRenderer {
     })
   }
 
-  /// How far from the camera ground is drawn, in meters. Nothing beyond it can cast a
-  /// shadow, since nothing beyond it is built.
+  /// How far from the camera whole chunks are drawn this frame, in meters. Nothing beyond
+  /// it casts a shadow: the horizon is not drawn into the shadow maps.
   pub(crate) fn view_meters(&self) -> f64 {
-    self.grid.view_tiles() * self.grid.tile_meters()
+    self.whole_meters
+  }
+
+  /// The bytes the ground holds on the GPU: the whole chunks kept, the horizon and the
+  /// shared triangle lists.
+  pub(crate) fn gpu_bytes(&self) -> u64 {
+    let lists: u64 = self.coarser.iter().map(|(list, _)| list.size()).sum();
+    let whole: u64 = (0..self.chunk_count())
+      .filter_map(|position| self.chunks.get(position))
+      .map(|buffers| buffers.vertices.size())
+      .sum();
+
+    whole + lists + self.index.size() + self.offsets.size() + self.horizon.bytes
   }
 
   /// The length of a chunk's side, in meters.

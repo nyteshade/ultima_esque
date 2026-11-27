@@ -11,6 +11,7 @@ use rules::{Collision, Look};
 use world::WorldSampler;
 
 use crate::meridian::meridian;
+use crate::places::{chunk_meters, forest_chunk, highest_ground, tile_meters};
 
 /// Width over height of the display this is built on, 3456 by 2234.
 const ASPECT: f64 = 3456.0 / 2234.0;
@@ -18,19 +19,16 @@ const ASPECT: f64 = 3456.0 / 2234.0;
 /// One frame at 120 a second.
 const FRAME: f64 = 1.0 / 120.0;
 
-/// Side of one of Meridian's chunks, in meters, and of one of its tiles.
-const CHUNK: f64 = 320.0;
-/// See [`CHUNK`].
-const TILE: f64 = 10.0;
-
 /// How near its limit a distance may be and still count as kept, in meters: a micron is
 /// how far clear of an outline a sliding avatar is set.
 const KEPT: f64 = 2e-6;
 
-/// The chunk these walks are in: mixed forest east of the first keep, the chunk east of
-/// the ones the forest bench runs through. Pinned by its number: each test below counts
-/// the trunks it met, so a world in which this chunk has no forest fails here.
-const FOREST: ChunkCoord = ChunkCoord { cx: 7, cy: 4 };
+/// The chunk these walks are in: the one the shipped forest run begins in, at a forest's
+/// edge, found by find-routes.mjs's rule. Each test below counts the trunks it met, so a
+/// world in which that rule finds no forest with open ground by it fails here.
+fn forest() -> ChunkCoord {
+  forest_chunk()
+}
 
 /// Meridian's land, with its models built once for every test here.
 static LAND: LazyLock<Arc<Land>> = LazyLock::new(|| Arc::new(Land::new(meridian(), 1.0)));
@@ -85,7 +83,7 @@ fn trunks(things: &ChunkThings, solids: &LandSolids) -> Vec<Trunk> {
   ];
 
   solids
-    .chunk(FOREST)
+    .chunk(forest())
     .unwrap()
     .outlines()
     .iter()
@@ -101,8 +99,8 @@ fn trunks(things: &ChunkThings, solids: &LandSolids) -> Vec<Trunk> {
       let radius = radius_of(outline)?;
 
       trees.contains(&species_of(thing)?).then(|| Trunk {
-        east: f64::from(FOREST.cx) * CHUNK + outline.collider.x,
-        south: f64::from(FOREST.cy) * CHUNK + outline.collider.z,
+        east: f64::from(forest().cx) * chunk_meters() + outline.collider.x,
+        south: f64::from(forest().cy) * chunk_meters() + outline.collider.z,
         radius,
         // The narrower of the model's two widths, halved: the crown reaches at least
         // that far every way.
@@ -133,12 +131,12 @@ fn clear_way(
       from.0 + (to.0 - from.0) * share,
       from.1 + (to.1 - from.1) * share,
     );
-    let height = sampler.height_at(east / TILE, south / TILE);
+    let height = sampler.height_at(east / tile_meters(), south / tile_meters());
 
     height > meridian().manifest.sea_level + 0.05
-      && !ground.blocked(sampler, east / TILE, south / TILE)
+      && !ground.blocked(sampler, east / tile_meters(), south / tile_meters())
       && solids
-        .first_hit(east, south, height * TILE, &wide)
+        .first_hit(east, south, height * tile_meters(), &wide)
         .unwrap()
         .is_none()
   })
@@ -150,8 +148,8 @@ fn walker_toward(solids: Option<Arc<LandSolids>>, from: (f64, f64), to: (f64, f6
   let mut player = Player::new(
     meridian(),
     solids,
-    from.0 / TILE,
-    from.1 / TILE,
+    from.0 / tile_meters(),
+    from.1 / tile_meters(),
     ASPECT,
     0.0,
   )
@@ -171,7 +169,10 @@ fn walker_toward(solids: Option<Arc<LandSolids>>, from: (f64, f64), to: (f64, f6
 
 /// Where a player's avatar is, in meters.
 fn place_of(player: &Player) -> (f64, f64) {
-  (player.avatar().x * TILE, player.avatar().y * TILE)
+  (
+    player.avatar().x * tile_meters(),
+    player.avatar().y * tile_meters(),
+  )
 }
 
 #[test]
@@ -180,7 +181,7 @@ fn walked_straight_at_a_trunk_the_avatar_goes_round_it_and_never_into_it() {
   let sampler = WorldSampler::new(&world).unwrap();
   let solids = solids();
   let obstacles = Obstacles::new(&world, &sampler, Some(solids.clone())).unwrap();
-  let things = LAND.chunk(FOREST).unwrap();
+  let things = LAND.chunk(forest()).unwrap();
   let mut walked = 0;
 
   for trunk in trunks(&things, &solids) {
@@ -266,7 +267,7 @@ fn the_avatar_passes_straight_between_two_trees_whose_crowns_overlap() {
   let sampler = WorldSampler::new(&world).unwrap();
   let solids = solids();
   let obstacles = Obstacles::new(&world, &sampler, Some(solids.clone())).unwrap();
-  let things = LAND.chunk(FOREST).unwrap();
+  let things = LAND.chunk(forest()).unwrap();
   let trunks = trunks(&things, &solids);
   let mut passed = 0;
 
@@ -348,9 +349,9 @@ fn only_what_is_drawn_stops_the_avatar() {
   let by_name = Collision::new(&world, &sampler).unwrap();
   let bare = Obstacles::new(&world, &sampler, None).unwrap();
   let landed = Obstacles::new(&world, &sampler, Some(solids())).unwrap();
-  let things = LAND.chunk(FOREST).unwrap();
+  let things = LAND.chunk(forest()).unwrap();
   let trunk = trunks(&things, &solids())[0];
-  let (x, y) = (trunk.east / TILE, trunk.south / TILE);
+  let (x, y) = (trunk.east / tile_meters(), trunk.south / tile_meters());
 
   // In the middle of a trunk: shut where the land is drawn, open on bare ground, where
   // the browser's table of girths by model name would still have stopped the avatar.
@@ -359,11 +360,13 @@ fn only_what_is_drawn_stops_the_avatar() {
   assert!(by_name.blocked(&sampler, x, y));
 
   // The ground's own rules are the same on both: the sea is open to wade into, and a
-  // mountain's blocked ground is shut.
+  // mountain's blocked ground is shut. Along the whole row of tiles through the world's
+  // highest ground.
   let mut shut = 0;
+  let row = highest_ground().1.floor() + 0.5;
 
-  for tile in 0..512 {
-    let (x, y) = (f64::from(tile) + 0.5, 150.5);
+  for tile in 0..world.manifest.width_tiles {
+    let (x, y) = (f64::from(tile) + 0.5, row);
 
     if sampler.blocked_at(x, y) >= 0.5 {
       assert!(bare.blocked(&sampler, x, y).unwrap() && landed.blocked(&sampler, x, y).unwrap());

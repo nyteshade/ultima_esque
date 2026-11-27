@@ -37,7 +37,9 @@ fn every_surface_with_a_grain_has_a_picture_that_varies_and_stays_light() {
     }
   }
 
-  assert_eq!(painted, 11);
+  // Eleven materials, and the two floors under cover and brick, each painted as the
+  // stone, wood or masonry it is drawn as.
+  assert_eq!(painted, 14);
 }
 
 #[test]

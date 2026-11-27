@@ -1,0 +1,295 @@
+//! The rooms and the lamps round a place, as they stand on the map.
+
+use models::{BuildingPlan, MarkerKind, Vec3, WallRef};
+use render::LitRoom;
+use rules::interiors::room_light::{DAY_IN_HEIGHT, DAY_IN_INSIDE};
+
+use crate::game_error::GameError;
+use crate::land::{Land, Subject};
+
+/// A room's box reaches this share of its walls' thickness into them: half, so that the
+/// wall's inside face is in the room and its outside face is not.
+const INTO_THE_WALLS: f64 = 0.5;
+
+/// What a lamp is, which says how its brightness goes with the hour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum LampKind {
+  /// A flame inside a building: a hearth, a candle, a sconce. It wavers, and burns low when
+  /// the household sleeps if its building has beds (`fires_fed`).
+  Flame {
+    /// Which of its building's flames it is, from 0: neighbours waver out of step.
+    index: f64,
+    /// Whether people sleep in its building.
+    sleepers: bool,
+  },
+  /// A lamp or a fire out of doors, lit after dark (`street_lamp`).
+  Street {
+    /// Which of the lamps round the place it is, from 0.
+    index: f64,
+  },
+  /// The day coming in at a room's opening (`door_daylight`).
+  Day,
+}
+
+/// One lamp round a place, before the hour gives it a brightness.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ListedLamp {
+  /// Where it is, in meters east, above sea level and south on the map.
+  pub(super) at: [f64; 3],
+  /// Its colour as the model gives it, three sRGB bytes; the day's is the rule's.
+  pub(super) color: [u8; 3],
+  /// Its steady strength, as three.js counts it.
+  pub(super) power: f64,
+  /// What it is.
+  pub(super) kind: LampKind,
+  /// The room it lights, as a place in the list of rooms, or `None` out of doors.
+  pub(super) room: Option<usize>,
+}
+
+/// One building's rooms on the map, and how to tell which holds a point.
+struct PlacedBuilding<'plan> {
+  /// The plan.
+  plan: &'plan BuildingPlan,
+  /// Its origin on the map, in meters east, above sea level and south.
+  origin: Vec3,
+  /// How it is turned about the vertical, in radians.
+  turn: f64,
+}
+
+impl PlacedBuilding<'_> {
+  /// A point on the map in the building's own frame.
+  fn local(&self, at: [f64; 3]) -> Vec3 {
+    (Vec3::new(at[0], at[1], at[2]) - self.origin).turned_y(-self.turn)
+  }
+
+  /// A point of the building's own frame on the map.
+  fn placed(&self, at: Vec3) -> [f64; 3] {
+    let on_map = at.turned_y(self.turn) + self.origin;
+
+    [on_map.x, on_map.y, on_map.z]
+  }
+
+  /// Which of the plan's rooms holds the building's own point `local`, if any: the room of
+  /// that storey whose floor it is over.
+  fn room_holding(&self, local: Vec3) -> Option<usize> {
+    let plan = self.plan;
+
+    plan.rooms.iter().position(|room| {
+      let floor = plan.floor_level(room.storey);
+
+      local.y >= floor
+        && local.y <= floor + plan.headroom(room.storey)
+        && (room.west..=room.east).contains(&local.x)
+        && (room.north..=room.south).contains(&local.z)
+    })
+  }
+}
+
+/// The rooms of every building within `reach` meters of (`x`, `z`) on `land`'s map, the
+/// nearest first, with the lamps that light them and those out of doors; at most `most`
+/// rooms are kept, and a lamp of a room left out is left out with it.
+///
+/// # Errors
+///
+/// [`GameError::Render`] when a settlement cannot be fitted to its ground.
+pub(super) fn listed_lights(
+  land: &Land,
+  (x, z): (f64, f64),
+  reach: f64,
+  most: usize,
+) -> Result<(Vec<LitRoom>, Vec<ListedLamp>), GameError> {
+  let tile = land.world().manifest.tile_size_meters;
+  let mut rooms: Vec<(f64, LitRoom)> = Vec::new();
+  let mut lamps: Vec<(f64, ListedLamp, Option<usize>)> = Vec::new();
+  let markers = land.markers_near(x / tile, z / tile, reach)?;
+  let mut street = 0.0;
+
+  for near in land.sites_near(x, z, reach)? {
+    for (standing, stood) in near.site.standings.iter().enumerate() {
+      let Subject::Building { plan, .. } = &stood.subject else {
+        continue;
+      };
+      let building = PlacedBuilding {
+        plan,
+        origin: Vec3::new(stood.x + near.shift.0, stood.y, stood.z + near.shift.1),
+        turn: stood.turn,
+      };
+      let first_room = rooms.len();
+      let into = plan.wall_thickness * INTO_THE_WALLS;
+
+      for room in &plan.rooms {
+        let floor = plan.floor_level(room.storey);
+        let headroom = plan.headroom(room.storey);
+        let middle = building.placed(Vec3::new(
+          (room.west + room.east) / 2.0,
+          floor + headroom / 2.0,
+          (room.north + room.south) / 2.0,
+        ));
+        let away = (middle[0] - x).hypot(middle[2] - z);
+
+        rooms.push((
+          away,
+          LitRoom {
+            middle,
+            half: [
+              room.width() / 2.0 + into,
+              headroom / 2.0 + into,
+              (room.south - room.north) / 2.0 + into,
+            ],
+            turn: stood.turn,
+          },
+        ));
+      }
+
+      let sleepers = markers.iter().any(|marker| {
+        marker.landmark == near.site.index
+          && marker.standing == standing
+          && marker.kind == MarkerKind::Bed
+      });
+      let mut flame = 0.0;
+
+      for marker in markers
+        .iter()
+        .filter(|marker| marker.landmark == near.site.index && marker.standing == standing)
+      {
+        let MarkerKind::Light { color, power } = marker.kind else {
+          continue;
+        };
+        let Some(room) = building.room_holding(building.local(marker.at)) else {
+          continue;
+        };
+        let away = (marker.at[0] - x).hypot(marker.at[2] - z);
+
+        lamps.push((
+          away,
+          ListedLamp {
+            at: marker.at,
+            color,
+            power,
+            kind: LampKind::Flame {
+              index: flame,
+              sleepers,
+            },
+            room: None,
+          },
+          Some(first_room + room),
+        ));
+        flame += 1.0;
+      }
+
+      day_at_openings(&building, first_room, x, z, &mut lamps);
+    }
+  }
+
+  // The lamps out of doors: every light no room holds.
+  for marker in &markers {
+    let MarkerKind::Light { color, power } = marker.kind else {
+      continue;
+    };
+    let indoors = lamps.iter().any(|(_, lamp, _)| lamp.at == marker.at);
+
+    if !indoors {
+      lamps.push((
+        (marker.at[0] - x).hypot(marker.at[2] - z),
+        ListedLamp {
+          at: marker.at,
+          color,
+          power,
+          kind: LampKind::Street { index: street },
+          room: None,
+        },
+        None,
+      ));
+      street += 1.0;
+    }
+  }
+
+  // The nearest rooms are kept; each lamp is told its room's place among them.
+  let mut order: Vec<usize> = (0..rooms.len()).collect();
+
+  order.sort_by(|a, b| rooms[*a].0.total_cmp(&rooms[*b].0));
+  order.truncate(most);
+
+  let mut place_of = vec![None; rooms.len()];
+
+  for (kept, at) in order.iter().enumerate() {
+    place_of[*at] = Some(kept);
+  }
+
+  lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+  let lamps = lamps
+    .into_iter()
+    .filter_map(|(_, lamp, room)| match room {
+      None => Some(lamp),
+      Some(room) => place_of
+        .get(room)
+        .copied()
+        .flatten()
+        .map(|kept| ListedLamp {
+          room: Some(kept),
+          ..lamp
+        }),
+    })
+    .collect();
+
+  Ok((order.into_iter().map(|at| rooms[at].1).collect(), lamps))
+}
+
+/// Adds the day coming in at each room's largest opening in an outside wall: a lamp
+/// [`DAY_IN_INSIDE`] in from it and [`DAY_IN_HEIGHT`] above the floor, as the browser
+/// version hangs one inside a room's door. `first_room` is the place of the building's
+/// first room in the list being made; distances are from (`x`, `z`).
+fn day_at_openings(
+  building: &PlacedBuilding<'_>,
+  first_room: usize,
+  x: f64,
+  z: f64,
+  lamps: &mut Vec<(f64, ListedLamp, Option<usize>)>,
+) {
+  let plan = building.plan;
+  let mut largest: Vec<Option<(f64, Vec3)>> = vec![None; plan.rooms.len()];
+
+  for opening in plan
+    .openings
+    .iter()
+    .filter(|opening| !matches!(opening.wall, WallRef::Partition(_)))
+  {
+    let Some(frame) = plan.opening_frame(opening) else {
+      continue;
+    };
+    let inward = frame.z * -(plan.wall_thickness / 2.0 + DAY_IN_INSIDE);
+    let at = frame.origin
+      + inward
+      + Vec3::Y * (plan.floor_level(opening.storey) + DAY_IN_HEIGHT - frame.origin.y);
+    let Some(room) = building.room_holding(at) else {
+      continue;
+    };
+    let size = opening.width * opening.height;
+
+    if let Some(slot) = largest.get_mut(room)
+      && slot.is_none_or(|(kept, _)| size > kept)
+    {
+      *slot = Some((size, at));
+    }
+  }
+
+  for (room, chosen) in largest.into_iter().enumerate() {
+    let Some((_, at)) = chosen else {
+      continue;
+    };
+    let at = building.placed(at);
+
+    lamps.push((
+      (at[0] - x).hypot(at[2] - z),
+      ListedLamp {
+        at,
+        color: rules::interiors::room_light::DAY_IN_COLOR,
+        power: 0.0,
+        kind: LampKind::Day,
+        room: None,
+      },
+      Some(first_room + room),
+    ));
+  }
+}

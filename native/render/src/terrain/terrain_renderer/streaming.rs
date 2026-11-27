@@ -50,13 +50,16 @@ impl TerrainRenderer {
     Ok(())
   }
 
-  /// Takes in the meshes the builder has finished, orders the chunks that have come into
-  /// view, lets go of built chunks beyond the budget, and places every built chunk within
-  /// the view distance at its copy nearest `camera`. With [`GroundReadiness::WholeView`] it
-  /// waits until every chunk in view is built.
+  /// Takes in the meshes the builder has finished, orders the chunks that have come within
+  /// the whole chunks' reach, lets go of built chunks beyond the budget, and places every
+  /// built chunk within that reach at its copy nearest `camera`, and every other chunk the
+  /// haze leaves in sight on the horizon. The haze is complete `haze_far_meters` from the
+  /// eye (`rules::fog::Fog::far_meters`), and no ground is placed beyond it. With
+  /// [`GroundReadiness::WholeView`] it waits until every chunk within the whole chunks'
+  /// reach is built.
   ///
   /// Returns what it did (the chunks drawn and the triangles are filled in by
-  /// [`TerrainRenderer::choose`]) and how low and how high the placed ground reaches.
+  /// [`TerrainRenderer::choose`]) and how low and how high the placed whole chunks reach.
   ///
   /// # Errors
   ///
@@ -66,19 +69,28 @@ impl TerrainRenderer {
     &mut self,
     gpu: &Gpu,
     camera: &Camera,
+    haze_far_meters: f64,
     readiness: GroundReadiness,
   ) -> Result<(SceneReport, GroundSpan), RenderError> {
     let tile = self.grid.tile_meters();
     let (focus_x, focus_y) = (camera.east_meters / tile, camera.south_meters / tile);
+    let (whole_meters, horizon_meters) = self.reach.this_frame(haze_far_meters);
+    let whole_tiles = whole_meters / tile;
     let placements = self
       .grid
-      .placements(focus_x, focus_y, self.grid.view_tiles());
+      .placements(focus_x, focus_y, horizon_meters / tile);
+    let (whole_placements, far_placements): (Vec<_>, Vec<_>) = placements
+      .into_iter()
+      .partition(|placement| placement.reach_tiles < whole_tiles);
+    let placements = whole_placements;
     // `ChunkGrid` is a handful of numbers, copied so the closures below borrow nothing of
     // `self`.
     let grid = self.grid;
     let position_of = move |chunk| grid.index_of(chunk);
     let mut in_view = vec![false; self.grid.chunk_count() as usize];
     let mut chunks_built = 0;
+
+    self.whole_meters = whole_meters;
 
     for placement in &placements {
       if let Some(seen) = position_of(placement.chunk).and_then(|at| in_view.get_mut(at)) {
@@ -135,8 +147,11 @@ impl TerrainRenderer {
     let mut offsets: Vec<ChunkOffset> = Vec::new();
     let mut span = GroundSpan::EMPTY;
     let mut chunks_waiting = 0;
+    // Whole chunks still being built are drawn from the horizon meanwhile.
+    let mut on_horizon = Vec::new();
 
     self.placed.clear();
+    self.horizon_placed.clear();
 
     for placement in placements {
       let Some(position) = self.grid.index_of(placement.chunk) else {
@@ -144,6 +159,7 @@ impl TerrainRenderer {
       };
       let Some(buffers) = self.chunks.get(position) else {
         chunks_waiting += 1;
+        on_horizon.push(placement);
 
         continue;
       };
@@ -160,7 +176,32 @@ impl TerrainRenderer {
       });
     }
 
-    // `offsets` holds at most one entry per chunk, which is what the buffer was sized for.
+    on_horizon.extend(far_placements);
+
+    for placement in on_horizon {
+      let Some(position) = self.grid.index_of(placement.chunk) else {
+        continue;
+      };
+      let (lowest, highest) = self
+        .horizon
+        .spans_meters
+        .get(position)
+        .copied()
+        .unwrap_or((0.0, 0.0));
+      let (east, south) = (placement.east_tiles * tile, placement.south_tiles * tile);
+
+      offsets.push([narrow(east), 0.0, narrow(south)]);
+      self.horizon_placed.push(PlacedChunk {
+        position,
+        east_meters: east,
+        south_meters: south,
+        lowest_meters: lowest,
+        highest_meters: highest,
+      });
+    }
+
+    // `offsets` holds at most one entry per chunk, which is what the buffer was sized for:
+    // a chunk is placed whole or on the horizon, never both.
     if !offsets.is_empty() {
       gpu
         .queue
@@ -172,6 +213,8 @@ impl TerrainRenderer {
         chunks_built,
         chunks_waiting,
         chunks_let_go: u32::try_from(chunks_let_go).unwrap_or(u32::MAX),
+        chunks_held: u32::try_from(self.chunks.held()).unwrap_or(u32::MAX),
+        ground_bytes: self.gpu_bytes(),
         ..SceneReport::default()
       },
       span,

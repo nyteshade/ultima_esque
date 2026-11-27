@@ -13,6 +13,9 @@
 //! - `frame_line.rs`: [`FrameLine`], what one frame measured, as a line of text.
 //! - `frame_log.rs`: [`FrameLog`], the file `--frame-log` writes those lines to.
 //! - `offscreen_bench.rs`: [`offscreen_bench`], the bench with no window.
+//! - `town_walk.rs`: [`town_walk`], the walk the town bench follows, laid in the town as
+//!   it stands; `walk_grid/`: the places of a town a walker can stand, and the ways
+//!   between them.
 
 mod bench_frame;
 mod bench_pilot;
@@ -26,6 +29,8 @@ mod offscreen_bench;
 mod route;
 mod route_flight;
 mod route_walk;
+mod town_walk;
+mod walk_grid;
 mod walk_route;
 
 pub use bench_frame::{BenchFrame, Followed};
@@ -40,4 +45,5 @@ pub use offscreen_bench::offscreen_bench;
 pub use route::Route;
 pub use route_flight::{FIXED_STEP_SECONDS, RouteFlight};
 pub use route_walk::RouteWalk;
+pub use town_walk::town_walk;
 pub use walk_route::WalkRoute;

@@ -14,7 +14,8 @@ static MERIDIAN: LazyLock<Arc<World>> = LazyLock::new(|| {
   Arc::new(World::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join(MERIDIAN_DIR)).unwrap())
 });
 
-/// The Meridian world, as something a player or a bench can share.
+/// The Meridian world, as something a player or a bench can share: its sizes are in its
+/// manifest (`places.rs` reads them), never written down here.
 pub(crate) fn meridian() -> Arc<World> {
   Arc::clone(&MERIDIAN)
 }

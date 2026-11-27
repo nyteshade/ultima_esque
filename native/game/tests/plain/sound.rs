@@ -1,8 +1,8 @@
 //! The sound's side of the game: its flags, who listens, and the file `--render-sound`
 //! writes.
 
-use game::{GameError, Hearer, Mode, Options, render_sound};
-use models::BuildingKind;
+use game::{GameError, HeardRoom, Hearer, Mode, Options, render_sound};
+use models::{BuildingKind, BuildingPlan};
 use rules::atmosphere::Conditions;
 use rules::audio::Underfoot;
 use rules::day_clock::DayClock;
@@ -64,7 +64,8 @@ fn render_sound_is_a_job_of_its_own() {
 }
 
 /// A room of a cottage is heard as the rules' `listen_indoors` hears one: on boards, under
-/// a roof that lets in a share of the weather, with the hearth burning.
+/// a roof that lets in a share of the weather, with the hearth burning; the same room
+/// with no hearth in its plan has no fire.
 #[test]
 fn a_hearer_in_a_room_hears_the_room() {
   let options = parse("").unwrap();
@@ -77,7 +78,10 @@ fn a_hearer_in_a_room_hears_the_room() {
     speed: 0.0,
     flying: false,
     swimming: false,
-    room: Some(BuildingKind::Cottage),
+    room: Some(HeardRoom {
+      kind: BuildingKind::Cottage,
+      hearth: true,
+    }),
     underwater: false,
   };
   let rain = Conditions {
@@ -103,6 +107,39 @@ fn a_hearer_in_a_room_hears_the_room() {
 
   assert!(!outside.sheltered);
   assert_eq!(outside.fire, 0.0);
+
+  let cold = Hearer {
+    room: Some(HeardRoom {
+      kind: BuildingKind::Cottage,
+      hearth: false,
+    }),
+    ..hearer
+  }
+  .scene(&world, &DayClock::at_hour(12.0), &rain)
+  .unwrap();
+
+  assert!(cold.sheltered);
+  assert_eq!(cold.fire, 0.0);
+}
+
+/// A building's room is heard with a fire only where its plan has a hearth: a cottage,
+/// an inn and a town house have one, a shed and a stable none.
+#[test]
+fn only_a_building_whose_plan_has_a_hearth_is_heard_with_a_fire() {
+  let heard = |kind| HeardRoom::of(&BuildingPlan::of(kind, 1, &BuildingPlan::usual_style(kind)));
+
+  for kind in [
+    BuildingKind::Cottage,
+    BuildingKind::Inn,
+    BuildingKind::TownHouse,
+  ] {
+    assert!(heard(kind).hearth, "{kind:?}");
+    assert_eq!(heard(kind).kind, kind);
+  }
+
+  for kind in [BuildingKind::Shed, BuildingKind::Stable] {
+    assert!(!heard(kind).hearth, "{kind:?}");
+  }
 }
 
 /// One second of sound on bare ground is a WAV file of one second: its 44 bytes of header

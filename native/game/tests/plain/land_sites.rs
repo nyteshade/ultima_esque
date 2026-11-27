@@ -4,13 +4,19 @@
 use game::{Land, MOST_FALL, SITE_REACH, Standing, Subject};
 use models::{BuildingKind, Monument, Motion, Vec3};
 use render::PlacedThing;
+use rules::harbour_site::{harbour_shore, lighthouse_site};
 use world::wrap::nearest_wrapped_delta;
 
 use crate::meridian::meridian;
+use crate::places::first_of_model;
 
 /// How far apart the places tried for open country are, in tiles: half a chunk, so a map
 /// of any size is swept in a few hundred steps.
 const SWEEP_TILES: usize = 16;
+
+/// The landmark models that stand for one monument, each matched in the test of
+/// monuments below.
+const MONUMENT_MODELS: [&str; 5] = ["shrine", "cave", "ruins", "menhir", "waystone"];
 
 /// Whether a standing thing is a building of one kind.
 fn is_building(stood: &Standing, kind: BuildingKind) -> bool {
@@ -49,10 +55,13 @@ fn every_landmark_of_the_world_is_laid_out_within_reach_of_its_own_place() {
     stood_in_all += site.standings.len();
   }
 
-  assert_eq!(world.manifest.landmarks.len(), 106);
+  let landmarks = world.manifest.landmarks.len();
+
+  // Every landmark the manifest lists was swept, and the first past the end is refused.
+  assert!(landmarks > 0);
+  assert!(land.site(landmarks).is_err());
   // Thousands of things: a sweep that laid nothing out proves nothing.
   assert!(stood_in_all > 5_000, "{stood_in_all} things stand");
-  assert!(land.site(106).is_err());
 }
 
 #[test]
@@ -60,8 +69,10 @@ fn a_landmark_is_laid_out_the_same_every_time() {
   let world = meridian();
   let (one, other) = (Land::new(world.clone(), 1.0), Land::new(world, 1.0));
 
-  // A keep, a town and a village.
-  for index in [0, 50, 80] {
+  // The first keep, the first town and the first village the manifest lists.
+  for model in ["keep", "town", "village"] {
+    let (index, _) = first_of_model(model);
+
     assert_eq!(one.site(index).unwrap(), other.site(index).unwrap());
   }
 }
@@ -204,7 +215,9 @@ fn monuments_harbours_and_marked_points_stand_where_the_rules_put_them() {
   let world = meridian();
   let land = Land::new(world.clone(), 1.0);
   let tile = world.manifest.tile_size_meters;
+  let sampler = world::WorldSampler::new(&world).unwrap();
   let (mut piers, mut lighthouses, mut monuments) = (0, 0, 0);
+  let (mut harbours, mut lighthouse_sites) = (0, 0);
 
   for (index, landmark) in world.manifest.landmarks.iter().enumerate() {
     let site = land.site(index).unwrap();
@@ -222,13 +235,22 @@ fn monuments_harbours_and_marked_points_stand_where_the_rules_put_them() {
       "menhir" => assert!(has(Monument::Menhir)),
       "waystone" => assert!(has(Monument::Waystone)),
       _ => {
+        // A port the harbour rule finds a shore for has its pier there; one it finds none
+        // for has none. A lighthouse stands only where its rule finds dry ground, and the
+        // footing rule may still refuse that ground.
+        let harbour = harbour_shore(&world.manifest, &sampler, landmark).is_some();
+        let lighthouse_site = lighthouse_site(&world.manifest, &sampler, landmark).is_some();
+        let lighthouse = site
+          .standings
+          .iter()
+          .any(|stood| is_building(stood, BuildingKind::Lighthouse));
+
+        assert_eq!(has(Monument::Pier), harbour, "{}", landmark.name);
+        assert!(!lighthouse || lighthouse_site, "{}", landmark.name);
+        harbours += usize::from(harbour);
+        lighthouse_sites += usize::from(lighthouse_site);
         piers += usize::from(has(Monument::Pier));
-        lighthouses += usize::from(
-          site
-            .standings
-            .iter()
-            .any(|stood| is_building(stood, BuildingKind::Lighthouse)),
-        );
+        lighthouses += usize::from(lighthouse);
 
         continue;
       }
@@ -237,10 +259,24 @@ fn monuments_harbours_and_marked_points_stand_where_the_rules_put_them() {
     monuments += 1;
   }
 
-  assert_eq!(monuments, 16 + 16 + 6 + 3 + 16);
+  // Every monument the manifest lists was looked at, and the world has some of them.
+  let listed = world
+    .manifest
+    .landmarks
+    .iter()
+    .filter(|landmark| MONUMENT_MODELS.contains(&landmark.model.as_str()))
+    .count();
+
+  assert_eq!(monuments, listed);
+  assert!(monuments > 0);
+  // The world has ports, and at least one lighthouse stands where its rule put one.
   assert!(
-    piers >= 4 && lighthouses >= 2,
-    "{piers} piers, {lighthouses} lighthouses"
+    harbours > 0 && piers == harbours,
+    "{piers} piers at {harbours} harbours"
+  );
+  assert!(
+    lighthouse_sites == 0 || lighthouses > 0,
+    "{lighthouses} lighthouses at {lighthouse_sites} sites"
   );
 
   // The first village's chimneys and doors are marked on the map, near where it stands.

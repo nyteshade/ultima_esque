@@ -1,6 +1,8 @@
 //! What one frame shows.
 
 use super::ground_readiness::GroundReadiness;
+use super::lamp::Lamp;
+use super::lit_room::LitRoom;
 use super::scene_air::SceneAir;
 use super::scene_water::SceneWater;
 use crate::camera::Camera;
@@ -37,4 +39,9 @@ pub struct SceneFrame<'frame> {
   pub grass: Option<GrassFocus>,
   /// Whether to wait for the ground.
   pub ground: GroundReadiness,
+  /// The lamps that shine, the nearest to the camera first: flames, street lamps and the
+  /// day at rooms' openings.
+  pub lamps: &'frame [Lamp],
+  /// The insides of the rooms near the camera, the nearest first, which `lamps` name.
+  pub rooms: &'frame [LitRoom],
 }

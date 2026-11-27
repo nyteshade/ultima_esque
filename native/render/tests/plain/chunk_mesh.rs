@@ -21,6 +21,28 @@ const UNIT_TOLERANCE: f32 = 1e-6;
 /// mountains and farmland. Same values as in the README's native section.
 const SCREENSHOT_PLACES: [(u32, u32); 3] = [(213, 199), (504, 40), (420, 365)];
 
+/// Chunks across the map and down it, from the grid the manifest gives.
+fn chunks_across(grid: &ChunkGrid) -> (u32, u32) {
+  let (width, height) = grid.map_tiles();
+
+  (width / grid.chunk_tiles(), height / grid.chunk_tiles())
+}
+
+/// The chunk that holds the world's highest ground: among the steepest on the map, whatever
+/// the map's shape.
+fn highest_chunk(world: &World, grid: &ChunkGrid) -> ChunkCoord {
+  let width = usize::try_from(world.manifest.vertex_width).unwrap();
+  let highest = (0..world.heights.len())
+    .max_by(|a, b| world.heights[*a].total_cmp(&world.heights[*b]))
+    .unwrap();
+  let vertices_per_chunk = usize::try_from(grid.quads_per_side()).unwrap();
+
+  ChunkCoord {
+    cx: u32::try_from(highest % width / vertices_per_chunk).unwrap(),
+    cy: u32::try_from(highest / width / vertices_per_chunk).unwrap(),
+  }
+}
+
 /// The four edges of a chunk's mesh, each as height, normal and colour per vertex.
 struct Edges {
   /// The row along the chunk's north side, west to east.
@@ -124,8 +146,8 @@ fn every_triangle_faces_up_and_every_normal_is_a_unit_vector_pointing_up() {
   let world = meridian();
   let grid = ChunkGrid::new(&world.manifest).unwrap();
   let palette = GroundPalette::new(&world.manifest).unwrap();
-  // The mountains: the steepest ground on the map.
-  let mesh = ChunkMesh::build(world, &grid, &palette, ChunkCoord { cx: 10, cy: 3 }).unwrap();
+  // The mountains: the chunk with the highest ground on the map.
+  let mesh = ChunkMesh::build(world, &grid, &palette, highest_chunk(world, &grid)).unwrap();
   let index = chunk_index(&grid).unwrap();
 
   for triangle in index.chunks(3) {
@@ -161,6 +183,7 @@ fn mesh_heights_equal_the_world_samplers_at_the_three_screenshot_places() {
   let grid = ChunkGrid::new(&world.manifest).unwrap();
   let palette = GroundPalette::new(&world.manifest).unwrap();
   let sampler = WorldSampler::new(world).unwrap();
+  let (wide, high) = chunks_across(&grid);
   let mut compared = 0;
 
   for (tx, ty) in SCREENSHOT_PLACES {
@@ -171,19 +194,19 @@ fn mesh_heights_equal_the_world_samplers_at_the_three_screenshot_places() {
 
     // The chunk the camera is over and the eight round it.
     for (dx, dy) in [
-      (15, 15),
-      (0, 15),
-      (1, 15),
-      (15, 0),
       (0, 0),
       (1, 0),
-      (15, 1),
+      (2, 0),
       (0, 1),
       (1, 1),
+      (2, 1),
+      (0, 2),
+      (1, 2),
+      (2, 2),
     ] {
       let chunk = ChunkCoord {
-        cx: (home.cx + dx) % 16,
-        cy: (home.cy + dy) % 16,
+        cx: (home.cx + wide + dx - 1) % wide,
+        cy: (home.cy + high + dy - 1) % high,
       };
       let mesh = ChunkMesh::build(world, &grid, &palette, chunk).unwrap();
 
@@ -200,6 +223,8 @@ fn over_the_whole_map_heights_equal_the_samplers_and_every_seam_is_closed() {
   let grid = ChunkGrid::new(&world.manifest).unwrap();
   let palette = GroundPalette::new(&world.manifest).unwrap();
   let sampler = WorldSampler::new(world).unwrap();
+  let (wide, high) = chunks_across(&grid);
+  let chunks = usize::try_from(grid.chunk_count()).unwrap();
   let mut compared = 0;
   let mut seams = 0;
   let all: Vec<Edges> = grid
@@ -219,14 +244,14 @@ fn over_the_whole_map_heights_equal_the_samplers_and_every_seam_is_closed() {
     // and the last row.
     let east = &all[grid
       .index_of(ChunkCoord {
-        cx: (chunk.cx + 1) % 16,
+        cx: (chunk.cx + 1) % wide,
         cy: chunk.cy,
       })
       .unwrap()];
     let south = &all[grid
       .index_of(ChunkCoord {
         cx: chunk.cx,
-        cy: (chunk.cy + 1) % 16,
+        cy: (chunk.cy + 1) % high,
       })
       .unwrap()];
 
@@ -235,8 +260,9 @@ fn over_the_whole_map_heights_equal_the_samplers_and_every_seam_is_closed() {
     seams += 2;
   }
 
-  assert_eq!(compared, 256 * CHUNK_VERTICES);
-  assert_eq!(seams, 512);
+  assert_eq!(chunks, usize::try_from(wide * high).unwrap());
+  assert_eq!(compared, chunks * CHUNK_VERTICES);
+  assert_eq!(seams, 2 * chunks);
 }
 
 #[test]

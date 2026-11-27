@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use render::{
-  FrameTimes, Gpu, GroundReadiness, OffscreenTarget, PassTime, PassTimer, SceneFrame, TimedPass,
+  FrameTimes, Gpu, GroundReadiness, OffscreenTarget, PanelCorner, PanelStyle, PassTime, PassTimer,
+  SceneFrame, TextPanel, TimedPass,
 };
 use rules::day_clock::DayClock;
 use rules::tide_height::tide_at;
@@ -22,7 +23,9 @@ use crate::frame_target::{Display, FrameTarget};
 use crate::game_error::GameError;
 use crate::gates::GateSight;
 use crate::grass_focus::grass_focus;
+use crate::hud::PICTURE_SCALE;
 use crate::land::{MoverTurns, land_solids, new_scene, shared_land};
+use crate::lights::RoomLights;
 use crate::main_display::main_display_millihertz;
 use crate::options::Options;
 use crate::standpoint::Standpoint;
@@ -93,6 +96,7 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
   let mut movers = MoverTurns::new(land.clone());
   let mut gates = GateSight::new(&world, land.clone());
   let mut smoke = ChimneySmoke::new(land.clone());
+  let mut lights = RoomLights::new(land.clone());
   let mut scene = new_scene(&gpu, &world, target.shape(), &options.land, land)?;
   // With no window there is no monitor of its own: the main display's rate, unless one is
   // asked. The display is only asked when its answer would be used.
@@ -153,6 +157,12 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
         &mut weather,
         &mut smoke,
       )?;
+      lights.step(
+        &frame.camera,
+        (clock.hour, frame.water.seconds),
+        air.daylight.day,
+        weather.now().conditions.sun,
+      )?;
       let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
       let ovals = gates.frame(&world, &clock, &frame)?;
 
@@ -169,6 +179,8 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
           dark: frame.gate.dark,
           grass: grass_focus(&world, &options.land, &frame)?,
           ground: GroundReadiness::WholeView,
+          lamps: lights.lamps(),
+          rooms: lights.rooms(),
         },
       )?
     }
@@ -202,7 +214,15 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
 
     frame.camera.wrap_into(map_width, map_depth);
     // The overlay is drawn as it is in the window, showing the frame before's time.
-    scene.show_text(&gpu, &[shown.as_str()]);
+    scene.show_text(
+      &gpu,
+      &[TextPanel {
+        lines: vec![shown.clone()],
+        corner: PanelCorner::TopLeft,
+        style: PanelStyle::Readout,
+      }],
+      PICTURE_SCALE,
+    );
 
     let air = weather_frame(
       &world,
@@ -212,6 +232,12 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
       FIXED_STEP_SECONDS,
       &mut weather,
       &mut smoke,
+    )?;
+    lights.step(
+      &frame.camera,
+      (clock.hour, frame.water.seconds),
+      air.daylight.day,
+      weather.now().conditions.sun,
     )?;
     let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
     let ovals = gates.frame(&world, &clock, &frame)?;
@@ -228,6 +254,8 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
         dark: frame.gate.dark,
         grass: grass_focus(&world, &options.land, &frame)?,
         ground: GroundReadiness::AsItComes,
+        lamps: lights.lamps(),
+        rooms: lights.rooms(),
       },
     )?;
 
@@ -257,6 +285,8 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
     };
 
     record.passes(&times);
+    // So is reading back what culling left, after the frame was timed.
+    record.kept(scene.kept_after_culling(&gpu)?);
     record.frame(cpu_seconds, report);
     record.whole_frame(whole_seconds);
 
@@ -280,7 +310,7 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
         report,
       })?;
     }
-    shown = format!("{:.2}", whole_seconds * MILLISECONDS_PER_SECOND);
+    shown = format!("frame    {:.2} ms", whole_seconds * MILLISECONDS_PER_SECOND);
   }
 
   println!(

@@ -74,6 +74,9 @@ impl Scene {
       }
     }
 
+    // What the last frame's surfaces hid is left out of the picture before it is drawn.
+    self.things.cull(encoder);
+
     {
       let mut pass = self.picture_pass(
         encoder,
@@ -119,6 +122,8 @@ impl Scene {
     }
 
     self.occlusion.draw(encoder, &self.frame, timing);
+    // The picture's depth is what the next frame culls by.
+    self.things.remember_surfaces(encoder);
     self.bloom.draw(encoder, timing);
 
     let mut pass = self.output.begin(encoder, target, timing);

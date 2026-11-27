@@ -1,5 +1,7 @@
 //! What preparing one frame did.
 
+use crate::things::THING_LEVELS;
+
 /// What [`crate::Scene::prepare`] did for one frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SceneReport {
@@ -12,6 +14,17 @@ pub struct SceneReport {
   pub chunks_waiting: u32,
   /// Built terrain chunks that were let go this frame, to keep within the budget.
   pub chunks_let_go: u32,
+  /// Built terrain chunks kept, in view or not.
+  pub chunks_held: u32,
+  /// Chunks drawn into the picture from the horizon: those beyond the whole chunks' reach
+  /// that the haze leaves in sight, and those within it still being built.
+  pub horizon_chunks_drawn: u32,
+  /// Bytes the ground holds on the GPU: the whole chunks kept and the horizon.
+  pub ground_bytes: u64,
+  /// Models of things held on the GPU, every level of each.
+  pub models_held: u32,
+  /// Bytes those models take on the GPU.
+  pub model_bytes: u64,
   /// Triangles the picture is drawn from: the ground's chunks in view, everything that
   /// stands on it, the avatar, and the water's surface with its rings and bubbles. What the shadow maps draw is not in it.
   pub triangles_drawn: u64,
@@ -21,6 +34,11 @@ pub struct SceneReport {
   /// Copies of models drawn into the picture: trees, rocks, buildings. A thing changing
   /// its level of detail counts twice while both levels show.
   pub things_drawn: u32,
+  /// Triangles of things in the picture, by the level of detail they were drawn at, 0 the
+  /// finest: where a frame's triangles go.
+  pub thing_triangles_by_level: [u64; THING_LEVELS],
+  /// Copies of models in the picture, by the level they were drawn at.
+  pub things_by_level: [u32; THING_LEVELS],
   /// Copies of models drawn into the shadow maps, all four added up.
   pub shadow_things_drawn: u32,
   /// Triangles the shadow maps draw of those copies. The ground's are not in it.

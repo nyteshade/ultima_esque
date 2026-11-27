@@ -101,6 +101,20 @@ impl Gpu {
     self.device.limits().max_texture_dimension_2d
   }
 
+  /// The name of the graphics API in use, as a player knows it: what the readout's frame
+  /// line ends with, as the browser version's ends with `WebGPU` or `WebGL 2`.
+  #[must_use]
+  pub fn backend_name(&self) -> &'static str {
+    match self.adapter.get_info().backend {
+      wgpu::Backend::Metal => "Metal",
+      wgpu::Backend::Vulkan => "Vulkan",
+      wgpu::Backend::Dx12 => "DirectX 12",
+      wgpu::Backend::Gl => "OpenGL",
+      wgpu::Backend::BrowserWebGpu => "WebGPU",
+      wgpu::Backend::Noop => "no GPU",
+    }
+  }
+
   /// One line naming the adapter, the backend and whether pass times can be measured.
   #[must_use]
   pub fn describe(&self) -> String {

@@ -205,14 +205,15 @@ impl BuildingPlan {
     ])
   }
 
-  /// How the building's walls are laid, or `None` for walls rendered smooth (mud brick)
-  /// or filled between timbers (a frame).
+  /// How the building's walls are laid, or `None` for walls rendered smooth (mud brick),
+  /// filled between timbers (a frame) or of courses too fine to lay one by one (brick,
+  /// whose courses the renderer draws as grain).
   fn bond(&self) -> Option<Bond> {
     match self.materials.build {
       WallBuild::Stone if self.wall_thickness > STONE_HOUSE_WALL => Some(ASHLAR),
       WallBuild::Stone => Some(RUBBLE),
       WallBuild::Timber => Some(BOARDS),
-      WallBuild::Framed | WallBuild::MudBrick => None,
+      WallBuild::Framed | WallBuild::MudBrick | WallBuild::Brick => None,
     }
   }
 

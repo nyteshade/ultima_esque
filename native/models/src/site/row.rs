@@ -3,7 +3,7 @@
 use rules::interiors::climate::Climate;
 
 use crate::building::{
-  BuildingKind, BuildingPlan, BuildingStyle, Footprint, RoomUse, WallRef, WallSide,
+  BuildingKind, BuildingPlan, BuildingStyle, Footprint, RoomUse, WallRef, WallSide, house_way,
 };
 use crate::number::{real, whole};
 
@@ -112,11 +112,14 @@ fn gap_between(before: BuildingKind, after: BuildingKind) -> f64 {
 }
 
 impl SiteBuilder {
-  /// The way one house of a settlement is built: the settlement's walls and roofing,
-  /// in a shade of its own. A settlement is built of what is to hand, one clay and one
-  /// quarry, so a house's colours are looked for among those of the settlement's own
-  /// way of building, and are the settlement's own where none is found.
+  /// The way one house of a settlement is built: the settlement's roofing in a shade of
+  /// its own, under walls built one of the ways its country builds ([`house_way`]),
+  /// picked for its plot. A settlement is built of what is to hand, one clay and one
+  /// quarry, so a house's roof shade is looked for among those of the settlement's own
+  /// way of building, and is the settlement's own where none is found.
   pub(super) fn house_style(&mut self, style: &BuildingStyle, climate: Climate) -> BuildingStyle {
+    let mut shade = *style;
+
     for _ in 0..STYLE_TRIES {
       let own = BuildingStyle::of_climate(climate, self.building_seed());
       let apart: u32 = own
@@ -127,11 +130,13 @@ impl SiteBuilder {
         .sum();
 
       if own.build == style.build && own.cover == style.cover && apart <= SAME_ROOFING {
-        return own;
+        shade = own;
+
+        break;
       }
     }
 
-    *style
+    house_way(&shade, climate, self.building_seed())
   }
 
   /// Draws up one house for a row. `None` for a kind that is not rectangular.

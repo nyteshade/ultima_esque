@@ -1,9 +1,9 @@
 {
+  "description": "A walk on foot through the walled town that comes first by name, laid in the town as the native game stands it (game::town_walk): from just inside the gate up to the town's water, out along the cross street most of the way to the wall, and back to the gate, each leg the shortest clear way between the town's houses, stalls and walls, with the camera low behind the avatar so doors, eaves and lamps pass close by.",
   "kind": "walk",
-  "description": "A walk on foot through the walled town of Calstead, the first town by name, laid in its own frame as the walk was laid through Ulwick on the 5 km map: up its main street from inside the gate to the market square, round it, out along the cross street and back, and down the main street to the gate again, with the camera low behind the avatar so doors, eaves and lamps pass close by.",
+  "mostSeconds": 83.0,
+  "pitchDegrees": -6,
   "running": false,
   "viewWidthTiles": 2,
-  "pitchDegrees": -6,
-  "mostSeconds": 60,
-  "waypointsTiles": [[935.1, 873.5], [932.7, 873.5], [931.3, 874], [931.3, 877.8], [931.3, 874.9], [930.4, 873.5], [931.3, 873], [932.6, 873.5], [934.8, 873.5]]
+  "waypointsTiles": [[541.98, 266.53], [537.33, 266.23], [537.28, 266.18], [537.23, 266.13], [537.08, 266.03], [537.03, 266.03], [536.88, 266.08], [536.83, 266.13], [536.78, 266.13], [536.53, 266.23], [536.48, 266.28], [536.03, 261.78], [535.98, 261.73], [535.78, 261.58], [536.28, 262.53], [536.28, 262.73], [536.53, 265.28], [536.58, 265.28], [537.98, 265.28], [538.13, 265.43], [538.58, 266.48], [538.63, 266.48], [541.98, 266.53]]
 }

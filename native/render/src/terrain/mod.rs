@@ -2,8 +2,14 @@
 //!
 //! - `chunk_coord.rs`: [`ChunkCoord`], which chunk.
 //! - `chunk_grid.rs`: [`ChunkGrid`], the chunk sizes of a world and which chunks are in view.
+//! - `ground_reach.rs`: [`GroundReach`], how far the ground is drawn, and how far of it
+//!   from whole chunks.
 //! - `chunk_placement.rs`: [`ChunkPlacement`], where one chunk is drawn this frame.
 //! - `chunk_mesh.rs`: [`ChunkMesh`], one chunk's vertices, built without a GPU.
+//! - `ground_vertices.rs`: `GroundVertices`, one vertex of the ground as every mesh of it
+//!   is built.
+//! - `horizon_mesh.rs`: [`HorizonMesh`], the whole map at the coarsest level, drawn beyond
+//!   the whole chunks.
 //! - `chunk_builder.rs`: [`ChunkBuilder`], meshes built on other threads.
 //! - `upload_queue.rs`: [`UploadQueue`], finished meshes handed to the GPU a few a frame.
 //! - `chunk_cache.rs`: [`ChunkCache`], the built chunks that are kept, up to a budget.
@@ -32,6 +38,9 @@ mod detail_error;
 mod detail_index;
 mod grain;
 mod ground_glow;
+mod ground_reach;
+mod ground_vertices;
+mod horizon_mesh;
 mod shore_constants;
 mod terrain_renderer;
 mod terrain_vertex;
@@ -51,6 +60,8 @@ pub use grain::{
   SLOPE_GAIN, SLOPE_ZERO, SOIL_GRAIN_TEXELS, detail_map, rock_grain_pixel, sand_grain_pixel,
   slope_byte, soil_grain_pixel,
 };
+pub use ground_reach::GroundReach;
+pub use horizon_mesh::HorizonMesh;
 pub(crate) use terrain_renderer::{PlacedChunk, TerrainRenderer};
 pub use terrain_vertex::TerrainVertex;
 pub use upload_queue::UploadQueue;

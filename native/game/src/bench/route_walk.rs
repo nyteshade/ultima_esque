@@ -1,6 +1,8 @@
 //! The avatar's progress along a walked route.
 
 use std::f64::consts::FRAC_PI_2;
+
+use rules::avatar::{RUN_SPEED, WALK_SPEED};
 use std::sync::Arc;
 
 use rules::avatar::AvatarInput;
@@ -19,7 +21,7 @@ use crate::player::Player;
 /// How close the avatar must come to a waypoint to have reached it, in tiles: half a tile,
 /// so it is on the waypoint's own tile, and well over the longest step a run takes in one
 /// frame (3 tiles a second over 120 frames), so it cannot step across without arriving.
-const ARRIVAL_TILES: f64 = 0.5;
+pub(crate) const ARRIVAL_TILES: f64 = 0.5;
 
 /// The fastest the walk swings the camera round toward the next waypoint, in radians a
 /// second: a quarter turn a second, a brisk but ordinary drag of the mouse. A turn made
@@ -91,6 +93,12 @@ impl RouteWalk {
   #[must_use]
   pub fn route(&self) -> &WalkRoute {
     &self.route
+  }
+
+  /// The avatar walking it, with its camera.
+  #[must_use]
+  pub fn player(&self) -> &Player {
+    &self.player
   }
 
   /// How far the avatar has gone so far, in tiles.
@@ -169,10 +177,23 @@ impl RouteWalk {
     let most = CAMERA_TURN_PER_SECOND * FIXED_STEP_SECONDS;
     let turn = off.sin().atan2(off.cos()).clamp(-most, most);
 
+    // The avatar keeps going while the camera swings round only if the waypoint lies
+    // outside the circle it turns on at full pace (as wide as its pace over the turn's
+    // rate); a waypoint inside it would be circled for ever. Else it stands and turns
+    // first, as a player does who has gone past where they meant to turn.
+    let pace = if self.route.running {
+      RUN_SPEED
+    } else {
+      WALK_SPEED
+    };
+    let turning_radius = pace / CAMERA_TURN_PER_SECOND;
+    let going =
+      leg_length([x, y], [to_x, to_y]) >= 2.0 * turning_radius * off.sin().abs() && off.cos() > 0.0;
+
     self.player.step(
       FIXED_STEP_SECONDS,
       &AvatarInput {
-        intent_y: 1.0,
+        intent_y: if going { 1.0 } else { 0.0 },
         running: self.route.running,
         ..AvatarInput::default()
       },

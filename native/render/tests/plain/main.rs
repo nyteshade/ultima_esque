@@ -1,5 +1,5 @@
 //! Everything in `render` that needs no GPU: chunk coordinates and wrapping, the chunk mesh
-//! against the world sampler, the threads that build meshes, the queue that hands them to the GPU a few a frame, the cache
+//! against the world sampler, the horizon beyond the whole chunks, the threads that build meshes, the queue that hands them to the GPU a few a frame, the cache
 //! that keeps them, the
 //! figure's solids, mesh and joints, the camera and what it sees, overlay text, the ground
 //! each shadow map covers, the weights of the glow's blurs, the parts of a frame that are
@@ -14,6 +14,8 @@
 
 #[cfg(test)]
 mod bloom_kernel;
+#[cfg(test)]
+mod box_distance;
 #[cfg(test)]
 mod camera;
 #[cfg(test)]
@@ -48,6 +50,8 @@ mod grass_fade;
 mod grass_patches;
 #[cfg(test)]
 mod grass_reach;
+#[cfg(test)]
+mod horizon;
 #[cfg(test)]
 mod lighting;
 #[cfg(test)]

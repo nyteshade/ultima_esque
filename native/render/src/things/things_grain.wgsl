@@ -76,3 +76,33 @@ fn grain_of(surface: u32, local: vec3<f32>, normal: vec3<f32>, dx: vec3<f32>, dy
 
   return out;
 }
+
+// The grain of `surface` laid along `along`, the way the part runs at the point in the
+// model's own frame: a board's grain and a log's furrows then follow the part however it
+// leans or lies, up a trunk, along a fallen log or a floor board. The picture's "up" is
+// along the part; the part's own frame takes the place of the model's in `grain_of`, and
+// the slope it answers is turned back. Where the part has no direction (`along` shorter
+// than ALONG_LEAST: none was given, or the point lies between a part with one and a part
+// without), the model's own axes are used.
+fn grain_along(surface: u32, local: vec3<f32>, normal: vec3<f32>, along: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> Grain {
+  let reach = length(along);
+
+  if reach < ALONG_LEAST {
+    return grain_of(surface, local, normal, dx, dy);
+  }
+
+  let run = along / reach;
+  // Any direction square to the part will do; one nearly along the part would make the
+  // cross product short and the frame unsteady, so a part running nearly south or north
+  // takes east.
+  let reference = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(run.z) > ALONG_NEAR_SOUTH);
+  let across = normalize(cross(reference, run));
+  let through = cross(run, across);
+  // Rows: the part's across, along and through.
+  let to_part = transpose(mat3x3<f32>(across, run, through));
+  var grain = grain_of(surface, to_part * local, to_part * normal, to_part * dx, to_part * dy);
+
+  grain.slope = transpose(to_part) * grain.slope;
+
+  return grain;
+}

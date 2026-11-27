@@ -1,6 +1,7 @@
 //! The copies of each model at each level that each view draws this frame.
 
 use crate::shadow::CASCADE_COUNT;
+use crate::things::occlusion::CullRecord;
 use crate::things::placed_thing::ModelId;
 use crate::things::thing_instance::ThingInstance;
 use crate::things::thing_levels::THING_LEVELS;
@@ -32,13 +33,23 @@ pub(super) struct Draw {
   pub(super) count: u32,
 }
 
+/// Whether a view is one of the picture's, whose copies are looked for behind the last
+/// frame's surfaces before they are drawn (`OcclusionCull`).
+pub(super) fn is_culled(view: usize) -> bool {
+  view == PICTURE || view == PICTURE_FADING
+}
+
+/// The ball that holds a copy: its middle relative to the camera's place on the map, in
+/// meters east, above sea level and south, and its radius in meters.
+pub(super) type Ball = [f32; 4];
+
 /// Copies sorted as they are chosen, by view, model and level, so that each model's level
 /// is drawn by one call per view however many chunks its copies stand in.
 #[derive(Default)]
 pub(super) struct Buckets {
-  /// One list per view, model and level, at `(view * models + model) * levels + level`.
-  /// The lists keep their room from frame to frame.
-  lists: Vec<Vec<ThingInstance>>,
+  /// One list per view, model and level, at `(view * models + model) * levels + level`,
+  /// each copy with the ball that holds it. The lists keep their room from frame to frame.
+  lists: Vec<Vec<(ThingInstance, Ball)>>,
   /// How many models the lists have room for.
   models: usize,
   /// The lists that hold something this frame.
@@ -58,9 +69,16 @@ impl Buckets {
     }
   }
 
-  /// Adds one copy of `model` at `level` to `view`. A model or a view there is no room
-  /// for is left out.
-  pub(super) fn push(&mut self, view: usize, model: ModelId, level: u8, copy: ThingInstance) {
+  /// Adds one copy of `model` at `level`, held by `ball`, to `view`. A model or a view
+  /// there is no room for is left out.
+  pub(super) fn push(
+    &mut self,
+    view: usize,
+    model: ModelId,
+    level: u8,
+    copy: ThingInstance,
+    ball: Ball,
+  ) {
     let at = (view * self.models + model.0 as usize) * THING_LEVELS + usize::from(level);
 
     if view < VIEWS
@@ -73,13 +91,21 @@ impl Buckets {
         self.touched.push(u32::try_from(at).unwrap_or(u32::MAX));
       }
 
-      list.push(copy);
+      list.push((copy, ball));
     }
   }
 
-  /// Empties every list into `staged`, one model's level after another, and says what to
-  /// draw for each view.
-  pub(super) fn drain(&mut self, staged: &mut Vec<ThingInstance>, draws: &mut [Vec<Draw>; VIEWS]) {
+  /// Empties every list into `staged`, one model's level after another, says what to draw
+  /// for each view, and for each copy of the picture's views adds a record to `culled`.
+  ///
+  /// The picture's draws are numbered for culling in the order they are drawn: those of
+  /// [`PICTURE`] first, then those of [`PICTURE_FADING`] (`ThingsRenderer::culled_slot`).
+  pub(super) fn drain(
+    &mut self,
+    staged: &mut Vec<ThingInstance>,
+    draws: &mut [Vec<Draw>; VIEWS],
+    culled: &mut Vec<CullRecord>,
+  ) {
     self.touched.sort_unstable();
 
     for at in self.touched.drain(..) {
@@ -95,16 +121,39 @@ impl Buckets {
       // A frame draws far fewer than 2^32 copies, and a store holds far fewer models.
       let count = |length: usize| u32::try_from(length).unwrap_or(u32::MAX);
 
+      let first = count(staged.len());
+      // Every list of PICTURE comes before any of PICTURE_FADING, as `at` grows with the view.
+      let slot = count(
+        draws.get(PICTURE).map_or(0, Vec::len)
+          + if view == PICTURE_FADING {
+            draws.get(PICTURE_FADING).map_or(0, Vec::len)
+          } else {
+            0
+          },
+      );
+
+      if is_culled(view) {
+        for (at, (_, ball)) in (first..).zip(list.iter()) {
+          culled.push(CullRecord {
+            ball: *ball,
+            first,
+            draw: slot,
+            source: at,
+            unused: 0,
+          });
+        }
+      }
+
       if let Some(draws) = draws.get_mut(view) {
         draws.push(Draw {
           model: ModelId(count(model)),
           level: u8::try_from(level).unwrap_or(0),
-          first: count(staged.len()),
+          first,
           count: count(list.len()),
         });
       }
 
-      staged.append(list);
+      staged.extend(list.drain(..).map(|(copy, _)| copy));
     }
   }
 }

@@ -8,7 +8,7 @@ use super::surface_grain::{
   GRAIN_FLAT_SLOPE, GRAIN_RELIEF_METERS, GRAIN_SLOPE_GAIN, GRAIN_TEXELS, grain_span, has_grain,
 };
 use super::thing_levels::{GONE_BELOW_PIXELS, WHOLE_FROM_PIXELS};
-use super::thing_vertex::BRIGHTEST_COLOR;
+use super::thing_vertex::{BRIGHTEST_COLOR, BYTE_VALUES, SEVEN_BITS};
 use crate::narrow::narrow;
 use crate::post::noise_constants;
 use crate::shader_source::WgslConstant;
@@ -75,6 +75,8 @@ pub(super) fn wind_constants() -> Vec<WgslConstant> {
     WgslConstant::F32("FLUTTER_IN_STILL_AIR", FLUTTER_IN_STILL_AIR),
     WgslConstant::Vec2("WIND_HEADING", wind_heading()),
     WgslConstant::F32("BRIGHTEST_COLOR", BRIGHTEST_COLOR),
+    WgslConstant::F32("SIGNED_BYTE_WHOLE", SEVEN_BITS),
+    WgslConstant::F32("BYTE_VALUES", BYTE_VALUES),
   ]
 }
 
@@ -92,7 +94,12 @@ pub(super) fn surface_constants() -> Vec<WgslConstant> {
     WgslConstant::U32("SURFACE_GLASS", id(Surface::Glass)),
     WgslConstant::U32("SURFACE_LIT_GLASS", id(Surface::LitGlass)),
     WgslConstant::U32("SURFACE_GLOW", id(Surface::Glow)),
-    WgslConstant::U32("SURFACE_TILE", id(Surface::Tile)),
+    WgslConstant::Floats(
+      "SURFACE_WETS",
+      Surface::ALL
+        .map(|surface| if surface.wets_in_rain() { 1.0 } else { 0.0 })
+        .to_vec(),
+    ),
     WgslConstant::Vec3(
       "FLAME_COLOR",
       rules::color::srgb_to_linear(FLAME).map(narrow),
@@ -119,6 +126,17 @@ const GRAIN_SIDE_SHARPNESS: f32 = 4.0;
 /// it, so most surfaces read one picture, not three.
 const GRAIN_LEAST_SHARE: f32 = 0.02;
 
+/// The way a part runs, as it reaches a pixel, is taken as a direction only when at least
+/// this long, in meters of its one: packed it is one to within half a step of a byte, and
+/// along one part it stays so; only between a part with a direction and one without does
+/// it shrink, and under half of one the point is more the part without.
+const ALONG_LEAST: f32 = 0.5;
+
+/// A part running within this of south or north (the south part of its direction, of one)
+/// takes east, not south, as the direction its frame is crossed with: the cross product
+/// is then never shorter than 0.43 of one, the sine of the 25 degrees this leaves.
+const ALONG_NEAR_SOUTH: f32 = 0.9;
+
 /// The figures things_grain.wgsl lays the grain on by.
 fn grain_constants() -> Vec<WgslConstant> {
   vec![
@@ -135,5 +153,7 @@ fn grain_constants() -> Vec<WgslConstant> {
     WgslConstant::F32("GRAIN_RELIEF_METERS", narrow(GRAIN_RELIEF_METERS)),
     WgslConstant::F32("GRAIN_SIDE_SHARPNESS", GRAIN_SIDE_SHARPNESS),
     WgslConstant::F32("GRAIN_LEAST_SHARE", GRAIN_LEAST_SHARE),
+    WgslConstant::F32("ALONG_LEAST", ALONG_LEAST),
+    WgslConstant::F32("ALONG_NEAR_SOUTH", ALONG_NEAR_SOUTH),
   ]
 }

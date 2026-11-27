@@ -118,7 +118,7 @@ impl BuildingPlan {
       } else {
         self.materials.boards
       };
-      let flagged = paint.surface != Surface::Wood;
+      let flagged = paint.surface != Surface::BoardFloor;
       // Boards run the long way of the building; the sheet's "up" is across them.
       let long_x = east - west >= south - north;
       let (run, rise) = if long_x {

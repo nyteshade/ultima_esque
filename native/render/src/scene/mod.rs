@@ -13,6 +13,9 @@
 //! - `glossy.wgsl`: how a surface with a sheen is; `gloss.rs`: `gloss_constants`, the
 //!   figures of it; `dfg_table.rs`: the table of what such a surface mirrors.
 //! - `light.rs`: `Light`, the light a surface sends back.
+//! - `lamp.rs`: [`Lamp`], a light that is neither the sun nor the sky; `lit_room.rs`:
+//!   [`LitRoom`], the inside of a room as the light sees it; `light_list.rs`: `LightList`,
+//!   the frame's lamps and rooms on the GPU.
 //! - `hdr_target.rs`: `HdrTarget`, the picture before the tone curve.
 //! - `depth_buffer.rs`: `DepthBuffer`, which keeps near ground in front of far ground.
 
@@ -23,7 +26,10 @@ mod frame_uniform;
 mod gloss;
 mod ground_readiness;
 mod hdr_target;
+mod lamp;
 mod light;
+mod light_list;
+mod lit_room;
 mod scene;
 mod scene_air;
 mod scene_frame;
@@ -36,6 +42,9 @@ pub(crate) use frame_uniform::{FRAME_WGSL, FrameUniform, GLOSSY_WGSL, LIT_WGSL};
 pub(crate) use gloss::gloss_constants;
 pub use ground_readiness::GroundReadiness;
 pub(crate) use hdr_target::HdrTarget;
+pub use lamp::Lamp;
+pub use light_list::{MOST_LAMPS, MOST_ROOMS};
+pub use lit_room::LitRoom;
 pub use scene::Scene;
 pub use scene_air::SceneAir;
 pub use scene_frame::SceneFrame;

@@ -44,7 +44,8 @@ impl HeldKeys {
       | Key::ZoomMiddle
       | Key::ZoomFar
       | Key::FirstPerson
-      | Key::FreeCamera => return,
+      | Key::FreeCamera
+      | Key::HideText => return,
     };
 
     *slot = down;

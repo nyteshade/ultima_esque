@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use render::{Gpu, GroundReadiness, LooseThing, OffscreenTarget, SceneFrame, SceneReport};
 use rules::day_clock::DayClock;
@@ -12,12 +13,15 @@ use crate::bench::{BenchFrame, FrameWater};
 use crate::game_error::GameError;
 use crate::gates::{GateFrame, GateSight};
 use crate::grass_focus::grass_focus;
+use crate::hud::{GameHud, HudFacts, PICTURE_SCALE};
 use crate::land::{
   MoverTurns, at_landmark, land_solids, list_landmarks, model_view, new_scene, shared_land,
 };
+use crate::lights::RoomLights;
 use crate::options::{Options, ViewKind};
 use crate::picture::Picture;
 use crate::player::{pose_for_picture, start_player};
+use crate::sound::inside_building;
 use crate::standpoint::Standpoint;
 use crate::starting_camera::starting_camera;
 use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
@@ -25,6 +29,9 @@ use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
 /// Size of a screenshot when `--size` is not given, in pixels: full HD, large enough to judge
 /// the ground by and small enough to read at a glance.
 const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
+
+/// Milliseconds in a second, for the readout's frame time.
+const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
 /// What [`picture`] hands back: the GPU and the target the frame was drawn into, and what
 /// drawing it took.
@@ -44,47 +51,81 @@ struct Drawn {
 fn draw(options: &Options) -> Result<Drawn, GameError> {
   let world = Arc::new(World::load(&options.world)?);
   // `--landmark NAME` is `--at` and `--yaw` worked out from the world.
-  let located = at_landmark(options, &world)?;
-  let options = &located;
-  let (width, height) = options.size.unwrap_or(DEFAULT_SIZE);
+  let mut located = at_landmark(options, &world)?;
+  let (width, height) = located.size.unwrap_or(DEFAULT_SIZE);
   let gpu = Gpu::offscreen()?;
   let target = OffscreenTarget::new(&gpu, width, height)?;
   let aspect = target.shape().aspect();
-  let alone = model_view(options, &world)?;
+  let alone = model_view(&located, &world)?;
   // One land for the picture and for the avatar: what is drawn is what stops it.
-  let land = shared_land(&world, &options.land);
+  let land = shared_land(&world, &located.land);
+
+  // `--inside KIND`: the avatar stands in the largest ground-floor room of the nearest
+  // building of that kind, as `--render-sound` sets it down.
+  if let Some(kind) = located.sound.inside {
+    let (x, y) = located.at.unwrap_or((0.0, 0.0));
+    let room = match &land {
+      Some(land) => inside_building(land, kind, x, y)?,
+      None => None,
+    };
+
+    located.at = Some(room.ok_or_else(|| {
+      GameError::Argument(format!(
+        "--inside {}: no such building near {x},{y} on the land (or the land is --bare)",
+        kind.name()
+      ))
+    })?);
+  }
+
+  let options = &located;
   // How far open the doors the avatar has come up to stand.
   let mut doors = Vec::new();
-  let view = match (&alone, options.view.unwrap_or(ViewKind::Fly)) {
+  let tile = world.manifest.tile_size_meters;
+  // The view, and what the readout says of whoever it follows: a camera standing still
+  // where none is followed.
+  let (view, facts) = match (&alone, options.view.unwrap_or(ViewKind::Fly)) {
     // A model looked at alone brings its own camera.
-    (Some(alone), _) => BenchFrame {
-      camera: alone.camera,
-      figure: None,
-      follows: None,
-      water: FrameWater::unmarked(0.0, tide_at(options.hour)),
-      gate: GateFrame::default(),
-    },
-    (None, ViewKind::Fly) => BenchFrame {
-      camera: starting_camera(options, &world)?,
-      figure: None,
-      follows: None,
-      // The free camera's picture is of the first moment: the water has not yet moved.
-      water: FrameWater::unmarked(0.0, tide_at(options.hour)),
-      gate: GateFrame::default(),
-    },
+    (Some(alone), _) => (
+      BenchFrame {
+        camera: alone.camera,
+        figure: None,
+        follows: None,
+        water: FrameWater::unmarked(0.0, tide_at(options.hour)),
+        gate: GateFrame::default(),
+      },
+      HudFacts::of_camera(&alone.camera, 0.0, tile, aspect),
+    ),
+    (None, ViewKind::Fly) => {
+      let camera = starting_camera(options, &world)?;
+
+      (
+        BenchFrame {
+          camera,
+          figure: None,
+          follows: None,
+          // The free camera's picture is of the first moment: the water has not yet moved.
+          water: FrameWater::unmarked(0.0, tide_at(options.hour)),
+          gate: GateFrame::default(),
+        },
+        HudFacts::of_camera(&camera, 0.0, tile, aspect),
+      )
+    }
     (None, ViewKind::Third | ViewKind::First) => {
       let mut player = start_player(options, &world, land_solids(&world, land.as_ref()), aspect)?;
 
       pose_for_picture(&mut player, options)?;
       doors = player.doors_open();
 
-      BenchFrame {
-        camera: player.camera(),
-        figure: player.figure(),
-        follows: Some(player.followed()),
-        water: player.water(),
-        gate: player.gate().clone(),
-      }
+      (
+        BenchFrame {
+          camera: player.camera(),
+          figure: player.figure(),
+          follows: Some(player.followed()),
+          water: player.water(),
+          gate: player.gate().clone(),
+        },
+        HudFacts::of_player(&player),
+      )
     }
   };
   let clock = DayClock::at_hour(options.hour);
@@ -102,6 +143,14 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   )?;
 
   let air = weather_frame(&world, &clock, &view, aspect, 0.0, &mut weather, &mut smoke)?;
+  let mut lights = RoomLights::new(land.clone());
+
+  lights.step(
+    &view.camera,
+    (options.hour, view.water.seconds),
+    air.daylight.day,
+    weather.now().conditions.sun,
+  )?;
   let mut movers = MoverTurns::new(land.clone());
   let ovals = GateSight::new(&world, land.clone()).frame(&world, &clock, &view)?;
 
@@ -119,23 +168,56 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     scene.add_model(&gpu, alone.id, &alone.chain)?;
   }
 
-  let report = scene.prepare(
-    &gpu,
-    &SceneFrame {
-      camera: &view.camera,
-      air: &air,
-      water: &view.water.drawn(weather.surface()),
-      weather: &weather.scene(&air, &view.camera, &world.manifest, smoke.scene()),
-      figure: view.figure.as_ref(),
-      loose: &loose,
-      gates: &ovals,
-      dark: view.gate.dark,
-      grass: grass_focus(&world, &options.land, &view)?,
-      ground: GroundReadiness::WholeView,
-    },
-  )?;
+  let water = view.water.drawn(weather.surface());
+  let scene_weather = weather.scene(&air, &view.camera, &world.manifest, smoke.scene());
+  let frame = SceneFrame {
+    camera: &view.camera,
+    air: &air,
+    water: &water,
+    weather: &scene_weather,
+    figure: view.figure.as_ref(),
+    loose: &loose,
+    gates: &ovals,
+    dark: view.gate.dark,
+    grass: grass_focus(&world, &options.land, &view)?,
+    ground: GroundReadiness::WholeView,
+    lamps: lights.lamps(),
+    rooms: lights.rooms(),
+  };
+  let report = scene.prepare(&gpu, &frame)?;
 
   target.draw(&gpu, &scene, None)?;
+
+  if options.hud {
+    let mut hud = GameHud::new(&world, gpu.backend_name());
+    // The readout's frame time is that of an ordinary frame of this view: prepared again
+    // now that the ground is built and the GPU brought up to speed, drawn, and waited for,
+    // as the bench with no window times its frames after its first view.
+    target.warm_up(&gpu, &scene)?;
+
+    let began = Instant::now();
+
+    scene.prepare(
+      &gpu,
+      &SceneFrame {
+        ground: GroundReadiness::AsItComes,
+        ..frame
+      },
+    )?;
+    target.draw(&gpu, &scene, None)?;
+    gpu.wait()?;
+    hud.write_now(
+      &world,
+      began.elapsed().as_secs_f64() * MILLISECONDS_PER_SECOND,
+      &facts,
+      weather.name(),
+      options.hour,
+      &view.gate.notice,
+    )?;
+    scene.show_text(&gpu, &hud.panels(), PICTURE_SCALE);
+    target.draw(&gpu, &scene, None)?;
+  }
+
   println!("{}", weather.describe());
 
   Ok(Drawn {
