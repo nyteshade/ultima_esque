@@ -41,6 +41,8 @@ mod daylight;
 #[cfg(test)]
 mod dry_ground;
 #[cfg(test)]
+mod flash_light;
+#[cfg(test)]
 mod grass;
 #[cfg(test)]
 mod ground_color;
