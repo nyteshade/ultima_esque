@@ -7,7 +7,7 @@
 // all. Imported by relative paths, so this file loads under Node and the rule can be
 // tested there. `native/rules/src/harbour_fittings/` is the same rule in Rust.
 
-import { lightkeeperOf } from './bystanders.js'
+import { ANGLER_ACROSS, ANGLER_SHORT_OF_END, lightkeeperOf } from './bystanders.js'
 import {
   harbourShore, LIGHTHOUSE_ALONG, LIGHTHOUSE_BACK, lighthouseSite, PIER_LENGTH,
 } from './harbour-site.js'
@@ -18,7 +18,7 @@ import {
  */
 
 /** Where the angler stands, near the end of the pier, and what the angler wears. */
-export const ANGLER_AT = { x: -0.55, y: 0.71, z: PIER_LENGTH - 0.9 }
+export const ANGLER_AT = { x: ANGLER_ACROSS, y: 0.71, z: PIER_LENGTH - ANGLER_SHORT_OF_END }
 export const ANGLER_LOOK = { tunic: '#5a6a4a', hose: '#4a3f34', cloak: '#6a5a3a', hat: 'straw' }
 
 /**

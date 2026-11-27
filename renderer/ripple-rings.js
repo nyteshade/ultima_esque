@@ -30,6 +30,16 @@ export const RING_BAND = 0.9
 /** How many straight sides a ring is drawn with. */
 export const RING_SIDES = 28
 
+/** The share of its full size a ring has when it starts, and the share it grows by. */
+const STARTING_SHARE = 0.15
+const GROWING_SHARE = 0.85
+
+/** How bright a ring is as it starts: what it adds to each colour of the picture. */
+const STARTING_GLOW = 0.3
+
+/** The glow falls with the life left raised to this power, so a ring fades fastest at first. */
+const FADING_POWER = 1.5
+
 /**
  * @typedef {object} ShownRing
  * @property {number} x - Middle of the ring, in meters east.
@@ -47,7 +57,7 @@ export const RING_SIDES = 28
  * @returns {number} Its outer radius, in meters.
  */
 export function ringRadius(size, spread) {
-  return size * (0.15 + 0.85 * Math.sqrt(spread)) / 2
+  return size * (STARTING_SHARE + GROWING_SHARE * Math.sqrt(spread)) / 2
 }
 
 /**
@@ -57,7 +67,7 @@ export function ringRadius(size, spread) {
  * @returns {number} What it adds to each colour of the picture, from 0.3 down to 0.
  */
 export function ringGlow(spread) {
-  return 0.3 * (1 - spread) ** 1.5
+  return STARTING_GLOW * (1 - spread) ** FADING_POWER
 }
 
 /**

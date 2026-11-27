@@ -5,6 +5,10 @@ import {
   BUBBLE_COLOR, BUBBLE_COUNT, BUBBLE_OPACITY, BUBBLE_ROUGHNESS, createBubbleStream,
 } from './bubble-stream.js'
 
+/** Faces round a bubble, and rings of faces from its top to its bottom. */
+const FACES_ROUND = 8
+const RINGS_DOWN = 6
+
 /**
  * Creates the bubbles a diver breathes out: each leaves the diver's head, wobbles its
  * way up, swelling as it rises, and is gone when it reaches the surface. Where each
@@ -22,7 +26,7 @@ import {
  */
 export function createBubbles(scene, surface, sea, map) {
   const mesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 8, 6),
+    new THREE.SphereGeometry(1, FACES_ROUND, RINGS_DOWN),
     new THREE.MeshStandardMaterial({
       color: BUBBLE_COLOR,
       roughness: BUBBLE_ROUGHNESS,
