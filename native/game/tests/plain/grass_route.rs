@@ -12,6 +12,7 @@ use rules::grass::BLADE_HEIGHT;
 use world::WorldSampler;
 
 use super::meridian::meridian;
+use super::walked_route::WalkedRoute;
 
 /// Width over height of the display this is built on, 3456 by 2234.
 const ASPECT: f64 = 3456.0 / 2234.0;
@@ -48,8 +49,10 @@ fn following(x_tiles: f64, y_tiles: f64, above: f64) -> BenchFrame {
       y_tiles,
       altitude_meters: ground + above,
       distance_meters: 30.0,
+      indoors: false,
     }),
     water: FrameWater::unmarked(0.0, MEAN_TIDE),
+    gate: game::GateFrame::default(),
   }
 }
 
@@ -82,11 +85,26 @@ fn the_meadow_runs_reach_every_waypoint_through_grass_grain_and_scrub() {
 
     assert_eq!(
       pilot.summary(),
-      "a run of 63.2 tiles that reached 7 of 7 waypoints",
+      "a run of 63.3 tiles that reached 15 of 15 waypoints",
       "{file}"
     );
     // From the meadow south-east of the keep to the scrub before the town and back.
-    assert!(west < 386.5 && east > 413.0, "{file}: {west} to {east}");
+    assert!(west < 389.5 && east > 413.0, "{file}: {west} to {east}");
+
+    // Mostly over grass, with a stated share through standing grain (farmland, between
+    // the hedges of two fields) and through scrub.
+    let walked = WalkedRoute::of(file);
+    let (grass, grain, scrub) = (
+      walked.share_on("grass"),
+      walked.share_on("farmland"),
+      walked.share_on("scrub"),
+    );
+
+    assert_eq!(walked.summary, pilot.summary());
+    assert!(
+      grass > 0.5 && grain > 0.12 && scrub > 0.15,
+      "{file}: {grass} grass, {grain} grain, {scrub} scrub"
+    );
     assert!(frames > 2000 && frames < 4800, "{file}: {frames} frames");
   }
 }

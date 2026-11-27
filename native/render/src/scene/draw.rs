@@ -53,7 +53,7 @@ impl Scene {
   }
 
   /// Records every pass of the frame into `encoder`, ending with the one that draws into
-  /// `target`: the four shadow maps; the ground, what stands on it, the avatar, the sky and the water as
+  /// `target`: the four shadow maps; the ground, what stands on it, the avatar, the sky, the gates and the water as
   /// light, in one pass; soft shadow and glow; then the picture for the screen with the
   /// overlay over it. Each part
   /// is timed when `timing` is given (see `PassTimer`). `target` must be a view of the
@@ -91,10 +91,31 @@ impl Scene {
       // the water's own colour.
       if !self.under_sea {
         self.sky.draw(&mut pass);
+        // The aurora, shooting stars, the bolt and the rainbow, behind whatever is laid
+        // over the sky later.
+        self.weather.draw_sky(&mut pass);
       }
 
-      // Last, since it is see-through: the bed, the avatar and the sky show through it.
+      // The gates are light added to what is there, the sky too. Neither they nor the water
+      // write depth, so whichever is nearer the eye is drawn last. A gate stands on dry
+      // land: from above the sea no water lies between it and the eye, and the sea beyond
+      // it must not be laid over its light; from under the sea the surface is always
+      // between, and dims it.
+      if self.under_sea {
+        self.gates.draw(&mut pass);
+      }
+
+      // After everything solid, since it is see-through: the bed, the avatar and the sky
+      // show through it.
       self.water.draw(&mut pass, &self.sea);
+
+      if !self.under_sea {
+        self.gates.draw(&mut pass);
+      }
+
+      // Last, laid over everything else: the clouds, which seen from above lie over the
+      // sea; chimney smoke; and the rain, nearest the eye of all.
+      self.weather.draw_over(&mut pass);
     }
 
     self.occlusion.draw(encoder, &self.frame, timing);

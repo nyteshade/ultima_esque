@@ -10,4 +10,5 @@ mod mesh_buffers;
 mod pipelines;
 mod water_renderer;
 
+pub(crate) use mesh_buffers::MeshBuffers;
 pub(crate) use water_renderer::WaterRenderer;

@@ -1,6 +1,6 @@
 //! How much of a patch's clumps a frame can show at most.
 
-use rules::grass::CELL;
+use rules::grass::GrassCell;
 use world::js_number::{hypot, hypot3};
 
 use super::blade_pixels::{blade_pixels, seen_share};
@@ -26,7 +26,8 @@ fn outside(at: f64, low: f64, high: f64) -> f64 {
   (low - at).max(at - high).max(0.0)
 }
 
-/// The most the cover shows of itself anywhere in the patch `patch` in one frame, 0–1:
+/// The most the cover shows of itself anywhere in the patch `patch` in one frame, 0–1, on
+/// a map whose cells are of the size `cell`:
 /// its fade (`cover_fade`) at the corner of the patch nearest the focus, or less where
 /// even there a blade `widest_meters` wide would be too narrow on screen to show. The
 /// patch's roots lie from `low` to `high` meters above sea level.
@@ -37,23 +38,25 @@ fn outside(at: f64, low: f64, high: f64) -> f64 {
 #[must_use]
 pub fn cell_share(
   (tier, key): PatchKey,
+  cell: GrassCell,
   low: f64,
   high: f64,
   widest_meters: f64,
   sight: &CellSight,
 ) -> f64 {
-  let [west, north] = key.map(|number| f64::from(number) * CELL);
-  let side = tier.span_meters();
+  let [column, row] = key.map(f64::from);
+  let [west, north] = [column * cell.width, row * cell.depth];
+  let [wide, deep] = tier.span_meters(cell);
   let [focus_east, focus_south] = sight.focus;
   let [eye_east, eye_height, eye_south] = sight.eye;
   let from_focus = hypot(
-    outside(focus_east, west, west + side),
-    outside(focus_south, north, north + side),
+    outside(focus_east, west, west + wide),
+    outside(focus_south, north, north + deep),
   );
   let from_eye = hypot3(
-    outside(eye_east, west, west + side),
+    outside(eye_east, west, west + wide),
     outside(eye_height, low, high),
-    outside(eye_south, north, north + side),
+    outside(eye_south, north, north + deep),
   );
   let fade = cover_fade(from_focus);
 

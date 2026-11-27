@@ -59,3 +59,30 @@ fn sun_reaching(position: vec3<f32>, normal: vec3<f32>) -> f32 {
   // What no map holds is in the open.
   return through + unanswered;
 }
+
+// How much of the daylight reaches a point under the clouds, 0-1: a multiplier for the light
+// it sends back. `cloudShade` of the browser version's cloud-shade.js, in the arithmetic of
+// `cloud_shadow_light` in rules::weather: the cloud map looked up where the line toward
+// the sun meets the cloud layer, so each cloud's shadow lies along the sunlight from it and
+// crosses the land as the cloud drifts. A point at or above the layer has no cloud over it.
+// `position` is relative to the camera's place on the map.
+//
+// Read at a level of the map's smaller copies chosen by how much ground a pixel covers
+// there, not by the GPU from neighbouring pixels: this is called below the haze's early
+// return, where neighbouring pixels need not be shaded together.
+fn cloud_light(position: vec3<f32>) -> f32 {
+  let above = frame.cloud_shade.w - position.y;
+
+  if above <= 0.0 || frame.cloud_shade.z <= 0.0 {
+    return 1.0;
+  }
+
+  let under = position.xz + frame.cloud_reach.xy * above;
+  // How many meters one pixel spans this far from the eye, and how many texels that is.
+  let pixel_meters = distance(position, frame.camera_position.xyz) * 2.0 * frame.lens.y
+    / frame.viewport.y;
+  let texels = pixel_meters * abs(frame.cloud_place.z) * f32(textureDimensions(cloud_map).x);
+  let thick = textureSampleLevel(cloud_map, cloud_sampler, cloud_map_at(under), log2(max(texels, 1.0))).a;
+
+  return 1.0 - smoothstep(frame.cloud_shade.x, frame.cloud_shade.y, thick) * frame.cloud_shade.z;
+}

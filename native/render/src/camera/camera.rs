@@ -10,10 +10,13 @@ use crate::narrow::narrow;
 /// The view's vertical field, in degrees. Same value as the `PerspectiveCamera` in camera.js.
 const FIELD_OF_VIEW_DEGREES: f64 = 45.0;
 
-/// Nearest distance that is drawn, in meters. Same value as the camera's near plane in
-/// camera.js. There is no far limit: depth runs from 1 here to 0 at infinity (reversed), which
-/// keeps its precision even over the whole map.
-pub(crate) const NEAR_METERS: f64 = 0.5;
+/// Nearest distance that is drawn, in meters: a hand's breadth. The browser version's 0.5
+/// (camera.js) suited a camera that never came indoors; inside a room the camera stands
+/// within half a meter of a wall or a door frame, and anything nearer than this distance is
+/// cut open. There is no far limit: depth runs from 1 here to 0 at infinity (reversed) in a
+/// 32-bit float, whose steps shrink with the depth itself, so a nearer start costs the far
+/// ground no precision.
+pub(crate) const NEAR_METERS: f64 = 0.1;
 
 /// A camera that flies freely over the map.
 ///

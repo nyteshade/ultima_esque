@@ -2,7 +2,7 @@
 # docs/rust-guidelines.md for the rules the code follows.
 [workspace]
 resolver = "3"
-members = ["world", "rules", "models", "render", "game", "fixture_support"]
+members = ["world", "rules", "models", "render", "game", "fixture_support", "sound"]
 
 [workspace.package]
 version = "0.1.0"
@@ -45,6 +45,13 @@ png = "0.18.1"
 # Vectors and 4x4 matrices for the camera. In 0.34 the projection and view constructors are in
 # its `camera` module.
 glam = "0.34.3"
+# The generated soundscape: the synthesiser and mixer that play the audio rules, and the
+# audio device they play through. Named by game.
+sound = { path = "sound" }
+# The audio device: opens the default output (CoreAudio on macOS, WASAPI on Windows, ALSA on
+# Linux) and calls the mixer for each buffer. Named only by sound. 0.18 returns every stream
+# paused and reports all failures as one `Error` with a `kind()`.
+cpal = "0.18.2"
 # The command line is parsed by hand in game/src/options: about a dozen flags do not justify
 # a parser crate and its dependency tree.
 

@@ -93,9 +93,7 @@ impl DoorSwings {
   ) -> Option<SolidHit> {
     doors
       .iter()
-      .filter(|door| {
-        eased(self.through.get(&door.key).copied().unwrap_or(0.0)) < CLEAR_FROM
-      })
+      .filter(|door| eased(self.through.get(&door.key).copied().unwrap_or(0.0)) < CLEAR_FROM)
       .map(|door| SolidOutline {
         collider: door.leaf,
         thing: None,

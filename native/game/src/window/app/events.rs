@@ -13,6 +13,7 @@ use super::app::App;
 use super::frame::FrameOutcome;
 use crate::window::controls::Key;
 use crate::window::fly_controls::FlyKey;
+use crate::window::mouse::MouseCue;
 use crate::window::pilot::Pilot;
 use crate::window::player_pilot::WHEEL_PIXELS_PER_LINE;
 use crate::window::window_session::WindowSession;
@@ -68,20 +69,18 @@ impl ApplicationHandler for App {
       return;
     }
 
-    let grab = matches!(self.pilot, Pilot::Player(_));
-
     match WindowSession::open(
       event_loop,
       &self.options,
       Arc::clone(&self.world),
       self.land.clone(),
-      grab,
     ) {
       Ok(session) => {
         self.pilot.resize(session.surface.shape().aspect());
         session.window.request_redraw();
         self.session = Some(session);
         self.opened = Some(Instant::now());
+        self.say_focus("window opened");
       }
       Err(error) => self.fail(event_loop, error),
     }
@@ -102,16 +101,22 @@ impl ApplicationHandler for App {
     };
 
     match event {
-      WindowEvent::CloseRequested
-      | WindowEvent::KeyboardInput {
+      WindowEvent::CloseRequested => event_loop.exit(),
+      // The first Escape lets the mouse go, the second quits; held down, it is one press.
+      WindowEvent::KeyboardInput {
         event:
           KeyEvent {
             physical_key: PhysicalKey::Code(KeyCode::Escape),
             state: ElementState::Pressed,
+            repeat,
             ..
           },
         ..
-      } => event_loop.exit(),
+      } => {
+        if !repeat {
+          self.mouse_cue(event_loop, MouseCue::Escape);
+        }
+      }
       WindowEvent::KeyboardInput {
         event:
           KeyEvent {
@@ -135,6 +140,20 @@ impl ApplicationHandler for App {
       WindowEvent::Focused(false) => {
         if let Pilot::Player(player) = &mut self.pilot {
           player.release_all();
+        }
+
+        self.say_focus("focus lost");
+        self.mouse_cue(event_loop, MouseCue::FocusLost);
+      }
+      WindowEvent::Focused(true) => {
+        self.say_focus("focus gained");
+        self.mouse_cue(event_loop, MouseCue::FocusGained);
+      }
+      // Every click in the window ends here, so none falls through to anything else. A
+      // button coming up is used up too, and asks for nothing.
+      WindowEvent::MouseInput { state, .. } => {
+        if state == ElementState::Pressed {
+          self.mouse_cue(event_loop, MouseCue::Click);
         }
       }
       WindowEvent::MouseWheel { delta, .. } => {
@@ -174,8 +193,13 @@ impl ApplicationHandler for App {
   }
 
   /// Raw input, not tied to a window. `MouseMotion` is unaccelerated mouse movement and keeps
-  /// arriving while the cursor is locked.
+  /// arriving while the cursor is locked, and also while the mouse is the desktop's (after
+  /// Escape, or with another window in front), when it must turn nothing.
   fn device_event(&mut self, _event_loop: &ActiveEventLoop, _device: DeviceId, event: DeviceEvent) {
+    if !self.mouse.held() {
+      return;
+    }
+
     if let (
       Pilot::Player(player),
       DeviceEvent::MouseMotion {

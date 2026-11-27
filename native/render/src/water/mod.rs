@@ -20,7 +20,8 @@
 //!   which every shader that includes `sea.wgsl` reads.
 //! - `water_constants.rs`: `water_constants`, `ring_constants` and `bubble_constants`, the
 //!   other fixed figures of `rules` as the water's shaders read them.
-//! - `instance_buffer.rs`: `InstanceBuffer`, a frame's rings or bubbles on the GPU.
+//! - `instance_buffer.rs`: `InstanceBuffer`, a frame's rings or bubbles on the GPU (the
+//!   gates' ovals are kept in one too).
 //! - `water_renderer/`, `water.wgsl`, `bubbles.wgsl` and `rings.wgsl`: `WaterRenderer`, the
 //!   pass that draws all three.
 
@@ -41,6 +42,7 @@ mod water_renderer;
 
 pub use bubble_instance::BubbleInstance;
 pub use bubble_mesh::BubbleMesh;
+pub(crate) use instance_buffer::InstanceBuffer;
 pub use mip_chain::mip_chain;
 pub(crate) use painted_texture::painted_texture;
 pub use ring_instance::RingInstance;
@@ -49,4 +51,4 @@ pub(crate) use sea_constants::sea_constants;
 pub use sea_figures::SeaFigures;
 pub(crate) use sea_group::{SEA_WGSL, SeaGroup};
 pub use water_mesh::WaterMesh;
-pub(crate) use water_renderer::WaterRenderer;
+pub(crate) use water_renderer::{MeshBuffers, WaterRenderer};

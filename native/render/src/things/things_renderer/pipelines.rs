@@ -9,6 +9,7 @@ use crate::things::grain_group::GrainGroup;
 use crate::things::thing_instance::ThingInstance;
 use crate::things::thing_vertex::ThingVertex;
 use crate::things::things_constants::{surface_constants, wind_constants};
+use crate::weather::wet_constants;
 
 /// The WGSL both shaders share: how a copy is placed and how the wind moves it.
 const SHARED_WGSL: &str = include_str!("../things_shared.wgsl");
@@ -59,6 +60,7 @@ impl ThingPipelines {
     constants.extend(gloss_constants());
     constants.extend(wind_constants());
     constants.extend(surface_constants());
+    constants.extend(wet_constants());
 
     let shader = shader_module(
       device,

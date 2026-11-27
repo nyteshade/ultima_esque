@@ -1,11 +1,12 @@
 //! Which level of detail a thing is drawn with, and how it changes from one to the next.
 
-use models::Lod;
+use models::LodChain;
 
 use crate::detail::{DetailChooser, ViewScale};
 
-/// How many levels of detail a model has: `models::Lod::ALL`.
-pub const THING_LEVELS: usize = Lod::ALL.len();
+/// How many levels of detail a model is drawn at: every rung of its `models::LodChain`,
+/// the four levels and the rung between each two.
+pub const THING_LEVELS: usize = LodChain::RUNGS;
 
 /// Height of the picture the models' levels are worked out for, in pixels. Same value as
 /// `SCREEN_PIXELS_TALL` in `models/src/detail/detail.rs`.
@@ -34,9 +35,9 @@ pub const GONE_BELOW_PIXELS: f64 = 2.0;
 pub const WHOLE_FROM_PIXELS: f64 = 4.0;
 
 /// Chooses the level of detail of things by the rule the models were built for: each
-/// level takes over at the distance where what the level before it adds has shrunk to a
-/// couple of pixels (`models::Lod::from_metres`: 30, 120 and 480 m in the picture the
-/// models were worked out for). A larger picture, a narrower view, a larger copy of a
+/// rung of a model's chain takes over at the distance where what the rung before it adds
+/// has shrunk to a couple of pixels (`models::LodChain::rung_from_metres`: 15, 30, 60,
+/// 120, 240 and 480 m in the picture the models were worked out for). A larger picture, a narrower view, a larger copy of a
 /// model or a higher `detail` pushes every change further off by the same share.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThingLevels {
@@ -63,10 +64,10 @@ impl ThingLevels {
       MODELLED_PIXELS_TALL,
       MODELLED_FIELD_OF_VIEW_DEGREES.to_radians(),
     );
-    let coarser = [Lod::Middle, Lod::Far, Lod::Horizon];
-
     Self {
-      begins_below_pixels: coarser.map(|lod| modelled.pixels(1.0, lod.from_metres() * detail)),
+      begins_below_pixels: std::array::from_fn(|coarser| {
+        modelled.pixels(1.0, LodChain::rung_from_metres(coarser + 1) * detail)
+      }),
     }
   }
 

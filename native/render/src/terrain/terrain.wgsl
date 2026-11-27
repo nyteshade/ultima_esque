@@ -227,14 +227,18 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     rock = rock_at(place, in.position.y, footprint, vec2<f32>(steps.across.y, steps.down.y), normal);
   }
 
+  // Rain darkens the ground and gives it a sheen (rules::wet_ground), as ground-material.js
+  // darkens its colour before the shore's marks are laid on.
+  let wet = wetness();
   let color = shore(
-    in.color * grain_at(in.surface, detail, rock, place, footprint),
+    in.color * grain_at(in.surface, detail, rock, place, footprint) * (1.0 - WET_DARKER * wet),
     in.surface.z,
     place,
     footprint,
     in.position.y - SEA_LEVEL_METERS,
   );
-  let lit = lit_and_hazed(color, GROUND_ROUGHNESS, edge_roughness, in.position, normal, shape);
+  let roughness = GROUND_ROUGHNESS - WET_SMOOTHER * wet;
+  let lit = lit_and_hazed(color, roughness, edge_roughness, in.position, normal, shape);
 
   // Molten ground gives off its own light, which the haze hides as it hides the rest.
   return vec4<f32>(lit + GROUND_GLOW * in.surface.w * (1.0 - haze), 1.0);

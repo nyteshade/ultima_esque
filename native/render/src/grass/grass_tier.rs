@@ -2,12 +2,12 @@
 
 use std::ops::Range;
 
-use rules::grass::{CELL, FILL_MARGIN_CELLS, RADIUS};
+use rules::grass::{FILL_MARGIN_CELLS, GrassCell, RADIUS};
 
 use super::built_cell::CellKey;
 use super::clump_fade::{FAR_KEPT, FAR_REACH_RADII};
 
-/// A block of the far field is this many cells across: 32 m.
+/// A block of the far field is this many cells across: 32 m of cells 8 m wide.
 ///
 /// A patch is drawn or left out whole and is one draw for each kind of cover it holds.
 /// Sixteen cells to a block keep the far field, 512 m across, to a few hundred draws,
@@ -48,10 +48,11 @@ impl GrassTier {
     }
   }
 
-  /// A patch's side, in meters.
+  /// How far a patch runs east and south, in meters, on a map whose cells are of the size
+  /// `cell` (`GrassCell::of` the world's manifest).
   #[must_use]
-  pub fn span_meters(self) -> f64 {
-    f64::from(self.span_cells()) * CELL
+  pub fn span_meters(self, cell: GrassCell) -> [f64; 2] {
+    [cell.width, cell.depth].map(|side| f64::from(self.span_cells()) * side)
   }
 
   /// The ranks of the clumps a patch holds: from the first, up to but not reaching the
@@ -76,9 +77,12 @@ impl GrassTier {
   /// How many patches from the focus's own patch are filled each way: as many as hold
   /// the reach, and as many more as the rule fills its cells beyond the radius
   /// (`rules::grass::FILL_MARGIN_CELLS`), so that a patch is there before any of it comes
-  /// within reach.
+  /// within reach. On a map whose cells of the size `cell` are not square, as many as the
+  /// shorter side needs, both ways.
   #[must_use]
-  pub fn fill_patches(self) -> f64 {
-    (self.reach_meters() / self.span_meters()).ceil() + FILL_MARGIN_CELLS
+  pub fn fill_patches(self, cell: GrassCell) -> f64 {
+    let [east, south] = self.span_meters(cell);
+
+    (self.reach_meters() / east.min(south)).ceil() + FILL_MARGIN_CELLS
   }
 }

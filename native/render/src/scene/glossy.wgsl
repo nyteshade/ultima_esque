@@ -133,5 +133,11 @@ fn lit_and_hazed(
     lit += frame.sun_light.rgb * facing_sun * sun_reaching(position, outward) * (matt + shine);
   }
 
+  // Under a cloud's shadow everything at the point is darker together. The browser version
+  // multiplies the matt colour of the ground, the grass and the water by it; here the
+  // sun's highlight is dimmed with the rest, since the cloud that takes the sunlight takes
+  // its glint too, and what stands on the land is shaded as the ground under it is.
+  lit *= cloud_light(position);
+
   return mix(lit, frame.haze_color.rgb, haze);
 }

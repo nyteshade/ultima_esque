@@ -14,6 +14,7 @@ use super::target_shape::TargetShape;
 use crate::camera::{Camera, Frustum};
 use crate::detail::ViewScale;
 use crate::figure::FigureRenderer;
+use crate::gate::GateRenderer;
 use crate::gpu::Gpu;
 use crate::grass::{GrassRenderer, GrassView};
 use crate::overlay::OverlayRenderer;
@@ -25,6 +26,7 @@ use crate::terrain::TerrainRenderer;
 use crate::things::ThingLevels;
 use crate::things::{ModelId, ThingSource, ThingsRenderer, ThingsView};
 use crate::water::{SeaFigures, SeaGroup, WaterRenderer};
+use crate::weather::{CloudMap, WeatherRenderer};
 
 /// One world, ready to be drawn into a target of one shape. Each frame is
 /// [`Scene::prepare`], then a draw by the target (`OffscreenTarget::draw` or
@@ -47,6 +49,8 @@ pub struct Scene {
   pub(super) figure: FigureRenderer,
   /// The sky.
   pub(super) sky: SkyRenderer,
+  /// The gates of light at the waystones.
+  pub(super) gates: GateRenderer,
   /// The sea of this world as plain numbers.
   sea_figures: SeaFigures,
   /// What the ground's and the water's shaders are told of the sea, and the textures both
@@ -54,6 +58,9 @@ pub struct Scene {
   pub(super) sea: SeaGroup,
   /// The water's surface, a diver's bubbles and the rings on the water.
   pub(super) water: WaterRenderer,
+  /// The clouds, rain and snow, lightning, the rainbow, the aurora, shooting stars and
+  /// chimney smoke.
+  pub(super) weather: WeatherRenderer,
   /// What the picture starts from where nothing is drawn: black, which the sky then covers,
   /// or the sea's own colour when the camera is under it.
   pub(super) backdrop: wgpu::Color,
@@ -95,12 +102,13 @@ impl Scene {
     let shadows = ShadowMaps::new(device);
     let sea_figures = SeaFigures::of(&world.manifest)?;
     let map_meters = sea_figures.map_meters;
-    let frame = FrameUniform::new(device, &gpu.queue, &shadows, map_meters);
+    let clouds = CloudMap::new(gpu)?;
+    let frame = FrameUniform::new(device, &gpu.queue, &shadows, &clouds, map_meters);
     let sea = SeaGroup::new(gpu)?;
     let size = (shape.width, shape.height);
     let figure = FigureRenderer::new(gpu, &frame, &shadows, map_meters)?;
     let water = WaterRenderer::new(gpu, &frame, &sea, &sea_figures)?;
-    let grass = GrassRenderer::new(gpu, &world, &frame, map_meters)?;
+    let grass = GrassRenderer::new(gpu, &world, &frame, map_meters, things.clone())?;
     let terrain = TerrainRenderer::new(gpu, world, &frame, &shadows, &sea, &sea_figures, things)?;
     let things = ThingsRenderer::new(
       gpu,
@@ -110,13 +118,15 @@ impl Scene {
       ThingLevels::STOCK_DETAIL,
     )?;
     let sky = SkyRenderer::new(gpu, &frame);
+    let gates = GateRenderer::new(gpu, &frame);
+    let weather = WeatherRenderer::new(gpu, &frame);
     let overlay = OverlayRenderer::new(gpu, &frame, shape.format);
     let picture = HdrTarget::new(device, shape.width, shape.height);
     let depth = DepthBuffer::new(device, shape.width, shape.height);
     let occlusion = OcclusionPass::new(device, &frame, &depth.view, size);
     let bloom = BloomPass::new(device, &picture.resolved, &occlusion.kept, size);
     let output = OutputPass::new(
-      device,
+      gpu,
       shape.format,
       &picture.resolved,
       &occlusion.kept,
@@ -134,9 +144,11 @@ impl Scene {
       last_seconds: None,
       figure,
       sky,
+      gates,
       sea_figures,
       sea,
       water,
+      weather,
       backdrop: wgpu::Color::BLACK,
       under_sea: false,
       overlay,
@@ -271,13 +283,26 @@ impl Scene {
       },
       &mut report,
     )?;
+    report.triangles_drawn +=
+      self
+        .gates
+        .prepare(gpu, camera, frame.gates, self.sea_figures.map_meters);
+    self.output.fade(&gpu.queue, frame.dark);
     self.sky.prepare(&gpu.queue, air);
+    report.weather_drawn = self.weather.prepare(
+      gpu,
+      frame.weather,
+      camera,
+      &air.daylight,
+      self.sea_figures.map_meters,
+    );
     self
       .sea
       .write(&gpu.queue, &self.sea_figures, frame.water, camera, air);
-    let (place, wind) = self
-      .frame
-      .write(&gpu.queue, camera, air, self.shape, seconds);
+    let (place, wind) =
+      self
+        .frame
+        .write(&gpu.queue, camera, air, frame.weather, self.shape, seconds);
 
     self.shadows.write(&gpu.queue, &cascades, place, wind);
     self.under_sea = air.under_sea;

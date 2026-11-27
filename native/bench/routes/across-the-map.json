@@ -1,7 +1,7 @@
 {
-  "description": "Boost-speed flight across the whole of Meridian and over both wrap seams: from the north-west mountains south-east over the middle of the map, east along the farmland, then off the east and south edges and on over the seam.",
+  "description": "Boost-speed flight across the whole of Meridian and over both wrap seams, on the course it took over the 5 km map kept as shares of the map: from the north-west south-east over the middle, east, then off the east and south edges and on over the seams.",
   "speedMetersPerSecond": 400,
   "heightMeters": 160,
   "pitchDegrees": -12,
-  "waypointsTiles": [[72, 88], [296, 248], [440, 360], [600, 420], [712, 600]]
+  "waypointsTiles": [[144, 176], [592, 496], [880, 720], [1200, 840], [1424, 1200]]
 }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use models::{LodChain, Model, Motion, MovingPart, Vec3};
+use models::{Lod, LodChain, Model, Motion, MovingPart, Vec3};
 use render::{LooseThing, ModelId, narrow};
 
 use super::landmark_site::LandmarkSite;
@@ -57,23 +57,24 @@ fn same_part(one: &MovingPart, other: &MovingPart) -> bool {
     && (one.pivot - other.pivot).length() < SAME_PIVOT
 }
 
-/// One moving part of a model as a model of its own at all four levels. A level that
-/// does not build the part apart (a far-off door is part of its wall) is given the
-/// nearest coarser or finer level's, so the part never goes missing while the thing it
-/// belongs to is still drawn at a level without it.
+/// One moving part of a model as a model of its own at every rung of its chain. A rung
+/// that does not build the part apart (a far-off door is part of its wall) is given the
+/// nearest coarser or finer rung's, so the part never goes missing while the thing it
+/// belongs to is still drawn at a rung without it.
 fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
-  let found: [Option<&MovingPart>; 4] = std::array::from_fn(|level| {
+  let found: [Option<&MovingPart>; LodChain::RUNGS] = std::array::from_fn(|rung| {
     chain
-      .levels
-      .get(level)
-      .and_then(|model| model.moving.iter().find(|other| same_part(part, other)))
+      .rung(rung)
+      .moving
+      .iter()
+      .find(|other| same_part(part, other))
   });
-  let levels = std::array::from_fn(|level| {
+  let alone = |rung: usize| {
     let nearest = found
       .iter()
-      .take(level + 1)
+      .take(rung + 1)
       .rev()
-      .chain(found.iter().skip(level + 1))
+      .chain(found.iter().skip(rung + 1))
       .find_map(|part| *part)
       .unwrap_or(part);
 
@@ -82,9 +83,17 @@ fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
       sheets: nearest.sheets.clone(),
       ..Model::new()
     }
-  });
+  };
 
-  LodChain { levels }
+  LodChain {
+    levels: Lod::ALL.map(|lod| alone(LodChain::rung_of(lod))),
+    // A chain built without its rungs between levels gives its part none either.
+    between: Lod::ALL
+      .iter()
+      .take(chain.between.len())
+      .map(|lod| alone(LodChain::rung_of(*lod) + 1))
+      .collect(),
+  }
 }
 
 impl Mover {

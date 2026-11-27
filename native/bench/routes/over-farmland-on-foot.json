@@ -1,9 +1,9 @@
 {
   "kind": "walk",
-  "description": "A run on foot over the fields north of the village of Little Cinmouth, round and across its hedged plots with the camera low behind the avatar: hedges tipped along their ground, crops, a scarecrow, and the village's roofs and its mill on the skyline.",
+  "description": "A run on foot across two or more fields of the first village's farmland that a straight run crosses through the gaps in their hedges, with the camera low behind the avatar: hedges tipped along their ground, crops and the village on the skyline.",
   "running": true,
   "viewWidthTiles": 3,
   "pitchDegrees": -8,
   "mostSeconds": 40,
-  "waypointsTiles": [[418, 343.5], [424.5, 344.2], [428, 347], [428, 349.5], [422, 347.2], [418.5, 346.5]]
+  "waypointsTiles": [[174.5, 716.5], [192.5, 716.5]]
 }

@@ -9,8 +9,9 @@
 //! - `bloom_kernel.rs`: [`BloomKernel`], the weights one blur of the glow reads by.
 //! - `bloom_targets.rs`: `BloomTargets`, the pictures the glow is worked out in.
 //! - `output_pass.rs` and `output.wgsl`: `OutputPass`, which puts the three together,
-//!   darkens the corners, applies the tone curve and hides the steps of the target's
-//!   colours.
+//!   darkens the corners, applies the tone curve, fades the whole toward the veil and
+//!   hides the steps of the target's colours.
+//! - `veil.rs`: `veil_constants`, the dark a crossing between two gates fades through.
 //! - `dither.rs` and `dither.wgsl`: `dither_constants`, the grain that hides those steps.
 //! - `tone_curve.rs`: the figures of the ACES filmic tone curve.
 //! - `post_texture.rs`: `post_texture`, `post_sampler` and the bind-group entries the
@@ -25,6 +26,7 @@ mod occlusion_pass;
 mod output_pass;
 mod post_texture;
 mod tone_curve;
+mod veil;
 
 pub use bloom_kernel::BloomKernel;
 pub(crate) use bloom_pass::BloomPass;

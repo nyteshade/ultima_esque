@@ -5,16 +5,17 @@ use std::sync::Arc;
 use render::{Camera, FigurePlacement};
 use rules::avatar::{AvatarInput, AvatarState, AvatarWorld, step};
 use rules::character::{FigurePose, Gait, Stance, animate};
+use rules::day_clock::DayClock;
 use rules::water_surface::Sea;
 use rules::{CameraRig, CameraView, Look, ZOOM_MIDDLE_TILES};
 use world::{World, WorldSampler};
 
-use super::find_open_spot::find_open_spot;
 use super::indoor_camera::IndoorCamera;
 use super::obstacles::Obstacles;
 use super::swimmer_marks::SwimmerMarks;
 use crate::bench::{FIXED_STEP_SECONDS, Followed, FrameWater};
 use crate::game_error::GameError;
+use crate::gates::GateWalk;
 use crate::land::{LandSolids, MoverKey};
 
 /// How far above the avatar's feet the camera looks, and where its eyes are, in meters.
@@ -26,18 +27,10 @@ const EYE_HEIGHT: f64 = 1.5;
 /// and a fixed start makes every run the same.
 const IDLE_START: f64 = 0.0;
 
-/// How far south of the middle of the first landmark's footprint the avatar is set down,
-/// in tiles, beyond half the footprint. Same value as the `+ 1` in
-/// `home.y + home.footprintTiles / 2 + 1` in main.js.
-const BESIDE_HOME: f64 = 1.0;
-
 /// How long the avatar is given to come to rest where it is set down, in seconds, before
 /// anything is made of what it does: its height closes on where it should be at 14 a
 /// second (avatar.js), so after two seconds it is within a millionth of a millionth of it.
 const REST_SECONDS: f64 = 2.0;
-
-/// Half of a footprint, and the middle of a map with no landmarks.
-const HALVES: f64 = 2.0;
 
 /// The avatar in a world, the figure's pose and the camera that follows it.
 ///
@@ -47,9 +40,9 @@ const HALVES: f64 = 2.0;
 #[derive(Debug, Clone)]
 pub struct Player {
   /// The world walked in.
-  world: Arc<World>,
+  pub(super) world: Arc<World>,
   /// What stands in the way in it: its ground, and the solid things on its land.
-  obstacles: Obstacles,
+  pub(super) obstacles: Obstacles,
   /// Where the avatar is and what it is doing.
   avatar: AvatarState,
   /// What the figure carries from frame to frame.
@@ -64,6 +57,8 @@ pub struct Player {
   indoor: IndoorCamera,
   /// The rings and the bubbles the avatar has left in the water.
   marks: SwimmerMarks,
+  /// Its dealings with the gates at the waystones (`gate_passage.rs`).
+  pub(super) gates: GateWalk,
   /// How long the frames so far add up to, in seconds: the water's clock.
   seconds: f64,
   /// How far the tide stands above mean sea level, in meters.
@@ -146,6 +141,8 @@ impl Player {
       view,
       indoor: IndoorCamera::default(),
       marks: SwimmerMarks::new(&avatar, &world, &sampler, obstacles.ground(), &sea),
+      // Ten in the morning, when every gate is shut, until the hour is told.
+      gates: GateWalk::new(&world, DayClock::START),
       seconds: 0.0,
       tide_meters,
       world,
@@ -155,32 +152,6 @@ impl Player {
       pose,
       rig,
     })
-  }
-
-  /// Where the browser version sets the avatar down, in tiles: an open spot just south of
-  /// the world's first landmark, or the middle of a world with no landmarks. Open is
-  /// clear of the ground's own rules and of `solids`, the outlines of what is drawn there.
-  ///
-  /// # Errors
-  ///
-  /// [`GameError::World`] or [`GameError::Rules`], as [`Player::new`], or
-  /// [`GameError::Render`] when what stands there cannot be worked out.
-  pub fn starting_place(
-    world: &World,
-    solids: Option<Arc<LandSolids>>,
-  ) -> Result<(f64, f64), GameError> {
-    let manifest = &world.manifest;
-    let sampler = WorldSampler::new(world)?;
-    let obstacles = Obstacles::new(world, &sampler, solids)?;
-    let (x, y) = manifest.landmarks.first().map_or(
-      (
-        f64::from(manifest.width_tiles) / HALVES,
-        f64::from(manifest.height_tiles) / HALVES,
-      ),
-      |home| (home.x, home.y + home.footprint_tiles / HALVES + BESIDE_HOME),
-    );
-
-    find_open_spot(&obstacles, &sampler, x, y)
   }
 
   /// The point the camera follows, in meters: the avatar's eyes.
@@ -216,7 +187,8 @@ impl Player {
   /// Advances everything by `dt` seconds: the avatar moves as `input` says, steered by the
   /// camera's present angle whatever `input.camera_yaw` holds; the figure's limbs follow;
   /// the camera follows the avatar and is orbited and zoomed by `look`; and the rings and
-  /// bubbles it leaves in the water spread, rise and are added to.
+  /// bubbles it leaves in the water spread, rise and are added to. Before it moves, a gate
+  /// it has walked into may carry it to another waystone.
   ///
   /// # Errors
   ///
@@ -239,6 +211,14 @@ impl Player {
       camera_yaw: self.rig.yaw(),
       ..*input
     };
+
+    Self::pass_gates(
+      &mut self.gates,
+      &mut self.avatar,
+      &self.obstacles,
+      dt,
+      &avatar_world,
+    )?;
 
     self.avatar = self
       .obstacles
@@ -386,6 +366,7 @@ impl Player {
       y_tiles: self.avatar.y,
       altitude_meters: self.avatar.altitude,
       distance_meters: self.rig.distance(),
+      indoors: self.indoor.inside(),
     }
   }
 
@@ -401,12 +382,13 @@ impl Player {
     }
   }
 
-  /// The figure to draw this frame, or `None` while looking through its eyes.
+  /// The figure to draw this frame, or `None` while looking through its eyes, or from
+  /// so near behind them in a small room that it would fill the picture.
   #[must_use]
   pub fn figure(&self) -> Option<FigurePlacement> {
     let tile = self.world.manifest.tile_size_meters;
 
-    (!self.rig.first_person()).then_some(FigurePlacement {
+    (!self.rig.first_person() && !self.indoor.crowded()).then_some(FigurePlacement {
       east_meters: self.avatar.x * tile,
       height_meters: self.avatar.altitude,
       south_meters: self.avatar.y * tile,

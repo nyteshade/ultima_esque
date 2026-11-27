@@ -89,19 +89,12 @@ fn foamed_edge(picture: &Picture) -> (usize, usize) {
 
 #[test]
 fn the_foam_starts_where_the_water_meets_the_sand_at_high_water_and_at_low() {
-  // The gentle beach phase 4 was looked at on, where the foam stood meters from the water.
+  // A gentle beach of the world as it is since its sites were levelled (the map itself
+  // changed with them, so the beach phase 4 was looked at on, 93.6,292.2, is another
+  // shore now, with a steep bank to one side where the foam is under a pixel wide).
   for hour in ["13.5", "7.5", "12"] {
     let Some(picture) = drawn(&[
-      "--at",
-      "93.6,292.2",
-      "--height",
-      "4",
-      "--yaw",
-      "55",
-      "--pitch",
-      "-20",
-      "--hour",
-      hour,
+      "--at", "93,293", "--height", "4", "--yaw", "55", "--pitch", "-20", "--hour", hour,
       // The ground and the water alone: what stands on the beach would hide their meeting.
       "--bare",
     ]) else {

@@ -10,15 +10,17 @@ use world::World;
 
 use crate::bench::{BenchFrame, FrameWater};
 use crate::game_error::GameError;
+use crate::gates::{GateFrame, GateSight};
 use crate::grass_focus::grass_focus;
 use crate::land::{
   MoverTurns, at_landmark, land_solids, list_landmarks, model_view, new_scene, shared_land,
 };
 use crate::options::{Options, ViewKind};
-use crate::outdoors::outdoors;
 use crate::picture::Picture;
 use crate::player::{pose_for_picture, start_player};
+use crate::standpoint::Standpoint;
 use crate::starting_camera::starting_camera;
+use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
 
 /// Size of a screenshot when `--size` is not given, in pixels: full HD, large enough to judge
 /// the ground by and small enough to read at a glance.
@@ -60,6 +62,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       figure: None,
       follows: None,
       water: FrameWater::unmarked(0.0, tide_at(options.hour)),
+      gate: GateFrame::default(),
     },
     (None, ViewKind::Fly) => BenchFrame {
       camera: starting_camera(options, &world)?,
@@ -67,6 +70,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       follows: None,
       // The free camera's picture is of the first moment: the water has not yet moved.
       water: FrameWater::unmarked(0.0, tide_at(options.hour)),
+      gate: GateFrame::default(),
     },
     (None, ViewKind::Third | ViewKind::First) => {
       let mut player = start_player(options, &world, land_solids(&world, land.as_ref()), aspect)?;
@@ -79,12 +83,27 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
         figure: player.figure(),
         follows: Some(player.followed()),
         water: player.water(),
+        gate: player.gate().clone(),
       }
     }
   };
   let clock = DayClock::at_hour(options.hour);
-  let air = outdoors(&world, &clock, &view, aspect)?;
+  // The weather as `--weather` and its companions leave it at the moment of the picture.
+  let mut weather = WeatherRun::new(&options.weather, &Standpoint::of(&world, &view, aspect)?);
+  let mut smoke = ChimneySmoke::new(land.clone());
+
+  weather_ahead(
+    &world,
+    &clock,
+    &view,
+    aspect,
+    options.weather.seconds,
+    &mut weather,
+  )?;
+
+  let air = weather_frame(&world, &clock, &view, aspect, 0.0, &mut weather, &mut smoke)?;
   let mut movers = MoverTurns::new(land.clone());
+  let ovals = GateSight::new(&world, land.clone()).frame(&world, &clock, &view)?;
 
   for (door, share) in doors {
     movers.open_door(door, share);
@@ -105,15 +124,19 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     &SceneFrame {
       camera: &view.camera,
       air: &air,
-      water: &view.water.drawn(),
+      water: &view.water.drawn(weather.surface()),
+      weather: &weather.scene(&air, &view.camera, &world.manifest, smoke.scene()),
       figure: view.figure.as_ref(),
       loose: &loose,
+      gates: &ovals,
+      dark: view.gate.dark,
       grass: grass_focus(&world, &options.land, &view)?,
       ground: GroundReadiness::WholeView,
     },
   )?;
 
   target.draw(&gpu, &scene, None)?;
+  println!("{}", weather.describe());
 
   Ok(Drawn {
     gpu,

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use rules::day_clock::DayClock;
 use world::World;
 
 use super::bench_frame::BenchFrame;
@@ -10,6 +11,7 @@ use super::frame_water::FrameWater;
 use super::route_flight::RouteFlight;
 use super::route_walk::RouteWalk;
 use crate::game_error::GameError;
+use crate::gates::GateFrame;
 use crate::land::LandSolids;
 
 /// A route being followed, one fixed step per frame.
@@ -64,6 +66,14 @@ impl BenchPilot {
     }
   }
 
+  /// Tells a walk's avatar the hour and the day, which the gates at the waystones open
+  /// by. A flight has no use for it.
+  pub fn keep_time(&mut self, clock: DayClock) {
+    if let Self::Walk(walk) = self {
+      walk.keep_time(clock);
+    }
+  }
+
   /// The view for the next frame, moving on by one step, or `None` once the frame at the
   /// route's end has been handed out.
   ///
@@ -84,6 +94,7 @@ impl BenchPilot {
           figure: None,
           follows: None,
           water,
+          gate: GateFrame::default(),
         }))
       }
       Self::Walk(walk) => walk.next_frame(),

@@ -13,12 +13,16 @@
 //! - `frame_target.rs`: [`FrameTarget`], [`TargetSource`] and [`Display`]: which rate a run is
 //!   held to and where it came from (`--target-hz`, else the monitor, else a named fallback);
 //!   `main_display.rs`: [`main_display_millihertz`], the main display's rate with no window.
+//! - `gates/`: [`GateWalk`], the avatar among the gates at the waystones, [`GateFrame`], what
+//!   a frame shows of a crossing, and [`GateSight`], the gates a frame draws.
+//! - `day_passes.rs`: [`day_passes`], the day moved on by the time a frame really took.
 //! - `grass_focus.rs`: [`grass_focus`], where a frame's grass, flowers and crops grow round.
 //! - `land/`: [`Land`], what stands in each chunk of a world, [`ModelBook`], the models it is
 //!   drawn from, [`new_scene`], the scene with the land on it, and [`model_view`] with
 //!   [`ModelView`], one model looked at alone; [`shared_land`], the one land a run draws and
 //!   walks, and [`LandSolids`] with [`land_solids`], [`SolidChunk`], [`SolidOutline`],
-//!   [`SolidHit`] and [`Walker`]: where that land is solid to someone walking.
+//!   [`SolidHit`] and [`Walker`]: where that land is solid to someone walking, and [`BuiltGround`],
+//!   whoever knows its floors and steps.
 //!   Every landmark stands at true scale: [`LandmarkSite`] is what stands for one, each thing
 //!   a [`Standing`] of some [`Subject`], set on the ground by the footing rule ([`Footing`],
 //!   [`Flight`], [`Unfit`], [`FootingReport`], [`GroundSpan`]) with a [`Plinth`], [`DoorSteps`],
@@ -26,30 +30,41 @@
 //!   seen from a place on the wrapping map. [`Mover`], [`MoverKey`] and [`MoverTurns`] are the
 //!   parts that turn, [`PlacedMarker`] a model's marked point, and [`at_landmark`] with
 //!   [`list_landmarks`] is `--landmark`.
-//! - `options/`: [`Options`], [`LandOptions`], [`Mode`], [`ViewKind`], [`Weather`] and [`USAGE`]: the command
+//! - `options/`: [`Options`], [`LandOptions`], [`SoundOptions`], [`Mode`], [`ViewKind`], [`WeatherOptions`] and [`USAGE`]: the command
 //!   line.
 //! - `starting_camera.rs`: [`starting_camera`], where the free camera starts.
 //! - `player/`: [`Player`], the avatar with its pose and its camera, one frame at a time;
-//!   [`Obstacles`], what stands in its way; [`find_open_spot`], [`start_player`] and
+//!   [`Obstacles`], what stands in its way; [`NearBuildings`], [`NearBuilding`] and [`NearDoor`],
+//!   the buildings and doors near it; [`DoorSwings`], doors opening as it comes up;
+//!   [`IndoorCamera`], the camera kept inside its room; [`find_open_spot`], [`starting_place`], [`start_player`] and
 //!   [`pose_for_picture`].
 //! - `screenshot.rs`: [`screenshot`], one frame with no window, written as a PNG, and
 //!   [`picture`], the same frame handed back.
 //! - `picture.rs`: [`Picture`], a drawn frame as plain bytes.
-//! - `outdoors.rs`: [`outdoors`], the light, the haze and the reach of the view for a frame.
+//! - `outdoors.rs`: [`outdoors`], the light, the haze and the reach of the view for a frame,
+//!   and `standpoint.rs`: [`Standpoint`], where it is seen from.
+//! - `weather/`: [`WeatherRun`], the weather of a run, stepped frame by frame, with
+//!   [`WeatherNow`], what the light reads of it; [`ChimneySmoke`], the chimneys' smoke;
+//!   [`weather_frame`] and [`weather_ahead`], how every way of drawing a frame steps them.
 //! - `bench/`: [`BenchRoute`], [`Route`], [`WalkRoute`], [`BenchPilot`], [`RouteFlight`],
 //!   [`RouteWalk`], [`BenchFrame`], [`Followed`], [`FrameWater`], [`FrameLine`], [`FrameLog`],
 //!   [`FrameStats`], [`BenchRecord`] and [`offscreen_bench`]: following a fixed route and
 //!   measuring it.
+//! - `sound/`: [`GameSound`], the window's sound through the audio device, with
+//!   [`SOUND_SEED`]; [`Hearer`], who listens; [`render_sound`] with [`SoundReport`] and
+//!   [`inside_building`], `--render-sound`.
 //! - `window/`: [`run_window`], [`Key`], [`HeldKeys`], [`KeyBindings`], [`Command`],
 //!   [`FlyControls`], [`FlyKey`], [`FrameMeter`] and [`FrameSummary`]: the program in a
-//!   window.
+//!   window; [`MouseHold`], [`MouseCue`] and [`MouseAction`]: who has the mouse there.
 
 mod bench;
+mod day_passes;
 mod detail_governor;
 mod frame_budget;
 mod frame_limit;
 mod frame_target;
 mod game_error;
+mod gates;
 mod grass_focus;
 mod land;
 mod main_display;
@@ -59,35 +74,48 @@ mod picture;
 mod player;
 mod run;
 mod screenshot;
+mod sound;
+mod standpoint;
 mod starting_camera;
+mod weather;
 mod window;
 
 pub use bench::{
   BenchFrame, BenchPilot, BenchRecord, BenchRoute, FIXED_STEP_SECONDS, Followed, FrameLine,
   FrameLog, FrameStats, FrameWater, Route, RouteFlight, RouteWalk, WalkRoute, offscreen_bench,
 };
+pub use day_passes::day_passes;
 pub use detail_governor::DetailGovernor;
 pub use frame_budget::FrameBudget;
 pub use frame_limit::FrameLimit;
 pub use frame_target::{Display, FrameTarget, TargetSource};
 pub use game_error::GameError;
+pub use gates::{GateFrame, GateSight, GateWalk};
 pub use grass_focus::grass_focus;
 pub use land::{
-  BridgeDeck, DRY_ABOVE_SEA, DoorSteps, FOOTING_STONE, Flight, Footing, FootingReport, GroundSpan,
-  Land, LandSolids, LandmarkSite, MOST_FALL, ModelBook, ModelView, Mover, MoverKey, MoverTurns,
-  NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth, SITE_REACH, SolidChunk, SolidHit,
-  SolidOutline, Standing, Subject, Unfit, Walker, WallStretch, at_landmark, land_solids,
+  BridgeDeck, BuiltGround, DRY_ABOVE_SEA, DoorSteps, FOOTING_STONE, Flight, Footing, FootingReport,
+  GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, ModelBook, ModelView, Mover, MoverKey,
+  MoverTurns, NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth, SITE_REACH, SolidChunk,
+  SolidHit, SolidOutline, Standing, Subject, Unfit, Walker, WallStretch, at_landmark, land_solids,
   list_landmarks, model_view, new_scene, shared_land,
 };
 pub use main_display::main_display_millihertz;
-pub use options::{DetailChoice, LandOptions, Mode, Options, USAGE, ViewKind, Weather};
+pub use options::{
+  DetailChoice, LandOptions, Mode, Options, SoundOptions, USAGE, ViewKind, WeatherOptions,
+};
 pub use outdoors::outdoors;
 pub use picture::Picture;
-pub use player::{Obstacles, Player, find_open_spot, pose_for_picture, start_player};
+pub use player::{
+  DoorSwings, IndoorCamera, NearBuilding, NearBuildings, NearDoor, Obstacles, Player,
+  find_open_spot, pose_for_picture, start_player, starting_place,
+};
 pub use run::run;
 pub use screenshot::{picture, screenshot};
+pub use sound::{GameSound, Hearer, SOUND_SEED, SoundReport, inside_building, render_sound};
+pub use standpoint::Standpoint;
 pub use starting_camera::starting_camera;
+pub use weather::{ChimneySmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame};
 pub use window::{
   BOOST_METERS_PER_SECOND, Command, FlyControls, FlyKey, FrameMeter, FrameSummary, HeldKeys, Key,
-  KeyBindings, run_window,
+  KeyBindings, MouseAction, MouseCue, MouseHold, run_window,
 };

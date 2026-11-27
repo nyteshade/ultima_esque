@@ -37,7 +37,15 @@
 //! - `water/`: the sea's surface, a diver's bubbles and the rings on the water.
 //!   [`SeaFigures`], [`WaterMesh`], [`BubbleMesh`], [`RingMesh`], [`BubbleInstance`],
 //!   [`RingInstance`], [`mip_chain`].
-//! - `post/`: soft shadow, glow and the tone curve. [`BloomKernel`].
+//! - `weather/`: the clouds and their shadows, rain and snow, lightning, the rainbow, the
+//!   aurora, shooting stars and chimney smoke. [`SceneWeather`] with [`CloudSky`],
+//!   [`SceneFalling`], [`SceneBolt`], [`SceneSmoke`] and [`SmokePuff`]; [`DropInstance`],
+//!   [`PuffInstance`], [`AuroraVertex`], [`bolt_corners`], [`aurora_ray_texels`],
+//!   [`cloud_map_place`] and [`cloud_map_per_meter`].
+//! - `gate/`: the gates of light at the waystones. [`GateOval`], [`OvalMesh`],
+//!   [`GateInstance`].
+//! - `post/`: soft shadow, glow, the tone curve and the veil a crossing fades through.
+//!   [`BloomKernel`].
 //! - `target/`: [`OffscreenTarget`], [`WindowSurface`] and [`WindowFrame`], what a scene is
 //!   drawn into.
 //! - `pass_timer/`: [`PassTimer`], [`TimedPass`], [`FrameTimes`] and [`PassTime`], the GPU
@@ -50,6 +58,7 @@
 mod camera;
 mod detail;
 mod figure;
+mod gate;
 mod gpu;
 mod grass;
 mod narrow;
@@ -67,10 +76,12 @@ mod target;
 mod terrain;
 mod things;
 mod water;
+mod weather;
 
 pub use camera::{Camera, Frustum};
 pub use detail::{DetailChooser, ViewScale};
 pub use figure::{FigureMesh, FigurePlacement, FigureVertex, Solid, joint_transforms};
+pub use gate::{GateInstance, GateOval, OvalMesh};
 pub use gpu::Gpu;
 pub use grass::{
   BlocksStep, BuiltCell, CellBuilder, CellKey, CellSight, ClumpVertex, CoverInstance, FAR_KEPT,
@@ -105,4 +116,8 @@ pub use things::{
 };
 pub use water::{
   BubbleInstance, BubbleMesh, RingInstance, RingMesh, SeaFigures, WaterMesh, mip_chain,
+};
+pub use weather::{
+  AuroraVertex, CloudSky, DropInstance, PuffInstance, SceneBolt, SceneFalling, SceneSmoke,
+  SceneWeather, SmokePuff, aurora_ray_texels, bolt_corners, cloud_map_per_meter, cloud_map_place,
 };

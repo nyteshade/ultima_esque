@@ -4,8 +4,13 @@
 use game::{Land, MOST_FALL, SITE_REACH, Standing, Subject};
 use models::{BuildingKind, Monument, Motion, Vec3};
 use render::PlacedThing;
+use world::wrap::nearest_wrapped_delta;
 
 use crate::meridian::meridian;
+
+/// How far apart the places tried for open country are, in tiles: half a chunk, so a map
+/// of any size is swept in a few hundred steps.
+const SWEEP_TILES: usize = 16;
 
 /// Whether a standing thing is a building of one kind.
 fn is_building(stood: &Standing, kind: BuildingKind) -> bool {
@@ -91,8 +96,30 @@ fn the_ground_under_a_building_is_built_on_and_open_country_is_not() {
   }
 
   assert!(buildings >= 10, "{buildings} buildings in the first town");
-  // Far out to sea north of the first keep nothing is built.
-  assert!(!land.built_on(175.5, 150.0, 0.0).unwrap());
+  // Nothing is built in open country: at the first place of a coarse sweep of the map that
+  // is further from every landmark than anything of a landmark stands from it.
+  let (width, height) = (
+    f64::from(world.manifest.width_tiles),
+    f64::from(world.manifest.height_tiles),
+  );
+  let far_from_all = |x: f64, y: f64| {
+    world.manifest.landmarks.iter().all(|landmark| {
+      nearest_wrapped_delta(landmark.x, x, width)
+        .hypot(nearest_wrapped_delta(landmark.y, y, height))
+        > SITE_REACH / tile
+    })
+  };
+  let (open_x, open_y) = (0..world.manifest.height_tiles)
+    .step_by(SWEEP_TILES)
+    .flat_map(|y| {
+      (0..world.manifest.width_tiles)
+        .step_by(SWEEP_TILES)
+        .map(move |x| (f64::from(x) + 0.5, f64::from(y) + 0.5))
+    })
+    .find(|(x, y)| far_from_all(*x, *y))
+    .unwrap();
+
+  assert!(!land.built_on(open_x, open_y, 0.0).unwrap());
 }
 
 #[test]

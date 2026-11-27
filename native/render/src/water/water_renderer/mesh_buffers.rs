@@ -9,7 +9,7 @@ const INDICES_PER_TRIANGLE: u32 = 3;
 
 /// A mesh that never changes, uploaded once: its corners and its triangles as 16-bit
 /// indices.
-pub(super) struct MeshBuffers {
+pub(crate) struct MeshBuffers {
   /// The corners.
   vertices: wgpu::Buffer,
   /// The triangles.
@@ -20,7 +20,7 @@ pub(super) struct MeshBuffers {
 
 impl MeshBuffers {
   /// Uploads a mesh of `corners` joined into triangles by `indices`.
-  pub(super) fn new<T: bytemuck::Pod>(
+  pub(crate) fn new<T: bytemuck::Pod>(
     gpu: &Gpu,
     label: &str,
     corners: &[T],
@@ -45,13 +45,13 @@ impl MeshBuffers {
   }
 
   /// How many triangles the mesh has.
-  pub(super) fn triangles(&self) -> u32 {
+  pub(crate) fn triangles(&self) -> u32 {
     self.index_count / INDICES_PER_TRIANGLE
   }
 
   /// Draws the mesh `instances` times into `pass` with whichever pipeline is set. A mesh
   /// with no triangles, or no instances, draws nothing.
-  pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, instances: u32) {
+  pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, instances: u32) {
     if self.index_count == 0 || instances == 0 {
       return;
     }

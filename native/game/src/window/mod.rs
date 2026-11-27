@@ -12,19 +12,25 @@
 //! - `fly_controls.rs`: [`FlyControls`] and [`FlyKey`], keys and mouse turned into the free
 //!   camera's flight.
 //! - `frame_meter.rs`: [`FrameMeter`] and [`FrameSummary`], the frame time shown and logged.
-//! - `grab_cursor.rs`: `grab_cursor`, which locks and hides the cursor where it can.
+//! - `mouse/`: [`MouseHold`], [`MouseCue`] and [`MouseAction`]: who has the mouse, the game or
+//!   the desktop, decided with no window in it.
+//! - `grab_cursor.rs`: `grab_cursor`, which centres, keeps and hides the cursor where it can.
+//! - `release_cursor.rs`: `release_cursor`, which gives it back and shows it.
 
 mod app;
 mod controls;
 mod fly_controls;
 mod frame_meter;
 mod grab_cursor;
+mod mouse;
 mod pilot;
 mod player_pilot;
+mod release_cursor;
 mod run_window;
 mod window_session;
 
 pub use controls::{Command, HeldKeys, Key, KeyBindings};
 pub use fly_controls::{BOOST_METERS_PER_SECOND, FlyControls, FlyKey};
 pub use frame_meter::{FrameMeter, FrameSummary};
+pub use mouse::{MouseAction, MouseCue, MouseHold};
 pub use run_window::run_window;

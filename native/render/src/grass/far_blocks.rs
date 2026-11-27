@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use rules::grass::KEEP_MARGIN_CELLS;
+use rules::grass::{GrassCell, KEEP_MARGIN_CELLS};
 use world::js_number::to_int32;
 
 use super::built_cell::CellKey;
@@ -23,17 +23,23 @@ pub struct BlocksStep {
 ///
 /// Unlike the rule it asks for every missing block at once: a block is built on another
 /// thread, so asking costs the frame nothing, and the nearest are asked for first.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FarBlocks {
+  /// The size of one cell on this map.
+  cell: GrassCell,
   /// Every block kept, each named by its north-west cell.
   kept: BTreeSet<CellKey>,
 }
 
 impl FarBlocks {
-  /// No blocks yet.
+  /// No blocks yet, on a map whose cells are of the size `cell`, as
+  /// `rules::grass::GrassCells::of` is made.
   #[must_use]
-  pub fn new() -> Self {
-    Self::default()
+  pub fn of(cell: GrassCell) -> Self {
+    Self {
+      cell,
+      kept: BTreeSet::new(),
+    }
   }
 
   /// How many blocks are kept.
@@ -55,8 +61,9 @@ impl FarBlocks {
     }
 
     // The focus's own block, counted in blocks.
-    let [column, row] = [x, z].map(|meters| to_int32((meters / tier.span_meters()).floor()));
-    let reach = to_int32(tier.fill_patches());
+    let [wide, deep] = tier.span_meters(self.cell);
+    let [column, row] = [x / wide, z / deep].map(|blocks| to_int32(blocks.floor()));
+    let reach = to_int32(tier.fill_patches(self.cell));
     let keep = reach + to_int32(KEEP_MARGIN_CELLS);
     let apart = |[west, north]: CellKey| {
       (west.div_euclid(span) - column)

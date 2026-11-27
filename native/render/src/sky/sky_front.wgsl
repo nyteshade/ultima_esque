@@ -105,7 +105,11 @@ fn fs_main(in: WholePicture) -> @location(0) vec4<f32> {
 
   // The sun: a glow that is added to whatever is there, then the disc over it.
   let from_sun = length(on_face(ray, sky.sun.xyz));
-  let sun_edge = fwidth(from_sun);
+  // How far the distance from the middle changes to the next pixel: the width a disc's
+  // edge is softened over. Where a ray turns away from the body, the distance leaps from
+  // the face to NOWHERE_NEAR between two pixels; a disc is never softened over more than
+  // its own radius, or that leap would draw a line of half a disc right across the sky.
+  let sun_edge = min(fwidth(from_sun), DISC_RADIUS);
 
   if sky.sun.w > 0.5 {
     let disc = 1.0 - smoothstep(DISC_RADIUS - sun_edge, DISC_RADIUS + sun_edge, from_sun);
@@ -123,7 +127,7 @@ fn fs_main(in: WholePicture) -> @location(0) vec4<f32> {
   // Negative inside the ellipse the shadow's edge is half of, positive outside.
   let half_width = max(sky.moon_face.x, BARELY_TOWARD);
   let outside_ellipse = length(vec2<f32>(on_disc.x / half_width, on_disc.y)) - 1.0;
-  let disc_edge = fwidth(from_middle);
+  let disc_edge = min(fwidth(from_middle), 1.0);
   let limb_edge = fwidth(limb_side);
   let ellipse_edge = fwidth(outside_ellipse);
 

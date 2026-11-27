@@ -125,7 +125,16 @@ impl SwimmerMarks {
       self.rings.emit(east, south, size);
     }
 
-    self.rings.update(dt);
+    // Round the swimmer, so that each ring is at its copy nearest them when they cross
+    // the map's seam.
+    self.rings.update_near(
+      dt,
+      [east, south],
+      [
+        f64::from(world.manifest.width_tiles) * tile,
+        f64::from(world.manifest.height_tiles) * tile,
+      ],
+    );
   }
 
   /// Every ring as it now shows. A spent ring has no glow.

@@ -2,20 +2,22 @@
 
 use std::ops::Range;
 
-use rules::RulesError;
-use rules::grass::{CELL, COVER_KINDS, CoverClump, GrassCover};
+use rules::grass::{COVER_KINDS, CoverClump, GrassCell, GrassCover};
 use world::Manifest;
 use world::js_number::round;
 use world::wrap::wrap_index;
 
 use super::cover_instance::CoverInstance;
 use super::grass_tier::GrassTier;
+use crate::render_error::RenderError;
+use crate::things::ThingSource;
 
 /// How many kinds of ground cover there are.
 const KINDS: usize = COVER_KINDS.len();
 
 /// A cell of ground cover, as its column and row: its west edge is the column times
-/// `rules::grass::CELL` meters east, its north edge the row times that south. Not wrapped:
+/// width of a cell on its map east, its north edge the row times a cell's depth south
+/// (`rules::grass::GrassCell`). Not wrapped:
 /// a cell past the map's edge grows what the cell it wraps onto grows.
 pub type CellKey = [i32; 2];
 
@@ -42,31 +44,42 @@ impl BuiltCell {
   /// `createGrassCover` in `renderer/grass/grass-cover.js`, which the rule keeps to itself.
   #[must_use]
   pub fn cells_across(manifest: &Manifest) -> [f64; 2] {
-    [manifest.width_tiles, manifest.height_tiles]
-      .map(|tiles| round(f64::from(tiles) * manifest.tile_size_meters / CELL))
+    let cell = GrassCell::of(manifest);
+    let tile = manifest.tile_size_meters;
+
+    [
+      round(f64::from(manifest.width_tiles) * tile / cell.width),
+      round(f64::from(manifest.height_tiles) * tile / cell.depth),
+    ]
   }
 
   /// Scatters every kind of ground cover over the patch of `tier` whose north-west cell
   /// is `key`, by the rule `cover`, on a map `cells_across` cells across and down
   /// ([`BuiltCell::cells_across`]), and keeps the clumps whose ranks are the tier's
-  /// (`GrassTier::ranks`), each kind's in the order of their ranks.
+  /// (`GrassTier::ranks`), each kind's in the order of their ranks. A clump rooted where
+  /// `land` says the ground is built on (`ThingSource::built_on`: under a floor, a paved
+  /// way or a wall) is left out; with no `land` nothing is built on. A clump keeps the
+  /// rank the rule's scatter gave it whichever of its neighbours are left out.
   ///
   /// # Errors
   ///
-  /// As `GrassCover::scatter`: the world holds no materials where a clump would root, or
-  /// a material there is a terrain the manifest does not list.
+  /// [`RenderError::Rules`] as `GrassCover::scatter`: the world holds no materials where
+  /// a clump would root, or a material there is a terrain the manifest does not list; or
+  /// whatever `land` answers with when it cannot say.
   pub fn scatter(
     cover: &GrassCover<'_>,
     cells_across: [f64; 2],
     tier: GrassTier,
     key: CellKey,
-  ) -> Result<Self, RulesError> {
+    land: Option<&dyn ThingSource>,
+  ) -> Result<Self, RenderError> {
     let [column, row] = key.map(f64::from);
     let within = [
       wrap_index(column, cells_across[0]),
       wrap_index(row, cells_across[1]),
     ];
     let ranks = tier.ranks();
+    let cell = cover.cell();
     let mut built = Self {
       instances: Vec::new(),
       counts: [0; KINDS],
@@ -80,7 +93,7 @@ impl BuiltCell {
       for (down, across) in (0..tier.span_cells())
         .flat_map(|down| (0..tier.span_cells()).map(move |across| (down, across)))
       {
-        let [east, south] = [across, down].map(|cells| f64::from(cells) * CELL);
+        let [east, south] = [f64::from(across) * cell.width, f64::from(down) * cell.depth];
         let Some(grown) = cover.scatter(kind, column + f64::from(across), row + f64::from(down))?
         else {
           continue;
@@ -91,25 +104,37 @@ impl BuiltCell {
         )]
         let clumps = grown.clumps.len() as f64;
 
-        built.instances.extend(
-          grown
-            .clumps
-            .iter()
-            .zip(0_u32..)
-            // The clumps were scattered at random, so their order is a fair order for
-            // them to go in as the cover thins.
-            .map(|(clump, turn)| (clump, f64::from(turn) / clumps))
-            .filter(|(_clump, rank)| ranks.contains(rank))
-            .map(|(clump, rank)| {
-              let [x, height, z] = clump.root;
-              let placed = CoverClump {
-                root: [east + x, height, south + z],
-                ..*clump
-              };
+        // The clumps were scattered at random, so their order is a fair order for them
+        // to go in as the cover thins.
+        for (clump, rank) in grown
+          .clumps
+          .iter()
+          .zip(0_u32..)
+          .map(|(clump, turn)| (clump, f64::from(turn) / clumps))
+          .filter(|(_clump, rank)| ranks.contains(rank))
+        {
+          let [x, height, z] = clump.root;
+          let placed = CoverClump {
+            root: [east + x, height, south + z],
+            ..*clump
+          };
 
-              CoverInstance::of(&placed, within, rank)
-            }),
-        );
+          // Asked by the clump's place within the map, in meters from its north-west
+          // corner.
+          if let Some(land) = land
+            && land.built_on(
+              within[0] * cell.width + east + x,
+              within[1] * cell.depth + south + z,
+            )?
+          {
+            continue;
+          }
+
+          built
+            .instances
+            .push(CoverInstance::of(&placed, within, rank));
+        }
+
         built.low = built.low.min(grown.low);
         built.high = built.high.max(grown.high);
       }

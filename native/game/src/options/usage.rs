@@ -8,12 +8,19 @@ and swims it, under the sun, the moon and the stars, in a window or as a picture
   game [options]                       walk the world in a window
   game --screenshot OUT.png [options]  draw one frame with no window and write it as a PNG
   game --bench ROUTE.json [options]    follow a fixed route and print CPU and GPU frame times
+  game --render-sound OUT.wav [options] run the sound with no device and write it as a WAV file
 
 In the window, behind the avatar: the mouse orbits the camera and the wheel zooms; W A S D or
 the arrows walk, Shift runs; in the sea the avatar swims, C dives and Space rises; Space twice
 takes off, Ctrl lands, and in flight Shift boosts; 1 2 3 are the near, middle and far zoom;
-F looks through the avatar's eyes and back; V changes to the free camera and back; Escape
-quits. With the free camera: the mouse looks, W A S D fly, Space rises, C sinks, Shift boosts.
+F looks through the avatar's eyes and back; V changes to the free camera and back. With the
+free camera: the mouse looks, W A S D fly, Space rises, C sinks, Shift boosts.
+The mouse: while the window has the keyboard the game holds the mouse, with the cursor
+hidden at the window's centre. Escape lets it go and shows the cursor, and the world runs
+on; a click in the window takes it back, and Escape again quits. Another window coming to
+the front lets it go as well, and coming back takes it again unless Escape had let it go.
+The mouse buttons do nothing else yet. A bench in the window has no use for the mouse, and
+there Escape quits at once.
 Top left, each second: the mean frame time in milliseconds; the frame rate; then the target
 rate (the monitor's), how many frames missed a refresh in that second and the worst frame in
 milliseconds. The same is logged. A steady picture misses none.
@@ -24,6 +31,14 @@ foam laps up and down the beaches and a net of light plays on the bed of the sha
 the map's north and south edges the sea carries ice, which bears the avatar's weight. A
 swimmer leaves rings on the surface and a diver breathes out bubbles; a camera below the
 surface sees the world from under the sea.
+
+The gates: by night, while the moon is up and the sun down, an oval of light stands in the
+ring of every waystone, silver under a full moon and violet under a new one. An avatar that
+walks into one is carried to another waystone: the picture fades to dark and back, and it is
+set down beside the far stone. Which stone a gate leads to changes with the night of the
+moon's eight-day month. Near a waystone the log says where its gate leads or when it opens
+(the overlay draws figures only). A screenshot at a night --hour shows them; --walk can walk
+the avatar through one.
 
 The view (a bench takes its own from the route):
   --view V        third (behind the avatar), first (through its eyes) or fly (the free
@@ -56,8 +71,28 @@ When:
                   tide: high water, 14 cm above mean sea level, at 1.5 and 13.5, and low
                   water, 14 cm below it, at 7.5 and 19.5. In the window the day then runs on,
                   a day in 24 minutes; a screenshot and a bench hold the hour still.
-  --weather W     clear, cloudy, rain, storm or fog. Default clear. Checked but not drawn
-                  yet: weather comes in phase 6.
+  --weather W     the weather the run begins in, settled: clear, cloudy, rain, storm or
+                  fog. Default clear. It sets the cloud and the shadows the clouds throw
+                  as they drift downwind, the light and the haze and how far the eye sees,
+                  rain (snow in cold country: toward the poles and on high ground), wet
+                  ground, lightning in a storm, and the wind in the leaves, the grass, the
+                  sea, the rain and the chimney smoke. In the window the weather then
+                  changes by itself after two and a half to five minutes, easing from one
+                  kind to the next over about nine seconds, as the browser version's does;
+                  a screenshot is of the moment it begins, and a bench steps it with the
+                  route. A rainbow stands opposite a low sun as rain clears, the aurora
+                  hangs in clear polar nights, shooting stars cross clear night skies.
+  --weather-then K  the weather is already turning from W into K as the run begins: with
+                  --weather rain --weather-then clear --weather-seconds 25, rain is still
+                  in the air as the sun comes out, and a low sun stands a rainbow.
+  --weather-seconds S  the weather has already run S seconds (0 to 3600) when the run
+                  begins: in a storm the first strike comes at 6 s, its bolt showing for
+                  half a second; on a clear night the first shooting star crosses at 8 s,
+                  for three quarters of a second.
+  --weather-hold  the weather stays as --weather leaves it and never changes by itself.
+  --no-weather    draw none of the weather: no cloud or shadow of cloud, nothing falling,
+                  no bolt, bow, aurora, shooting star or smoke, and dry ground; the light
+                  and the haze are still the weather's. To measure what drawing it costs.
 
 What stands on the land (trees, rocks and everything else with a model; each is drawn at
 one of four levels of detail by its size on screen, dissolving from one to the next):
@@ -121,6 +156,31 @@ The picture:
   --seconds S     stop the window by itself after S seconds, even if no frame could be shown
                   (a hidden window or a sleeping display shows none).
   --in-window     with --bench: follow the route in the real window instead of with no window.
+
+The sound: wind and its gusts, rain and its patter on the ground or a roof, surf within
+earshot of the sea, the rumble under it, thunder after each strike of lightning, footsteps
+by the ground underfoot (grass, earth, sand, snow, stone, boards, water), birds by day and the
+dawn chorus, crickets and in the marsh frogs by night, and a hearth's roar and crackle inside
+a building. All of it is made as it plays, from the browser version's rules; nothing is
+recorded. It plays through the system's default output device at that device's own rate;
+with no device, or one that refuses, the game runs silent and says so. A device lost while
+playing is tried again every two seconds. The log says which device opened, and at the end
+how the audio thread kept up.
+  --no-sound      play no sound in the window.
+  --sound         play sound in a bench in the window, which is silent otherwise. A
+                  screenshot and a bench with no window never play any.
+  --volume V      how loud, 0 to 1 of full. Default 1.
+  --render-sound OUT.wav
+                  instead of a window, run the sound for --seconds (default 12) with no device
+                  and write it as 16-bit stereo at 48 kHz, then print what was heard, its peak
+                  and RMS level and its level in four bands of frequency, and the time the
+                  mixing took. The avatar is set down at --at (or before --landmark), takes
+                  off with --flying and stands two seconds before the sound starts; then it
+                  walks along --yaw for the first --walk seconds of it (--run runs) and holds
+                  the dive key for the --dive seconds after. The hour stands still; the weather
+                  settles to --weather first, as for a screenshot.
+  --inside KIND   with --render-sound: set the avatar down in the largest ground-floor room of
+                  the nearest building of that kind to --at, such as cottage, inn or barracks.
 
 Other:
   --world DIR     the world folder to read. Default: build/worlds/meridian of this checkout.

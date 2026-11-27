@@ -15,16 +15,22 @@ fn in_the_picture_the_models_were_built_for_each_level_takes_over_at_its_own_dis
   let levels = ThingLevels::new(ThingLevels::STOCK_DETAIL);
   let view = modelled_view();
 
-  // `models::Lod::from_metres`: 30, 120 and 480 m.
+  // `models::LodChain::rung_from_metres`: 15, 30, 60, 120, 240 and 480 m.
   for (distance, level) in [
     (1.0, 0),
-    (29.0, 0),
-    (31.0, 1),
-    (119.0, 1),
-    (121.0, 2),
-    (479.0, 2),
-    (481.0, 3),
-    (5000.0, 3),
+    (14.0, 0),
+    (16.0, 1),
+    (29.0, 1),
+    (31.0, 2),
+    (59.0, 2),
+    (61.0, 3),
+    (119.0, 3),
+    (121.0, 4),
+    (239.0, 4),
+    (241.0, 5),
+    (479.0, 5),
+    (481.0, 6),
+    (5000.0, 6),
   ] {
     assert_eq!(
       levels.level(1.0, distance, &view, None),
@@ -39,17 +45,17 @@ fn a_larger_copy_a_taller_picture_or_more_detail_keeps_each_level_further_off() 
   let stock = ThingLevels::new(1.0);
   let view = modelled_view();
 
-  // Twice the size, twice the distance.
-  assert_eq!(stock.level(2.0, 59.0, &view, None), 0);
-  assert_eq!(stock.level(2.0, 61.0, &view, None), 1);
+  // Twice the size, twice the distance (the first change is at 15 m).
+  assert_eq!(stock.level(2.0, 29.0, &view, None), 0);
+  assert_eq!(stock.level(2.0, 31.0, &view, None), 1);
   // Twice the pixels, twice the distance.
   let tall = ViewScale::new(4468.0, 60.0_f64.to_radians());
 
-  assert_eq!(stock.level(1.0, 59.0, &tall, None), 0);
-  assert_eq!(stock.level(1.0, 61.0, &tall, None), 1);
+  assert_eq!(stock.level(1.0, 29.0, &tall, None), 0);
+  assert_eq!(stock.level(1.0, 31.0, &tall, None), 1);
   // Twice the detail, twice the distance; half, half.
-  assert_eq!(ThingLevels::new(2.0).level(1.0, 59.0, &view, None), 0);
-  assert_eq!(ThingLevels::new(0.5).level(1.0, 16.0, &view, None), 1);
+  assert_eq!(ThingLevels::new(2.0).level(1.0, 29.0, &view, None), 0);
+  assert_eq!(ThingLevels::new(0.5).level(1.0, 8.0, &view, None), 1);
   // A detail that is no number above zero is the stock one.
   for nonsense in [0.0, -1.0, f64::NAN, f64::INFINITY] {
     assert_eq!(ThingLevels::new(nonsense), stock, "{nonsense}");
@@ -61,12 +67,12 @@ fn a_thing_near_a_change_keeps_the_level_it_has() {
   let levels = ThingLevels::new(1.0);
   let view = modelled_view();
 
-  // Just past 30 m a thing drawn at the finest level stays there until a quarter further
-  // (`DetailChooser::COARSER_ONLY_UNDER`), and comes back at 30 m itself.
-  assert_eq!(levels.level(1.0, 32.0, &view, Some(0)), 0);
-  assert_eq!(levels.level(1.0, 38.0, &view, Some(0)), 1);
-  assert_eq!(levels.level(1.0, 32.0, &view, Some(1)), 1);
-  assert_eq!(levels.level(1.0, 29.0, &view, Some(1)), 0);
+  // Just past 15 m a thing drawn at the finest level stays there until a quarter further
+  // (`DetailChooser::COARSER_ONLY_UNDER`), and comes back at 15 m itself.
+  assert_eq!(levels.level(1.0, 16.0, &view, Some(0)), 0);
+  assert_eq!(levels.level(1.0, 19.0, &view, Some(0)), 1);
+  assert_eq!(levels.level(1.0, 16.0, &view, Some(1)), 1);
+  assert_eq!(levels.level(1.0, 14.0, &view, Some(1)), 0);
 }
 
 #[test]
@@ -165,6 +171,7 @@ fn a_packed_vertex_keeps_its_colour_to_a_part_in_eighty_and_its_normal_to_half_a
     color: [0.05, 0.5, 1.4],
     surface: Surface::Leaf,
     wind: 0.5,
+    along: [0.0, 1.0, 0.0],
   };
   let packed = ThingVertex::of(&vertex);
 

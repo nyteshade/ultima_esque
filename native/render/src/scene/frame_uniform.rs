@@ -2,6 +2,7 @@
 
 use rules::grass::{QUICK_GUST, SLOW_GUST};
 use rules::post::{OCCLUSION_RESOLUTION, occlusion_fade};
+use rules::weather::SHADOW_SOFT_EDGE;
 use world::wrap::wrap_coord;
 
 use super::dfg_table::{dfg_sampler, dfg_texture};
@@ -13,6 +14,7 @@ use crate::narrow::narrow;
 use crate::post::scaled;
 use crate::shadow::ShadowMaps;
 use crate::things::{FLUTTER_RATE, HEAVE_RATE};
+use crate::weather::{CloudMap, SceneWeather, cloud_map_per_meter, cloud_map_place};
 
 /// The WGSL declaration of group 0, for [`crate::shader_source::shader_module`] to put ahead
 /// of each shader that reads it.
@@ -70,6 +72,15 @@ struct FrameValues {
   gusts: [f32; 4],
   /// The colour of window glass at this hour, then how strongly a lit window glows.
   lamp: [f32; 4],
+  /// Where the camera's place lies in the cloud map, then how far a meter east and a
+  /// meter south move a lookup across and down it.
+  cloud_place: [f32; 4],
+  /// How thick cloud must be to show, how thick for its shadow to be full, how much sun a
+  /// full shadow takes, and the height of the cloud layer.
+  cloud_shade: [f32; 4],
+  /// How far a cloud's shadow falls east and south per meter the cloud is above the
+  /// point, how wet the ground is, then an unused 0.
+  cloud_reach: [f32; 4],
 }
 
 /// The phase of a wave that turns `rate` radians a second, `seconds` in, brought within one
@@ -98,7 +109,8 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
 }
 
 /// Group 0 of every pipeline that draws the picture: the frame's values, the shadow maps
-/// with what reads them, and the table a surface with a sheen is lit through.
+/// with what reads them, the table a surface with a sheen is lit through, and the cloud map
+/// the clouds and their shadows are read from.
 pub(crate) struct FrameUniform {
   /// The layout of group 0, for building pipelines.
   pub(crate) layout: wgpu::BindGroupLayout,
@@ -111,12 +123,13 @@ pub(crate) struct FrameUniform {
 }
 
 impl FrameUniform {
-  /// Creates the buffer, the layout and the bind group, which also carries `shadows`, for
-  /// a map `map_meters` wide and deep.
+  /// Creates the buffer, the layout and the bind group, which also carries `shadows` and
+  /// `clouds`, for a map `map_meters` wide and deep.
   pub(crate) fn new(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     shadows: &ShadowMaps,
+    clouds: &CloudMap,
     map_meters: (f64, f64),
   ) -> Self {
     let mirror_shares = dfg_texture(device, queue);
@@ -164,6 +177,22 @@ impl FrameUniform {
           ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
           count: None,
         },
+        wgpu::BindGroupLayoutEntry {
+          binding: 6,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+          },
+          count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+          binding: 7,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+          count: None,
+        },
       ],
     });
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -194,6 +223,14 @@ impl FrameUniform {
           binding: 5,
           resource: wgpu::BindingResource::Sampler(&mirror_sampler),
         },
+        wgpu::BindGroupEntry {
+          binding: 6,
+          resource: wgpu::BindingResource::TextureView(&clouds.view),
+        },
+        wgpu::BindGroupEntry {
+          binding: 7,
+          resource: wgpu::BindingResource::Sampler(&clouds.sampler),
+        },
       ],
     });
 
@@ -205,14 +242,16 @@ impl FrameUniform {
     }
   }
 
-  /// Sends this frame's camera, light, haze, wind and target size to the GPU. `seconds` is
-  /// how long the wind has been blowing: the water's own clock. Returns the camera's place on
-  /// the map and the wind as they were sent, for the shadow maps' casters to be told the same.
+  /// Sends this frame's camera, light, haze, wind, clouds and target size to the GPU.
+  /// `seconds` is how long the wind has been blowing: the water's own clock. Returns the
+  /// camera's place on the map and the wind as they were sent, for the shadow maps' casters
+  /// to be told the same.
   pub(crate) fn write(
     &self,
     queue: &wgpu::Queue,
     camera: &Camera,
     air: &SceneAir,
+    weather: &SceneWeather<'_>,
     shape: TargetShape,
     seconds: f64,
   ) -> ([f32; 4], [f32; 4]) {
@@ -220,6 +259,15 @@ impl FrameUniform {
     let (across, up_and_down) = Camera::half_extents(shape.aspect());
     let (fade_from, fade_gone) = occlusion_fade(&air.fog);
     let (width, depth) = self.map_meters;
+    let clouds = &weather.clouds;
+    let [cloud_across, cloud_down] = cloud_map_place(
+      wrap_coord(camera.east_meters, width),
+      wrap_coord(camera.south_meters, depth),
+      weather.seconds,
+      clouds.tiles,
+    );
+    let [per_meter_east, per_meter_south] = cloud_map_per_meter(clouds.tiles);
+    let [reach_east, reach_south] = clouds.shadow_reach;
     let values = FrameValues {
       view_projection: camera.view_projection(shape.aspect()).to_cols_array_2d(),
       camera_right: padded(camera.right()),
@@ -270,6 +318,15 @@ impl FrameUniform {
         narrow(air.glass_color[2]),
         narrow(air.window_glow),
       ],
+      cloud_place: [cloud_across, cloud_down, per_meter_east, per_meter_south].map(narrow),
+      cloud_shade: [
+        clouds.edge,
+        clouds.edge + SHADOW_SOFT_EDGE,
+        clouds.shadow_strength,
+        clouds.height_meters,
+      ]
+      .map(narrow),
+      cloud_reach: [reach_east, reach_south, weather.wetness, 0.0].map(narrow),
     };
 
     queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&values));

@@ -1,6 +1,7 @@
 //! Keys and mouse turned into free flight.
 
 use render::Camera;
+use rules::frame_step::frame_length;
 
 /// Flying speed, in meters per second: 5 tiles a second over 10 m tiles. Same speed as flight
 /// in the browser version (`fly: 5` tiles a second in avatar.js).
@@ -17,10 +18,6 @@ const YAW_PER_MOUSE_UNIT: f64 = 0.005;
 /// How far the view tilts per unit of raw mouse motion, in radians. Same value as
 /// `look.dy * 0.004` in camera.js.
 const PITCH_PER_MOUSE_UNIT: f64 = 0.004;
-
-/// The longest step one frame may fly, in seconds. After a stall (the window was hidden, the
-/// machine slept) the next frame would otherwise leap by the whole pause.
-const LONGEST_STEP_SECONDS: f64 = 0.1;
 
 /// One of the controls of free flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,7 +103,9 @@ impl FlyControls {
     } else {
       FLY_METERS_PER_SECOND
     };
-    let distance = speed * seconds.clamp(0.0, LONGEST_STEP_SECONDS);
+    // After a stall (the window was hidden, the machine slept) the next frame would
+    // otherwise leap by the whole pause: the frame's length is taken as every rule takes it.
+    let distance = speed * frame_length(seconds);
     let (mouse_right, mouse_down) = self.mouse;
 
     self.mouse = (0.0, 0.0);

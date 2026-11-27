@@ -120,7 +120,8 @@ impl GrassRenderer {
     let whole = readiness == GroundReadiness::WholeView;
 
     for (tier, at) in GrassTier::ALL.into_iter().zip(0..) {
-      let patch = key_of(focus.map(|meters| (meters / tier.span_meters()).floor()));
+      let [wide, deep] = tier.span_meters(self.cell);
+      let patch = key_of([focus[0] / wide, focus[1] / deep].map(f64::floor));
 
       // A tier fills some patches each time it is asked, and once it has no more to fill
       // it has nothing to say until the focus is in another patch: it is not asked again

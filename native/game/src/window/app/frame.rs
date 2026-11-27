@@ -6,9 +6,12 @@ use std::time::Instant;
 use render::{GroundReadiness, SceneFrame};
 
 use super::app::App;
+use crate::bench::FIXED_STEP_SECONDS;
+use crate::day_passes::day_passes;
 use crate::game_error::GameError;
 use crate::grass_focus::grass_focus;
-use crate::outdoors::outdoors;
+use crate::standpoint::Standpoint;
+use crate::weather::{WeatherRun, weather_ahead, weather_frame};
 use crate::window::pilot::Pilot;
 
 /// Milliseconds in a second, for the frame times in the log.
@@ -43,12 +46,16 @@ impl App {
     };
     // With vsync on, the wait for the display happens here, before the frame's own work is
     // timed.
+    let asked = Instant::now();
     let Some(frame) = session.surface.acquire(&session.gpu)? else {
       self.skipped += 1;
 
       return Ok(FrameOutcome::Skipped);
     };
     let start = Instant::now();
+    // How long the display took to hand over something to draw into: with vsync, the rest
+    // of the refresh; longer when the system itself was late.
+    let waited = start.duration_since(asked).as_secs_f64() * MILLISECONDS_PER_SECOND;
     let since_last = self
       .last_frame
       .map(|last| start.duration_since(last).as_secs_f64());
@@ -59,8 +66,11 @@ impl App {
     // A route's frames are a fixed step apart and its hour stands still, so that every run
     // draws the same frames; otherwise the day runs on with the clock on the wall.
     if !matches!(self.pilot, Pilot::Route { .. }) {
-      self.clock.advance(since_last.unwrap_or(0.0));
+      day_passes(&mut self.clock, since_last.unwrap_or(0.0));
     }
+
+    // The gates at the waystones open by the hour and the day.
+    self.pilot.keep_time(self.clock);
 
     let Some(mut view) = self
       .pilot
@@ -82,8 +92,9 @@ impl App {
       && budget.missed_refresh(seconds * MILLISECONDS_PER_SECOND)
     {
       println!(
-        "frame {} missed its refresh: {:.2} ms against {:.2} ms; the frame before took {:.2} ms \
-         of CPU and uploaded {} chunks",
+        "frame {} missed its refresh: {:.2} ms against {:.2} ms, {waited:.2} ms of it waiting \
+         for the display to hand over the frame; the frame before took {:.2} ms of CPU and \
+         uploaded {} chunks",
         self.frames,
         seconds * MILLISECONDS_PER_SECOND,
         budget.milliseconds(),
@@ -128,11 +139,54 @@ impl App {
     } else {
       GroundReadiness::AsItComes
     };
-    let air = outdoors(
+    let aspect = session.surface.shape().aspect();
+    // The weather settles where the first frame is seen from, and runs on with the clock on
+    // the wall, or by the route's fixed step.
+    let weather = match session.weather.as_mut() {
+      Some(weather) => weather,
+      None => {
+        let mut weather = WeatherRun::new(
+          &self.options.weather,
+          &Standpoint::of(&self.world, &view, aspect)?,
+        );
+
+        weather_ahead(
+          &self.world,
+          &self.clock,
+          &view,
+          aspect,
+          self.options.weather.seconds,
+          &mut weather,
+        )?;
+        session.weather.insert(weather)
+      }
+    };
+    let weather_step = if matches!(self.pilot, Pilot::Route { .. }) {
+      FIXED_STEP_SECONDS
+    } else {
+      since_last.unwrap_or(0.0)
+    };
+    let air = weather_frame(
       &self.world,
       &self.clock,
       &view,
-      session.surface.shape().aspect(),
+      aspect,
+      weather_step,
+      weather,
+      &mut session.smoke,
+    )?;
+    // The sound hears from where the picture is seen: under the sea when the camera is.
+    let hearer = self
+      .pilot
+      .hearer(&view, manifest.tile_size_meters, air.under_sea);
+
+    self.sound.frame(
+      since_last.unwrap_or(0.0),
+      &self.world,
+      &self.clock,
+      &hearer,
+      &weather.now(),
+      weather.thunder(),
     )?;
     // The doors the avatar has come up to stand as far open as they stop it.
     for (door, share) in self.pilot.doors_open() {
@@ -146,14 +200,18 @@ impl App {
       view.water.seconds,
       &air,
     )?;
+    let gates = session.gates.frame(&self.world, &self.clock, &view)?;
     let report = session.scene.prepare(
       &session.gpu,
       &SceneFrame {
         camera: &view.camera,
         air: &air,
-        water: &view.water.drawn(),
+        water: &view.water.drawn(weather.surface()),
+        weather: &weather.scene(&air, &view.camera, manifest, session.smoke.scene()),
         figure: view.figure.as_ref(),
         loose: &loose,
+        gates: &gates,
+        dark: view.gate.dark,
         grass: grass_focus(&self.world, &self.options.land, &view)?,
         ground,
       },

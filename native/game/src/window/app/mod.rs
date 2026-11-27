@@ -3,9 +3,11 @@
 //! - `app.rs`: `App`, everything kept between events, and how a run starts and ends.
 //! - `frame.rs`: drawing one frame, and `FrameOutcome`, how that went.
 //! - `events.rs`: the answers to winit's events.
+//! - `mouse.rs`: carrying out what the mouse rule decides: taking the cursor and letting it go.
 
 mod app;
 mod events;
 mod frame;
+mod mouse;
 
 pub(in crate::window) use app::App;

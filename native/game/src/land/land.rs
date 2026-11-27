@@ -225,6 +225,13 @@ impl Land {
 }
 
 impl ThingSource for Land {
+  fn built_on(&self, east_meters: f64, south_meters: f64) -> Result<bool, RenderError> {
+    let tile = self.world.manifest.tile_size_meters;
+
+    // Exactly the ground a settlement has taken: grass may grow right up to a wall.
+    Land::built_on(self, east_meters / tile, south_meters / tile, 0.0)
+  }
+
   fn chunk(&self, chunk: ChunkCoord) -> Result<ChunkThings, RenderError> {
     let manifest = &self.world.manifest;
     let span = f64::from(manifest.chunk_tiles) * manifest.tile_size_meters;

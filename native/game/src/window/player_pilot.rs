@@ -3,6 +3,8 @@
 use render::Camera;
 use rules::Look;
 use rules::avatar::AvatarInput;
+use rules::day_clock::DayClock;
+use rules::frame_step::frame_length;
 
 use super::controls::{Command, HeldKeys, Key, KeyBindings};
 use super::fly_controls::{FlyControls, FlyKey};
@@ -10,11 +12,6 @@ use crate::bench::BenchFrame;
 use crate::game_error::GameError;
 use crate::land::MoverKey;
 use crate::player::Player;
-
-/// The longest step one frame may take, in seconds. After a stall (the window was hidden,
-/// the machine slept) the next frame would otherwise leap by the whole pause. Same value as
-/// `Math.min(0.1, frameMs / 1000)` in main.js.
-const LONGEST_STEP_SECONDS: f64 = 0.1;
 
 /// How many pixels of scroll a browser reports for one notch of a mouse wheel (`deltaY`,
 /// as Chrome gives it), which is the unit the camera's zoom is written in. A wheel that
@@ -55,9 +52,19 @@ impl PlayerPilot {
     self.player.resize(aspect);
   }
 
+  /// Tells the avatar the hour and the day, which the gates at the waystones open by.
+  pub(super) fn keep_time(&mut self, clock: DayClock) {
+    self.player.keep_time(clock);
+  }
+
   /// How far open each door near the avatar stands, 0-1 of its swing.
   pub(super) fn doors_open(&self) -> Vec<(MoverKey, f64)> {
     self.player.doors_open()
+  }
+
+  /// The avatar and its camera, for those who only look: the sound listens from it.
+  pub(super) fn player(&self) -> &Player {
+    &self.player
   }
 
   /// Notes that a key went down or came up, for both cameras. `pressed` is true for the
@@ -136,7 +143,10 @@ impl PlayerPilot {
   ///
   /// [`GameError::World`] or [`GameError::Rules`], as [`Player::step`].
   pub(super) fn frame(&mut self, seconds: f64, tide_meters: f64) -> Result<BenchFrame, GameError> {
-    let dt = seconds.clamp(0.0, LONGEST_STEP_SECONDS);
+    // After a stall the next frame would otherwise leap by the whole pause: the frame's
+    // length is taken as `frameLength` in main.js takes it, which is 0 for one that is not
+    // a number.
+    let dt = frame_length(seconds);
 
     self.player.turn_tide(tide_meters);
 
@@ -154,6 +164,7 @@ impl PlayerPilot {
         figure: self.player.figure(),
         follows: None,
         water: self.player.water(),
+        gate: self.player.gate().clone(),
       });
     }
 
@@ -176,6 +187,7 @@ impl PlayerPilot {
       figure: self.player.figure(),
       follows: Some(self.player.followed()),
       water: self.player.water(),
+      gate: self.player.gate().clone(),
     })
   }
 }

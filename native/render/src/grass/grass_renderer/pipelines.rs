@@ -2,6 +2,8 @@
 
 use crate::grass::clump_vertex::ClumpVertex;
 use crate::grass::cover_instance::CoverInstance;
+use rules::grass::GrassCell;
+
 use crate::grass::grass_constants::grass_constants;
 use crate::scene::{
   DepthBuffer, FRAME_WGSL, FrameUniform, GLOSSY_WGSL, HdrTarget, LIT_WGSL, gloss_constants,
@@ -37,11 +39,11 @@ pub(super) struct GrassPipeline {
 
 impl GrassPipeline {
   /// Builds the pipeline and its group.
-  pub(super) fn new(device: &wgpu::Device, frame: &FrameUniform) -> Self {
+  pub(super) fn new(device: &wgpu::Device, frame: &FrameUniform, cell: GrassCell) -> Self {
     let mut constants = ShadowMaps::wgsl_constants();
 
     constants.extend(gloss_constants());
-    constants.extend(grass_constants());
+    constants.extend(grass_constants(cell));
 
     let shader = shader_module(
       device,

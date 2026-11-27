@@ -1,9 +1,12 @@
 //! Who moves the camera.
 
+use rules::day_clock::DayClock;
+
 use super::player_pilot::PlayerPilot;
 use crate::bench::{BenchFrame, BenchPilot, BenchRecord};
 use crate::game_error::GameError;
 use crate::land::MoverKey;
+use crate::sound::Hearer;
 
 /// What moves the avatar and the camera from frame to frame in the window.
 pub(super) enum Pilot {
@@ -40,12 +43,30 @@ impl Pilot {
     }
   }
 
+  /// Tells the avatar the hour and the day, which the gates at the waystones open by.
+  pub(super) fn keep_time(&mut self, clock: DayClock) {
+    match self {
+      Self::Player(player) => player.keep_time(clock),
+      Self::Route { pilot, .. } => pilot.keep_time(clock),
+    }
+  }
+
   /// How far open each door near the player's avatar stands, 0-1 of its swing. A route
   /// opens none.
   pub(super) fn doors_open(&self) -> Vec<(MoverKey, f64)> {
     match self {
       Self::Player(player) => player.doors_open(),
       Self::Route { .. } => Vec::new(),
+    }
+  }
+
+  /// Who listens to this frame, `view`: the player's avatar, or whoever a route follows,
+  /// standing still. `tile` is the side of a tile in meters, and `underwater` whether the
+  /// camera is under the sea.
+  pub(super) fn hearer(&self, view: &BenchFrame, tile: f64, underwater: bool) -> Hearer {
+    match self {
+      Self::Player(player) => Hearer::avatar(player.player(), underwater),
+      Self::Route { .. } => Hearer::view(view, tile, underwater),
     }
   }
 

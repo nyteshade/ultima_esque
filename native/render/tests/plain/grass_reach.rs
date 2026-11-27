@@ -4,7 +4,10 @@ use render::{
   CellKey, CellSight, FAR_KEPT, FAR_REACH_RADII, FarBlocks, GrassTier, cell_share, cover_fade,
   kept_share,
 };
-use rules::grass::{BLADE_WIDTH, CELL, RADIUS};
+use rules::grass::{BLADE_WIDTH, GrassCell, RADIUS};
+
+/// The cell of a map its wanted size divides, as Meridian's is: 8 m each way.
+const CELL: GrassCell = GrassCell::WANTED;
 
 /// A sight from the avatar's own height at the focus, in a picture 1080 pixels high
 /// through 45 degrees.
@@ -25,18 +28,18 @@ fn the_tiers_share_out_the_ranks_and_the_far_one_reaches_four_radii() {
   assert_eq!(far.end, near.start);
   assert_eq!(far.end, FAR_KEPT);
   assert_eq!(near.end, 1.0);
-  assert_eq!(GrassTier::Near.span_meters(), CELL);
-  assert_eq!(GrassTier::Far.span_meters(), 32.0);
+  assert_eq!(GrassTier::Near.span_meters(CELL), [CELL.width, CELL.depth]);
+  assert_eq!(GrassTier::Far.span_meters(CELL), [32.0, 32.0]);
   assert_eq!(GrassTier::Near.reach_meters(), RADIUS);
   assert_eq!(GrassTier::Far.reach_meters(), RADIUS * FAR_REACH_RADII);
   // The same nine patches each way from the focus's own: 64 m in cells, 256 m in blocks.
-  assert_eq!(GrassTier::Near.fill_patches(), 9.0);
-  assert_eq!(GrassTier::Far.fill_patches(), 9.0);
+  assert_eq!(GrassTier::Near.fill_patches(CELL), 9.0);
+  assert_eq!(GrassTier::Far.fill_patches(CELL), 9.0);
 }
 
 #[test]
 fn the_far_field_is_asked_for_all_at_once_nearest_first_and_then_no_more() {
-  let mut blocks = FarBlocks::new();
+  let mut blocks = FarBlocks::of(CELL);
   let first = blocks.step(4040.0, 3680.0);
 
   assert_eq!(first.built.len(), 19 * 19);
@@ -73,7 +76,7 @@ fn the_far_field_is_asked_for_all_at_once_nearest_first_and_then_no_more() {
 
 #[test]
 fn stepping_over_a_blocks_edge_and_back_throws_nothing_away() {
-  let mut blocks = FarBlocks::new();
+  let mut blocks = FarBlocks::of(CELL);
 
   blocks.step(4040.0, 3680.0);
 
@@ -110,7 +113,7 @@ fn stepping_over_a_blocks_edge_and_back_throws_nothing_away() {
 
 #[test]
 fn a_focus_that_is_nowhere_changes_nothing() {
-  let mut blocks = FarBlocks::new();
+  let mut blocks = FarBlocks::of(CELL);
 
   blocks.step(0.0, 0.0);
 
@@ -137,7 +140,7 @@ fn a_patch_shows_whole_at_the_focus_and_nothing_beyond_its_tiers_reach() {
     let own = here.map(|cell: i32| cell.div_euclid(tier.span_cells()) * tier.span_cells());
 
     assert_eq!(
-      cell_share((tier, own), 20.0, 21.5, BLADE_WIDTH, &sight),
+      cell_share((tier, own), CELL, 20.0, 21.5, BLADE_WIDTH, &sight),
       1.0
     );
   }
@@ -147,6 +150,7 @@ fn a_patch_shows_whole_at_the_focus_and_nothing_beyond_its_tiers_reach() {
   for cells_off in [9, 12, 30] {
     let share = kept_share(cell_share(
       (GrassTier::Near, [here[0] + cells_off, here[1]]),
+      CELL,
       20.0,
       21.5,
       BLADE_WIDTH,
@@ -163,6 +167,7 @@ fn a_patch_shows_whole_at_the_focus_and_nothing_beyond_its_tiers_reach() {
   let block = |blocks_off: i32| {
     cell_share(
       (GrassTier::Far, [504 + blocks_off * 4, 460]),
+      CELL,
       20.0,
       21.5,
       BLADE_WIDTH,
@@ -186,13 +191,14 @@ fn no_place_in_a_patch_shows_more_than_the_patch_is_said_to() {
       for down in -10..=10 {
         let span = tier.span_cells();
         let key = [504 + across * span, 460 + down * span];
-        let most = cell_share((tier, key), 20.0, 21.5, BLADE_WIDTH, &sight);
+        let [wide, deep] = tier.span_meters(CELL);
+        let most = cell_share((tier, key), CELL, 20.0, 21.5, BLADE_WIDTH, &sight);
 
         for east in 0..=4 {
           for south in 0..=4 {
             let at = [
-              f64::from(key[0]) * CELL + tier.span_meters() * f64::from(east) / 4.0,
-              f64::from(key[1]) * CELL + tier.span_meters() * f64::from(south) / 4.0,
+              f64::from(key[0]) * CELL.width + wide * f64::from(east) / 4.0,
+              f64::from(key[1]) * CELL.depth + deep * f64::from(south) / 4.0,
             ];
             let there = cover_fade((at[0] - focus[0]).hypot(at[1] - focus[1]));
 
@@ -214,6 +220,7 @@ fn from_high_above_a_patch_is_not_drawn_at_all() {
   let from = |height: f64| {
     cell_share(
       own,
+      CELL,
       20.0,
       21.5,
       BLADE_WIDTH,

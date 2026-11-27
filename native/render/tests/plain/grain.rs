@@ -171,8 +171,8 @@ fn the_grains_repeat_a_whole_number_of_times_across_a_map_of_any_size() {
 }
 
 /// The four bytes of the detail map's texel at a column and a row.
-fn detail_texel(map: &[u8], column: usize, row: usize) -> [u8; 4] {
-  let at = (row * DETAIL_MAP_TEXELS as usize + column) * DETAIL_MAP_CHANNELS;
+fn detail_texel(map: &[u8], column: u32, row: u32) -> [u8; 4] {
+  let at = (row * DETAIL_MAP_TEXELS + column) as usize * DETAIL_MAP_CHANNELS;
 
   [map[at], map[at + 1], map[at + 2], map[at + 3]]
 }
@@ -186,7 +186,7 @@ fn the_detail_map_holds_the_grasss_grain_and_the_sands_texel_for_texel() {
   assert_eq!(map.len(), side * side * DETAIL_MAP_CHANNELS);
 
   for (column, row) in [(0, 0), (1, 0), (17, 200), (255, 255), (128, 64)] {
-    let (u, v) = (column as f64 / size, row as f64 / size);
+    let (u, v) = (f64::from(column) / size, f64::from(row) / size);
     let [grain, _, _, sand] = detail_texel(&map, column, row);
 
     assert_eq!(grain, ground_detail_pixel(u, v));
@@ -197,7 +197,7 @@ fn the_detail_map_holds_the_grasss_grain_and_the_sands_texel_for_texel() {
 #[test]
 fn a_slope_is_half_the_difference_of_the_texels_either_side_taken_round_the_edge() {
   let map = detail_map();
-  let last = DETAIL_MAP_TEXELS as usize - 1;
+  let last = DETAIL_MAP_TEXELS - 1;
   let grain = |column, row| detail_texel(&map, column, row)[0];
 
   for (column, row) in [(5, 9), (100, 31), (200, 254)] {
@@ -243,8 +243,8 @@ fn the_steepest_slope_fits_its_byte() {
   let mut steepest = 0.0_f64;
   let mut texels = 0;
 
-  for texel in map.chunks_exact(DETAIL_MAP_CHANNELS) {
-    for stored in [texel[1], texel[2]] {
+  for [_, across, down, _] in map.as_chunks::<DETAIL_MAP_CHANNELS>().0 {
+    for stored in [*across, *down] {
       // A slope stopped at a byte's end would have lost its size.
       assert!(stored > 0 && stored < 255);
       steepest = steepest.max((f64::from(stored) - f64::from(SLOPE_ZERO)).abs() / SLOPE_GAIN);

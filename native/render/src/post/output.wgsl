@@ -1,8 +1,9 @@
 // The picture as the screen shows it: soft shadow laid on the lit picture, the glow added,
 // the corners darkened, the whole brought down onto the screen by the ACES filmic tone
-// curve, and the steps of the screen's colours hidden by a grain. whole_picture.wgsl,
+// curve, faded toward the veil while a gate is crossed, and the steps of the screen's
+// colours hidden by a grain. whole_picture.wgsl,
 // srgb.wgsl and dither.wgsl are put ahead of this by shader_source.rs, and the constants in
-// capitals by output_pass.rs (from rules::post, tone_curve.rs and dither.rs).
+// capitals by output_pass.rs (from rules::post, tone_curve.rs, veil.rs and dither.rs).
 
 // The lit picture.
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -11,6 +12,26 @@
 // The glow round what is very bright.
 @group(0) @binding(2) var glow: texture_2d<f32>;
 @group(0) @binding(3) var blending: sampler;
+
+// What changes from frame to frame. The field must match `OutputValues` in output_pass.rs.
+struct Output {
+  // x: how far the picture is faded to the veil, 0 clear to 1 dark. yzw are unused.
+  veil: vec4<f32>,
+}
+
+@group(0) @binding(4) var<uniform> output: Output;
+
+// `light`, a colour from black at 0 to white at 1, seen through the veil a crossing
+// between two gates draws over the picture. The veil is laid on in the sRGB encoding, as
+// the browser lays a page's layers over one another, so a fade half-way looks as it does
+// there.
+fn veiled(light: vec3<f32>) -> vec3<f32> {
+  if output.veil.x <= 0.0 {
+    return light;
+  }
+
+  return decoded(mix(encoded(light), VEIL_COLOR, saturate(output.veil.x)));
+}
 
 // The curve itself, channel by channel: `RRTAndODTFit` of three.js.
 fn fitted(color: vec3<f32>) -> vec3<f32> {
@@ -40,5 +61,8 @@ fn fs_main(in: WholePicture) -> @location(0) vec4<f32> {
   let from_middle = length(in.at - 0.5);
   let corners = 1.0 - smoothstep(VIGNETTE_FROM, VIGNETTE_FULL, from_middle) * VIGNETTE_STRENGTH;
 
-  return vec4<f32>(dithered(tone_mapped(glowing * corners), in.clip_position.xy), 1.0);
+  return vec4<f32>(
+    dithered(veiled(tone_mapped(glowing * corners)), in.clip_position.xy),
+    1.0,
+  );
 }

@@ -22,6 +22,17 @@ const AT_THE_DOOR: f64 = 2.0;
 /// second's walk (5 m a second), so it has drawn in by the time the avatar is through.
 const CLOSES_FROM: f64 = 8.0;
 
+/// The camera looks at the avatar's eyes while it is at least this far from them, in
+/// meters, and the way the rig aimed it when it is nearer: a line of sight shorter than
+/// the near plane's 0.5 m has no direction worth the name.
+const AIMS_FROM: f64 = 0.5;
+
+/// A camera nearer the avatar's eyes than this, in meters, has the back of its head
+/// across the picture: the head is 0.25 m through and the near plane 0.5 m off, and
+/// what is left of the figure at twice that is a pair of shoulders. The figure is then
+/// not drawn, as through its own eyes.
+const CROWDED_WITHIN: f64 = 1.0;
+
 /// How quickly the camera's distance follows where it should be, per second: it is
 /// within a tenth of it in a third of a second. Same value as the zoom's own glide,
 /// `dt * 8` in main.js.
@@ -39,11 +50,20 @@ const GLIDE_RATE: f64 = 8.0;
 pub struct IndoorCamera {
   /// The share of the rig's own distance the camera is at: 1 when nothing holds it in.
   share: f64,
+  /// Whether the walls have brought the camera so near the avatar's eyes that the
+  /// figure would fill the picture.
+  crowded: bool,
+  /// Whether the avatar is in a room, and the camera held inside it, under a roof.
+  inside: bool,
 }
 
 impl Default for IndoorCamera {
   fn default() -> Self {
-    Self { share: 1.0 }
+    Self {
+      share: 1.0,
+      crowded: false,
+      inside: false,
+    }
   }
 }
 
@@ -53,20 +73,10 @@ impl Default for IndoorCamera {
 /// its middle).
 fn room_box(building: &NearBuilding, eyes: [f64; 3], feet: f64) -> Option<(Vec3, Vec3)> {
   let plan = &building.plan;
-  let storey = building.storey_at(feet, Walker::AVATAR.knee)?;
+  let storey = building.storey_inside(eyes[0], eyes[2], feet, Walker::AVATAR.knee)?;
   let local = building.local(eyes[0], eyes[2]);
   let (west, east, north, south) = plan.interior(storey);
-  let within = if plan.footprint.is_round() {
-    hypot(local.x, local.z) < east
-  } else {
-    local.x > west && local.x < east && local.z > north && local.z < south
-  };
   let floor = building.place[1] + plan.floor_level(storey);
-
-  // Above this storey's ceiling is another floor, or the roof: not in this room.
-  if !within || feet > floor + plan.headroom(storey) {
-    return None;
-  }
 
   let (west, east, north, south) = plan
     .rooms
@@ -92,11 +102,11 @@ fn room_box(building: &NearBuilding, eyes: [f64; 3], feet: f64) -> Option<(Vec3,
 }
 
 /// How far along the way from `from` toward `from + way` a point may go and stay
-/// between `low` and `high` on every axis, as a share of the way, 0–1. `from` is inside.
+/// between the walls at `low` and `high`, as a share of the way, 0–1. `from` is inside.
+/// Heights are not held here: under a low ceiling the camera comes down, not in.
 fn share_inside(from: Vec3, way: Vec3, low: Vec3, high: Vec3) -> f64 {
   [
     (from.x, way.x, low.x, high.x),
-    (from.y, way.y, low.y, high.y),
     (from.z, way.z, low.z, high.z),
   ]
   .into_iter()
@@ -139,7 +149,58 @@ fn share_by_a_door(buildings: &[NearBuilding], eyes: [f64; 3], feet: f64, distan
   share
 }
 
+/// How far inside a doorway's jambs and head the line of sight must pass for the camera
+/// to look in through it, in meters: a hand's breadth, the depth of the frame's own rebate.
+const JAMB_CLEAR: f64 = 0.1;
+
+/// Whether the straight line from `eyes` to `camera` (meters east, above the sea and
+/// south) leaves `building` through one of its outside doorways: the camera is still
+/// outside, looking in through the door at an avatar that has just gone in.
+fn through_a_doorway(building: &NearBuilding, eyes: [f64; 3], camera: [f64; 3]) -> bool {
+  let local = |point: [f64; 3]| {
+    let level = building.local(point[0], point[2]);
+
+    Vec3::new(level.x, point[1] - building.place[1], level.z)
+  };
+  let (from, to) = (local(eyes), local(camera));
+
+  building.plan.entrances().any(|opening| {
+    let Some(frame) = building.plan.opening_frame(opening) else {
+      return false;
+    };
+    // How far outside the wall's middle each end is.
+    let (inside, outside) = (
+      (from - frame.origin).dot(frame.z),
+      (to - frame.origin).dot(frame.z),
+    );
+
+    if inside >= 0.0 || outside <= 0.0 {
+      return false;
+    }
+
+    let crossing = from + (to - from) * (inside / (inside - outside)) - frame.origin;
+
+    crossing.dot(frame.x).abs() < opening.width / 2.0 - JAMB_CLEAR
+      && crossing.y > 0.0
+      && crossing.y < opening.height - JAMB_CLEAR
+  })
+}
+
 impl IndoorCamera {
+  /// Whether the walls of the room have brought the camera so near the avatar that its
+  /// figure should not be drawn this frame.
+  #[must_use]
+  pub fn crowded(&self) -> bool {
+    self.crowded
+  }
+
+  /// Whether the avatar was in a room at the last frame, and the camera with it: under a
+  /// roof, where no rain falls and the sky is out of sight.
+  #[must_use]
+  pub fn inside(&self) -> bool {
+    self.inside
+  }
+
   /// The view for this frame: `view` as the rig gave it, following `eyes` (meters east,
   /// above the sea and south) of an avatar whose feet are `feet` meters above the sea,
   /// brought in as `buildings` require. `dt` is the frame's length in seconds; through
@@ -153,13 +214,22 @@ impl IndoorCamera {
     first_person: bool,
     dt: f64,
   ) -> CameraView {
-    let room = buildings
-      .iter()
-      .find_map(|building| Some((building, room_box(building, eyes, feet)?)));
     // The way the rig looks, kept whatever becomes of the camera's place.
     let aim = [0, 1, 2].map(|axis| view.look_at[axis] - view.position[axis]);
     let back = [0, 1, 2].map(|axis| view.position[axis] - eyes[axis]);
     let distance = hypot(hypot(back[0], back[1]), back[2]);
+    let by_a_door = share_by_a_door(buildings, eyes, feet, distance);
+    // Where the camera would be if only the doors drew it in.
+    let glided = self.share + (by_a_door - self.share) * (dt * GLIDE_RATE).min(1.0);
+    let outside = [0, 1, 2].map(|axis| eyes[axis] + back[axis] * glided);
+    // The room the avatar is in, unless the camera is still outside looking in after it
+    // through the door it went in by: then it follows it through the doorway.
+    let room = buildings
+      .iter()
+      .find_map(|building| Some((building, room_box(building, eyes, feet)?)))
+      .filter(|(building, _)| first_person || !through_a_doorway(building, eyes, outside));
+    // The heights the camera is kept between: a room's floor and ceiling.
+    let heights = room.map(|(_, (low, high))| (low.y, high.y));
     let (start, limit) = match room {
       Some((building, (low, high))) => {
         let turned = |east: f64, up: f64, south: f64| {
@@ -183,27 +253,40 @@ impl IndoorCamera {
       }
       None => (eyes, 1.0),
     };
-    let wanted = if room.is_some() {
-      limit
-    } else {
-      share_by_a_door(buildings, eyes, feet, distance)
-    };
+    let wanted = if room.is_some() { limit } else { by_a_door };
+
+    self.inside = room.is_some();
 
     self.share += (wanted - self.share) * (dt * GLIDE_RATE).min(1.0);
     // In a room the walls are a limit, not somewhere to glide toward.
     self.share = self.share.min(limit);
 
     let share = if first_person { 0.0 } else { self.share };
-    let position = [0, 1, 2].map(|axis| start[axis] + back[axis] * share);
+    let mut position = [0, 1, 2].map(|axis| start[axis] + back[axis] * share);
 
     if room.is_none() && share >= 1.0 {
+      self.crowded = false;
+
       return view;
     }
+
+    if let Some((low, high)) = heights {
+      position[1] = position[1].clamp(low, high);
+    }
+
+    let away = hypot(
+      hypot(position[0] - start[0], position[1] - start[1]),
+      position[2] - start[2],
+    );
+
+    self.crowded = !first_person && away < CROWDED_WITHIN;
 
     CameraView {
       position,
       look_at: if first_person && room.is_none() {
         view.look_at
+      } else if !first_person && away >= AIMS_FROM {
+        start
       } else {
         [0, 1, 2].map(|axis| position[axis] + aim[axis])
       },

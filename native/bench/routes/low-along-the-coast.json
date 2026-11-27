@@ -1,7 +1,7 @@
 {
-  "description": "A low flight over the water, looking a little down, so the sea fills most of the picture: south along Meridian's desert coast a stone's throw off its beach, over the shallows and the foam line, then east and north-east out over the open sea.",
+  "description": "A low flight over the water, looking a little down, so the sea fills most of the picture: south along the first desert coast with its sea to the east, a stone's throw off its beach, over the shallows and the foam line, then east and north-east out over the open sea, never over land.",
   "speedMetersPerSecond": 120,
   "heightMeters": 12,
   "pitchDegrees": -6,
-  "waypointsTiles": [[205, 184], [212.5, 199], [214, 205], [209.5, 215], [240, 222], [300, 214], [340, 182]]
+  "waypointsTiles": [[195, 326.5], [195.5, 341.5], [196, 347.5], [194.5, 357.5], [222.5, 363.5], [282.5, 355.5], [322.5, 323.5]]
 }

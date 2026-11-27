@@ -5,7 +5,9 @@
 //! each shadow map covers, the weights of the glow's blurs, the parts of a frame that are
 //! timed, and the water: its meshes, its painted textures' smaller copies, the rings and
 //! bubbles of a frame, the figures of a world's sea, the floes as the picture reads
-//! them against the floes the avatar stands on, and the grain the ground is drawn with.
+//! them against the floes the avatar stands on, the grain the ground is drawn with, and the
+//! weather: where the cloud map is read, the drops round the eye, the bolt, the aurora and
+//! the smoke.
 //!
 //! Each module is marked `#[cfg(test)]`, which is always true in this crate, so that Clippy's
 //! `allow-unwrap-in-tests` and its siblings cover the helpers the tests call.
@@ -34,6 +36,8 @@ mod figure_joints;
 mod floes;
 #[cfg(test)]
 mod frame_times;
+#[cfg(test)]
+mod gate_ovals;
 #[cfg(test)]
 mod grain;
 #[cfg(test)]
@@ -66,3 +70,5 @@ mod upload_queue;
 mod water_instances;
 #[cfg(test)]
 mod water_meshes;
+#[cfg(test)]
+mod weather;

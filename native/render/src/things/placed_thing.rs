@@ -72,6 +72,18 @@ pub trait ThingSource: Send + Sync {
   /// [`RenderError::Things`], or whichever error says why the chunk has no answer: the
   /// frame that would have drawn it returns the error.
   fn chunk(&self, chunk: ChunkCoord) -> Result<ChunkThings, RenderError>;
+
+  /// Whether the place `east_meters` east and `south_meters` south of the map's
+  /// north-west corner is built on: under a floor, a paved way or a wall, where nothing
+  /// grows. Whatever scatters small things over the ground (grass, flowers, crops) asks
+  /// before it plants one. A source that builds nothing need not answer: nowhere is.
+  ///
+  /// # Errors
+  ///
+  /// As [`ThingSource::chunk`].
+  fn built_on(&self, _east_meters: f64, _south_meters: f64) -> Result<bool, RenderError> {
+    Ok(false)
+  }
 }
 
 /// One thing placed by the frame and not by a chunk: a door on its hinges, a mill's sails,

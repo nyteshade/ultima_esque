@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use render::RenderError;
 use rules::RulesError;
+use sound::SoundError;
 use world::WorldError;
 
 /// Why the program stopped. Each message names what was found and what was expected.
@@ -44,6 +45,8 @@ pub enum GameError {
   EventLoop(winit::error::EventLoopError),
   /// The operating system refused to create a window.
   CreateWindow(winit::error::OsError),
+  /// A sound file could not be written.
+  Sound(SoundError),
 }
 
 impl Display for GameError {
@@ -60,6 +63,7 @@ impl Display for GameError {
       }
       Self::EventLoop(source) => write!(f, "the event loop failed: {source}"),
       Self::CreateWindow(source) => write!(f, "the window could not be created: {source}"),
+      Self::Sound(source) => write!(f, "{source}"),
     }
   }
 }
@@ -73,6 +77,7 @@ impl Error for GameError {
       Self::ReadRoute { source, .. } | Self::WriteFrameLog { source, .. } => Some(source),
       Self::EventLoop(source) => Some(source),
       Self::CreateWindow(source) => Some(source),
+      Self::Sound(source) => Some(source),
       Self::Argument(_) | Self::Route { .. } => None,
     }
   }
@@ -93,5 +98,11 @@ impl From<RulesError> for GameError {
 impl From<RenderError> for GameError {
   fn from(source: RenderError) -> Self {
     Self::Render(source)
+  }
+}
+
+impl From<SoundError> for GameError {
+  fn from(source: SoundError) -> Self {
+    Self::Sound(source)
   }
 }

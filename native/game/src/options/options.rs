@@ -7,8 +7,9 @@ use render::Camera;
 
 use super::land_options::LandOptions;
 use super::mode::Mode;
+use super::sound_options::SoundOptions;
 use super::view_kind::ViewKind;
-use super::weather::Weather;
+use super::weather_options::WeatherOptions;
 use crate::game_error::GameError;
 
 /// The world read when `--world` is not given: the Meridian world this checkout builds with
@@ -72,8 +73,8 @@ pub struct Options {
   pub orbit_degrees: f64,
   /// Time of day, 0–24.
   pub hour: f64,
-  /// The weather. Checked but not drawn until phase 6.
-  pub weather: Weather,
+  /// The weather: what it starts as, whether it holds, and whether it is drawn.
+  pub weather: WeatherOptions,
   /// Size of the picture, in pixels, each at least 1. `None` is the mode's own default.
   pub size: Option<(u32, u32)>,
   /// An ordinary window instead of borderless fullscreen.
@@ -93,6 +94,8 @@ pub struct Options {
   pub target_hertz: Option<f64>,
   /// What stands on the land, and how finely.
   pub land: LandOptions,
+  /// Whether to play sound, how loud, and where to write it.
+  pub sound: SoundOptions,
 }
 
 /// The value that follows a flag, or an error saying what the flag expects.
@@ -163,7 +166,7 @@ impl Options {
       flying: false,
       orbit_degrees: 0.0,
       hour: DEFAULT_HOUR,
-      weather: Weather::Clear,
+      weather: WeatherOptions::default(),
       size: None,
       windowed: false,
       vsync: true,
@@ -172,6 +175,7 @@ impl Options {
       seconds: None,
       target_hertz: None,
       land: LandOptions::default(),
+      sound: SoundOptions::default(),
     };
     let mut screenshot = None;
     let mut bench = None;
@@ -268,14 +272,6 @@ impl Options {
         "--hour" => {
           options.hour = number_in("--hour", "an hour from 0 to 24", 0.0, HOURS_PER_DAY, rest)?;
         }
-        "--weather" => {
-          let expected = "clear, cloudy, rain, storm or fog";
-          let value = value_of("--weather", expected, rest)?;
-
-          options.weather = Weather::named(&value).ok_or_else(|| {
-            GameError::Argument(format!("--weather {value}, expected {expected}"))
-          })?;
-        }
         "--size" => {
           let expected = "a size in pixels as WxH, each at least 1";
           let (width, height): (u32, u32) = pair_of("--size", expected, 'x', rest)?;
@@ -324,7 +320,10 @@ impl Options {
           )?);
         }
         other => {
-          if !options.land.take(other, rest)? {
+          if !options.land.take(other, rest)?
+            && !options.sound.take(other, rest)?
+            && !options.weather.take(other, rest)?
+          {
             return Err(GameError::Argument(format!("{other} is not an option")));
           }
         }
@@ -342,6 +341,19 @@ impl Options {
       (false, None, Some(route)) => Mode::Bench { route, in_window },
       (false, None, None) => Mode::Play,
     };
+
+    // `--render-sound` is a job of its own, with no picture.
+    if let Some(output) = options.sound.render_to.take() {
+      options.mode = match options.mode {
+        Mode::Play => Mode::RenderSound(output),
+        Mode::Help => Mode::Help,
+        _ => {
+          return Err(GameError::Argument(
+            "--render-sound with --screenshot or --bench, expected one job".to_owned(),
+          ));
+        }
+      };
+    }
 
     if in_window && !matches!(options.mode, Mode::Bench { .. } | Mode::Help) {
       return Err(GameError::Argument(

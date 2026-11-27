@@ -1,7 +1,7 @@
 //! The figures the shader of ground cover reads, written into it from here.
 
 use rules::grass::{
-  BLADE_HEIGHT, BLADE_WIDTH, CELL, FADE_FROM, GUST_IN_STILL_AIR, GUST_PER_WIND, GUST_REACH,
+  BLADE_HEIGHT, BLADE_WIDTH, FADE_FROM, GUST_IN_STILL_AIR, GUST_PER_WIND, GUST_REACH, GrassCell,
   QUICK_GUST, RADIUS, SLOW_GUST, SLOW_GUST_SHARE, TREAD_EDGE, TREAD_PRESS, TREAD_PUSH, WIND_LEAN,
 };
 
@@ -16,13 +16,14 @@ const GRASS_ROUGHNESS: f64 = 0.85;
 
 /// The figures grass.wgsl places, fades, sways, treads and lights a clump by, as WGSL
 /// `const` lines. Every one but the roughness and those of this folder's own rules
-/// (`cover_fade`, `clump_fade`, `seen_share`) is `rules::grass`'s.
-pub(super) fn grass_constants() -> Vec<WgslConstant> {
+/// (`cover_fade`, `clump_fade`, `seen_share`) is `rules::grass`'s. `cell` is the size of
+/// one cell of ground cover on the world's map, east and south.
+pub(super) fn grass_constants(cell: GrassCell) -> Vec<WgslConstant> {
   let [_quick_rate, quick_east, quick_south] = QUICK_GUST;
   let [_slow_rate, slow_east] = SLOW_GUST;
 
   vec![
-    WgslConstant::F32("CELL_METERS", narrow(CELL)),
+    WgslConstant::Vec2("CELL_METERS", [narrow(cell.width), narrow(cell.depth)]),
     WgslConstant::F32("GRASS_RADIUS", narrow(RADIUS)),
     WgslConstant::F32("FADE_FROM", narrow(FADE_FROM)),
     WgslConstant::F32("THIN_SHARE", narrow(THIN_SHARE)),

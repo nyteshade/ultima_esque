@@ -1,9 +1,9 @@
 {
   "kind": "walk",
-  "description": "A walk on foot through the walled town of Ulwick: up its main street from inside the gate to the market square, round the fountain past the stalls, out along the cross street between the houses and back, with the camera low behind the avatar so doors, eaves and lamps pass close by: every building of a town at its near and middle levels of detail.",
-  "running": true,
+  "description": "A walk on foot through the walled town of Calstead, the first town by name, laid in its own frame as the walk was laid through Ulwick on the 5 km map: up its main street from inside the gate to the market square, round it, out along the cross street and back, and down the main street to the gate again, with the camera low behind the avatar so doors, eaves and lamps pass close by.",
+  "running": false,
   "viewWidthTiles": 2,
   "pitchDegrees": -6,
   "mostSeconds": 60,
-  "waypointsTiles": [[148.5, 362.2], [148.5, 359.7], [149.0, 358.95], [152.5, 358.95], [149.0, 358.95], [148.5, 359.7], [148.5, 361.5]]
+  "waypointsTiles": [[935.1, 873.5], [932.7, 873.5], [931.3, 874], [931.3, 877.8], [931.3, 874.9], [930.4, 873.5], [931.3, 873], [932.6, 873.5], [934.8, 873.5]]
 }

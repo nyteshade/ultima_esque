@@ -10,6 +10,7 @@ use crate::terrain::ground_glow::glow_constant;
 use crate::terrain::shore_constants::shore_constants;
 use crate::terrain::terrain_vertex::TerrainVertex;
 use crate::water::{SEA_WGSL, SeaFigures, SeaGroup, sea_constants};
+use crate::weather::wet_constants;
 
 /// Where a chunk's north-west corner is relative to the camera's place on the map, in meters:
 /// east, up (always 0) and south. One per built chunk in view, laid out as the instance
@@ -54,6 +55,7 @@ pub(super) fn picture_pipeline(
   constants.extend(shore_constants(figures));
   constants.extend(grain_constants(figures.map_meters));
   constants.push(glow_constant());
+  constants.extend(wet_constants());
 
   let shader = shader_module(
     device,

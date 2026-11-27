@@ -1,6 +1,6 @@
 //! Choosing the cells a frame draws, and how many clumps of each.
 
-use rules::grass::{BLADE_WIDTH, CELL, COVER_KINDS};
+use rules::grass::{BLADE_WIDTH, COVER_KINDS};
 use world::js_number::{hypot3, to_uint32};
 use world::wrap::{nearest_wrapped_delta, wrap_coord};
 
@@ -90,19 +90,20 @@ impl GrassRenderer {
         continue;
       };
       let (tier, key) = *patch;
-      let [west, north] = key.map(|number| f64::from(number) * CELL);
-      let half = tier.span_meters() / HALVES;
+      let [column, row] = key.map(f64::from);
+      let [west, north] = [column * self.cell.width, row * self.cell.depth];
+      let [half_wide, half_deep] = tier.span_meters(self.cell).map(|side| side / HALVES);
       let tall = (cell.high - cell.low) / HALVES;
 
       // The ball round the patch's box, and as far again as its clumps reach beyond their
       // roots at their widest.
       if !view.frustum.intersects_ball(
         [
-          narrow(west + half - camera.east_meters),
+          narrow(west + half_wide - camera.east_meters),
           narrow(cell.low + tall),
-          narrow(north + half - camera.south_meters),
+          narrow(north + half_deep - camera.south_meters),
         ],
-        narrow(hypot3(half, tall, half) + self.overhang * widening(0.0)),
+        narrow(hypot3(half_wide, tall, half_deep) + self.overhang * widening(0.0)),
       ) {
         continue;
       }
@@ -117,7 +118,9 @@ impl GrassRenderer {
           self.blades.corners
         };
         let widest = BLADE_WIDTH * (kind.scale[0] + kind.scale[1]);
-        let share = kept_share(cell_share(*patch, cell.low, cell.high, widest, &sight));
+        let share = kept_share(cell_share(
+          *patch, self.cell, cell.low, cell.high, widest, &sight,
+        ));
         // The patch holds the clumps of its tier's ranks, in the order of their ranks:
         // those below the share kept are the first so many of them.
         let standing = ((share - ranks.start) / (ranks.end - ranks.start)).clamp(0.0, 1.0);
@@ -153,7 +156,10 @@ impl GrassRenderer {
       wrap_coord(camera.east_meters, width),
       wrap_coord(camera.south_meters, depth),
     ];
-    let cell = place.map(|meters| (meters / CELL).floor());
+    let cell = [
+      (place[0] / self.cell.width).floor(),
+      (place[1] / self.cell.depth).floor(),
+    ];
     let [cells_across, cells_down] = self.cells_across;
 
     gpu.queue.write_buffer(
@@ -173,8 +179,8 @@ impl GrassRenderer {
           narrow(cells_down),
         ],
         within: [
-          narrow(place[0] - cell[0] * CELL),
-          narrow(place[1] - cell[1] * CELL),
+          narrow(place[0] - cell[0] * self.cell.width),
+          narrow(place[1] - cell[1] * self.cell.depth),
           0.0,
           0.0,
         ],

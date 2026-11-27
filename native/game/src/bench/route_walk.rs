@@ -4,6 +4,7 @@ use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use rules::avatar::AvatarInput;
+use rules::day_clock::DayClock;
 use rules::{CameraRig, Look};
 use world::World;
 
@@ -109,6 +110,11 @@ impl RouteWalk {
     self.player.resize(aspect);
   }
 
+  /// Tells the avatar the hour and the day, which the gates at the waystones open by.
+  pub fn keep_time(&mut self, clock: DayClock) {
+    self.player.keep_time(clock);
+  }
+
   /// The view for the next frame, moving the walk on by one step, or `None` once the frame
   /// at its end has been handed out. The walk ends when the last waypoint is reached or
   /// the route's time is up.
@@ -126,6 +132,7 @@ impl RouteWalk {
       figure: self.player.figure(),
       follows: Some(self.player.followed()),
       water: self.player.water(),
+      gate: self.player.gate().clone(),
     };
     let (x, y) = (self.player.avatar().x, self.player.avatar().y);
 

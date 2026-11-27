@@ -12,6 +12,7 @@ workspace = true
 models.workspace = true
 render.workspace = true
 rules.workspace = true
+sound.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 winit.workspace = true

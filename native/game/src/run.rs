@@ -2,8 +2,10 @@
 
 use crate::bench::offscreen_bench;
 use crate::game_error::GameError;
+use crate::land::list_landmarks;
 use crate::options::{Mode, Options, USAGE};
 use crate::screenshot::screenshot;
+use crate::sound::render_sound;
 use crate::window::run_window;
 
 /// Runs the program with the given arguments (those after the program's name) to its end.
@@ -15,6 +17,12 @@ use crate::window::run_window;
 /// Any [`GameError`]: an argument was not understood, or the job failed.
 pub fn run(arguments: impl Iterator<Item = String>) -> Result<(), GameError> {
   let options = Options::from_arguments(arguments)?;
+
+  // `--landmark list` prints the landmarks and does nothing else, whatever job the rest of
+  // the line names: it must not open a window on the way.
+  if !matches!(options.mode, Mode::Help) && list_landmarks(&options)? {
+    return Ok(());
+  }
 
   match &options.mode {
     Mode::Help => {
@@ -32,5 +40,6 @@ pub fn run(arguments: impl Iterator<Item = String>) -> Result<(), GameError> {
       in_window: true,
     } => run_window(&options, Some(route)),
     Mode::Play => run_window(&options, None),
+    Mode::RenderSound(output) => render_sound(&options, output),
   }
 }

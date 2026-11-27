@@ -92,6 +92,7 @@ pub(super) fn surface_constants() -> Vec<WgslConstant> {
     WgslConstant::U32("SURFACE_GLASS", id(Surface::Glass)),
     WgslConstant::U32("SURFACE_LIT_GLASS", id(Surface::LitGlass)),
     WgslConstant::U32("SURFACE_GLOW", id(Surface::Glow)),
+    WgslConstant::U32("SURFACE_TILE", id(Surface::Tile)),
     WgslConstant::Vec3(
       "FLAME_COLOR",
       rules::color::srgb_to_linear(FLAME).map(narrow),

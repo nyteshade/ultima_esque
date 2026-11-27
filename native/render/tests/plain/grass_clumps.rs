@@ -79,7 +79,7 @@ fn a_clump_reaches_further_than_its_own_spread_and_less_than_a_cell() {
     .fold(0.0, f64::max);
 
   assert!(overhang > spread * largest);
-  assert!(overhang < rules::grass::CELL);
+  assert!(overhang < rules::grass::GrassCell::WANTED.width);
   // Either clump alone reaches no further than the two together.
   assert!(clump_overhang(&[&blades]) <= overhang);
   assert!(clump_overhang(&[&flowers]) <= overhang);

@@ -4,10 +4,12 @@ use std::sync::Arc;
 
 use rules::Look;
 use rules::avatar::AvatarInput;
+use rules::day_clock::DayClock;
 use rules::tide_height::tide_at;
 use world::World;
 
 use super::player::Player;
+use super::starting_place::starting_place;
 use crate::bench::FIXED_STEP_SECONDS;
 use crate::game_error::GameError;
 use crate::land::LandSolids;
@@ -21,12 +23,12 @@ const SETTLE_SECONDS: f64 = 2.0;
 
 /// What `AvatarInput::depth` holds while the dive key is down. Same value as the `1` that
 /// `depth` in input.js gives for C.
-const DIVE: f64 = 1.0;
+pub(crate) const DIVE: f64 = 1.0;
 
 /// The player the options describe: the avatar set down at `--at` (or where the browser
 /// version starts), the camera behind it or in its eyes, turned and zoomed as `--yaw`,
 /// `--pitch` and `--zoom` say, for a picture of the given `aspect`, in the sea of `--hour`'s
-/// tide. `solids` is the outlines of what the picture draws on the land (`land_solids`
+/// tide and among the gates of that hour. `solids` is the outlines of what the picture draws on the land (`land_solids`
 /// of the same options), which stop the avatar; `None` is bare ground.
 ///
 /// # Errors
@@ -41,7 +43,7 @@ pub fn start_player(
 ) -> Result<Player, GameError> {
   let (x, y) = match options.at {
     Some(place) => place,
-    None => Player::starting_place(world, solids.clone())?,
+    None => starting_place(world, solids.clone())?,
   };
   let mut player = Player::new(
     Arc::clone(world),
@@ -51,6 +53,10 @@ pub fn start_player(
     aspect,
     tide_at(options.hour),
   )?;
+
+  // The gates at the waystones open by the hour the options ask for.
+  player.keep_time(DayClock::at_hour(options.hour));
+
   let rig = player.rig_mut();
   let before = *rig;
 

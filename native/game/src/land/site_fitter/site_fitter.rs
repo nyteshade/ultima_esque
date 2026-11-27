@@ -159,6 +159,12 @@ impl<'fit, 'world> SiteFitter<'fit, 'world> {
     if taken { Err(Unfit::Door) } else { Ok(found) }
   }
 
+  /// True when a building would stand at a place in the landmark's space: the ground
+  /// takes it and nothing has taken the ground.
+  pub(in crate::land) fn fits(&self, plan: &BuildingPlan, x: f64, z: f64, turn: f64) -> bool {
+    self.try_building(plan, x, z, turn, true).is_ok()
+  }
+
   /// Stands a building where its layout put it, or, if `movable`, at the nearest place
   /// within [`MOVE`] whose ground takes it and that is free. Says whether it stands.
   pub(in crate::land) fn building(

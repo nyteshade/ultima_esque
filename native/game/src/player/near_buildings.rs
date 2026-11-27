@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use models::{BuildingPlan, Collider, Motion, Vec3};
+use world::js_number::hypot;
 
 use crate::game_error::GameError;
 use crate::land::{Land, Mover, MoverKey, Subject};
@@ -43,6 +44,27 @@ impl NearBuilding {
     (0..self.plan.storeys.len())
       .rev()
       .find(|storey| self.place[1] + self.plan.floor_level(*storey) <= feet + step)
+  }
+
+  /// The storey whose rooms someone stands in, at `east` and `south` meters on the map
+  /// with their feet `feet` meters above the sea, if they are inside the building's
+  /// walls, on a floor they can step up onto by `step` and below its ceiling: the one
+  /// test of being indoors that the camera and the sound both ask.
+  #[must_use]
+  pub fn storey_inside(&self, east: f64, south: f64, feet: f64, step: f64) -> Option<usize> {
+    let plan = &self.plan;
+    let storey = self.storey_at(feet, step)?;
+    let local = self.local(east, south);
+    let (west, inner_east, north, inner_south) = plan.interior(storey);
+    let within = if plan.footprint.is_round() {
+      hypot(local.x, local.z) < inner_east
+    } else {
+      local.x > west && local.x < inner_east && local.z > north && local.z < inner_south
+    };
+    let floor = self.place[1] + plan.floor_level(storey);
+
+    // Above this storey's ceiling is another floor, or the roof: not in this room.
+    (within && feet <= floor + plan.headroom(storey)).then_some(storey)
   }
 }
 

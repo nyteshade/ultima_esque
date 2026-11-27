@@ -31,6 +31,9 @@ pub struct SceneReport {
   pub grass_clumps_drawn: u32,
   /// Triangles those clumps are drawn from. They are in `triangles_drawn` too.
   pub grass_triangles_drawn: u64,
+  /// Drops of rain, flakes of snow and puffs of chimney smoke drawn, each a card of two
+  /// triangles. They are not in `triangles_drawn`.
+  pub weather_drawn: u32,
   /// Draw calls the frame makes for the ground's chunks, the copies of models and the cells
   /// of ground cover, into
   /// the picture and the shadow maps together. The handful the avatar, the sky, the water

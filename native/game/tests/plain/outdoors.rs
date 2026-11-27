@@ -1,10 +1,11 @@
 //! The light a frame is drawn under, over the real Meridian world.
 
-use game::{BenchFrame, Followed, FrameWater, outdoors};
-use render::Camera;
+use game::{BenchFrame, Followed, FrameWater, Standpoint, WeatherNow, outdoors};
+use render::{Camera, SceneAir};
 use rules::day_clock::DayClock;
 use rules::tide_height::tide_at;
 use rules::underwater::{sea_light, underwater_color, underwater_haze};
+use rules::water_surface::SurfaceState;
 use rules::water_surface::{Sea, sea_surface_at};
 
 use super::meridian::meridian;
@@ -19,14 +20,23 @@ fn flying_over(x: f64, y: f64) -> BenchFrame {
     figure: None,
     follows: None,
     water: FrameWater::unmarked(0.0, MEAN_TIDE),
+    gate: game::GateFrame::default(),
   }
+}
+
+/// The light of `frame` at `clock`'s hour on a clear day, as every way of drawing a frame
+/// works it out: from where the frame is seen from.
+fn clear_air(world: &world::World, clock: &DayClock, frame: &BenchFrame) -> SceneAir {
+  outdoors(
+    world,
+    clock,
+    &Standpoint::of(world, frame, ASPECT).unwrap(),
+    &WeatherNow::CLEAR,
+  )
 }
 
 /// The tide at mean sea level, in meters above it, for the tests the tide is no part of.
 const MEAN_TIDE: f64 = 0.0;
-
-/// How far Meridian runs before it wraps, in meters.
-const MERIDIAN_METERS: f64 = 5120.0;
 
 /// A place out on Meridian's open sea, in tiles, where the bed is 15 m down.
 const OPEN_SEA: (f64, f64) = (280.0, 200.0);
@@ -45,13 +55,7 @@ fn over_the_sea(height: f64, hour: f64, seconds: f64) -> BenchFrame {
 #[test]
 fn the_free_camera_looks_as_far_as_the_widest_zoom_and_never_past_the_far_side_of_the_map() {
   let world = meridian();
-  let air = outdoors(
-    &world,
-    &DayClock::at_hour(12.0),
-    &flying_over(88.0, 104.0),
-    ASPECT,
-  )
-  .unwrap();
+  let air = clear_air(&world, &DayClock::at_hour(12.0), &flying_over(88.0, 104.0));
   let map_meters = f64::from(world.manifest.width_tiles) * world.manifest.tile_size_meters;
 
   // 64 tiles of 10 m seen across a view 45 degrees tall at this shape.
@@ -71,9 +75,10 @@ fn the_avatars_camera_looks_as_far_as_its_rig_holds_it() {
     y_tiles: 104.0,
     altitude_meters: 20.0,
     distance_meters: 48.0,
+    indoors: false,
   });
 
-  let air = outdoors(&world, &DayClock::at_hour(12.0), &frame, ASPECT).unwrap();
+  let air = clear_air(&world, &DayClock::at_hour(12.0), &frame);
 
   assert_eq!(air.view_distance_meters.to_bits(), 48.0_f64.to_bits());
   // (48 + 120) and 48 * 1.6 + 700, on a clear noon with no mist.
@@ -87,15 +92,7 @@ fn the_avatars_camera_looks_as_far_as_its_rig_holds_it() {
 #[test]
 fn the_hour_decides_the_light_and_morning_brings_mist() {
   let world = meridian();
-  let at = |hour: f64| {
-    outdoors(
-      &world,
-      &DayClock::at_hour(hour),
-      &flying_over(376.0, 360.0),
-      ASPECT,
-    )
-    .unwrap()
-  };
+  let at = |hour: f64| clear_air(&world, &DayClock::at_hour(hour), &flying_over(376.0, 360.0));
   let (noon, midnight, misty) = (at(12.0), at(0.0), at(6.4));
 
   assert!(noon.air.sun_level > midnight.air.sun_level);
@@ -108,13 +105,11 @@ fn the_hour_decides_the_light_and_morning_brings_mist() {
 #[test]
 fn above_the_sea_the_distance_fades_to_the_airs_haze_under_the_daylights_own_colour() {
   let world = meridian();
-  let air = outdoors(
+  let air = clear_air(
     &world,
     &DayClock::at_hour(12.0),
     &over_the_sea(30.0, 12.0, 0.0),
-    ASPECT,
-  )
-  .unwrap();
+  );
 
   assert!(!air.under_sea);
   assert_eq!(air.haze_color, air.air.haze);
@@ -125,7 +120,7 @@ fn above_the_sea_the_distance_fades_to_the_airs_haze_under_the_daylights_own_col
 fn below_the_surface_the_view_is_the_seas_colour_light_and_sight() {
   let world = meridian();
   let clock = DayClock::at_hour(12.0);
-  let air = outdoors(&world, &clock, &over_the_sea(-3.0, 12.0, 0.0), ASPECT).unwrap();
+  let air = clear_air(&world, &clock, &over_the_sea(-3.0, 12.0, 0.0));
 
   assert!(air.under_sea);
   assert_eq!(air.haze_color, underwater_color(air.air.dim));
@@ -137,9 +132,7 @@ fn below_the_surface_the_view_is_the_seas_colour_light_and_sight() {
   // The air itself is as it was: the water's surface still takes the sky's colour.
   assert_eq!(
     air.air,
-    outdoors(&world, &clock, &over_the_sea(30.0, 12.0, 0.0), ASPECT)
-      .unwrap()
-      .air
+    clear_air(&world, &clock, &over_the_sea(30.0, 12.0, 0.0)).air
   );
 
   // Behind an avatar the water hides what is further than its sight beyond the avatar.
@@ -150,9 +143,10 @@ fn below_the_surface_the_view_is_the_seas_colour_light_and_sight() {
     y_tiles: OPEN_SEA.1,
     altitude_meters: -4.0,
     distance_meters: 12.0,
+    indoors: false,
   });
   assert_eq!(
-    outdoors(&world, &clock, &followed, ASPECT).unwrap().fog,
+    clear_air(&world, &clock, &followed).fog,
     underwater_haze(12.0)
   );
 }
@@ -162,13 +156,11 @@ fn the_surface_the_camera_is_under_is_the_one_the_tide_and_the_swell_have_moved(
   let world = meridian();
   let (east, south) = (OPEN_SEA.0 * 10.0, OPEN_SEA.1 * 10.0);
   let under = |height: f64, hour: f64, seconds: f64| {
-    outdoors(
+    clear_air(
       &world,
       &DayClock::at_hour(hour),
       &over_the_sea(height, hour, seconds),
-      ASPECT,
     )
-    .unwrap()
     .under_sea
   };
 
@@ -184,7 +176,12 @@ fn the_surface_the_camera_is_under_is_the_one_the_tide_and_the_swell_have_moved(
 
   // Where the swell alone has the surface, with no tide: that height is under the sea at
   // high water and above it at low water.
-  let swell_alone = sea_surface_at(east, south, 0.0, 0.0, MERIDIAN_METERS, MERIDIAN_METERS);
+  let manifest = &world.manifest;
+  let (width, depth) = (
+    f64::from(manifest.width_tiles) * manifest.tile_size_meters,
+    f64::from(manifest.height_tiles) * manifest.tile_size_meters,
+  );
+  let swell_alone = sea_surface_at(east, south, 0.0, 0.0, width, depth);
 
   assert!(under(swell_alone, 13.5, 0.0) && !under(swell_alone, 7.5, 0.0));
 }
@@ -195,14 +192,15 @@ fn the_water_of_a_frame_has_its_tide_under_it_and_clear_weathers_surface() {
     FrameWater::unmarked(41.5, tide_at(13.5)),
     FrameWater::unmarked(41.5, tide_at(7.5)),
   );
-  let (high, low) = (high_water.drawn(), low_water.drawn());
+  let clear = SurfaceState::under(0.0, rules::atmosphere::Conditions::CLEAR.wind);
+  let (high, low) = (high_water.drawn(clear), low_water.drawn(clear));
 
   assert_eq!(high.seconds.to_bits(), 41.5_f64.to_bits());
   assert_eq!(high.tide_meters.to_bits(), tide_at(13.5).to_bits());
   assert_eq!(low.tide_meters.to_bits(), tide_at(7.5).to_bits());
   // 14 cm above mean sea level at high water and as far below it at low.
   assert!((high.tide_meters - 0.14).abs() < 1e-12 && (low.tide_meters + 0.14).abs() < 1e-12);
-  // No rain roughens it and no wind breaks it white, until there is weather.
+  // Under a clear sky no rain roughens it and no wind breaks it white.
   assert_eq!(high.surface.chop.to_bits(), 0.0_f64.to_bits());
   assert_eq!(high.surface.wave_strength.to_bits(), 0.2_f64.to_bits());
   assert_eq!(high.surface.sheen.to_bits(), 0.16_f64.to_bits());

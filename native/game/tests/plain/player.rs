@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use game::{
   Land, Obstacles, Options, Player, ViewKind, find_open_spot, land_solids, pose_for_picture,
-  start_player,
+  start_player, starting_place,
 };
 use rules::avatar::AvatarInput;
 use rules::water_surface::Sea;
@@ -24,6 +24,14 @@ const FRAME: f64 = 1.0 / 120.0;
 
 /// How far a length may be from what double-precision arithmetic of a few steps gives.
 const TOLERANCE: f64 = 1e-9;
+
+/// How far south of the first landmark's footprint the avatar is set down, in tiles. Same
+/// value as `BESIDE_HOME` in `src/player/starting_place.rs`.
+const TILES_BESIDE_HOME: f64 = 1.0;
+
+/// How far from a point `find_open_spot` looks for an open one, in tiles: its 40 rings of
+/// half a tile, the outermost being the 39th.
+const OPEN_SPOT_REACH_TILES: f64 = 20.0;
 
 /// The options of a command line written as one string.
 fn options(line: &str) -> Options {
@@ -46,23 +54,41 @@ fn the_avatar_starts_on_open_ground_just_south_of_the_first_landmark() {
   let collision = Collision::new(&world, &sampler).unwrap();
   let obstacles = Obstacles::new(&world, &sampler, None).unwrap();
   let home = &world.manifest.landmarks[0];
-  let (x, y) = Player::starting_place(&world, None).unwrap();
+  let (x, y) = starting_place(&world, None).unwrap();
 
   assert!(!obstacles.blocked(&sampler, x, y).unwrap());
-  // The browser version starts at the same spot: one tile south of the keep's footprint.
-  assert_eq!(
-    (x.to_bits(), y.to_bits()),
-    (175.5_f64.to_bits(), 179.0_f64.to_bits())
+  // The browser version's rule, from the landmark's own record: the open spot nearest the
+  // point one tile south of the footprint of the world's first landmark.
+  let beside = (
+    home.x,
+    home.y + home.footprint_tiles / 2.0 + TILES_BESIDE_HOME,
   );
-  assert_eq!(home.name, "Jorcote Keep");
-  // The browser's rules shut a circle round the keep it draws as a miniature. Here a
-  // place is shut by what is drawn on it: on bare ground the keep's site is open, and a
-  // search from it need not step outward.
-  assert!(collision.blocked(&sampler, home.x, home.y));
-  assert!(!obstacles.blocked(&sampler, home.x, home.y).unwrap());
+
   assert_eq!(
-    find_open_spot(&obstacles, &sampler, home.x, home.y).unwrap(),
-    (home.x, home.y)
+    (x, y),
+    find_open_spot(&obstacles, &sampler, beside.0, beside.1).unwrap()
+  );
+  // South of the landmark's middle, and no further from the point than the search goes.
+  assert!(y > home.y, "{y} is not south of {}", home.y);
+  assert!((x - beside.0).hypot(y - beside.1) <= OPEN_SPOT_REACH_TILES);
+  // The browser's rules shut a circle round a landmark it draws as a miniature (a shrine,
+  // a standing stone). Here a place is shut by what is drawn on it: on bare ground such a
+  // landmark's own place is open wherever its ground is, and a search from it need not
+  // step outward. The world's first such landmark on open ground is taken.
+  let ringed = world
+    .manifest
+    .landmarks
+    .iter()
+    .find(|landmark| {
+      landmark.collision_radius_tiles > 0.0 && sampler.blocked_at(landmark.x, landmark.y) < 0.5
+    })
+    .expect("a landmark with a circle of its own, on open ground");
+
+  assert!(collision.blocked(&sampler, ringed.x, ringed.y));
+  assert!(!obstacles.blocked(&sampler, ringed.x, ringed.y).unwrap());
+  assert_eq!(
+    find_open_spot(&obstacles, &sampler, ringed.x, ringed.y).unwrap(),
+    (ringed.x, ringed.y)
   );
 
   // From ground that is shut (a mountain's), the search steps outward until it is open.

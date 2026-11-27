@@ -1,9 +1,9 @@
 {
   "kind": "walk",
-  "description": "A run back and forth over Meridian's east seam in the open country at its north-east corner, with the camera low behind the avatar so the far ground and the mountains are in the picture: three crossings of the seam and two turns about.",
+  "description": "A run back and forth over Meridian's east seam, at the first place from the north where three rows of dry ground run across it, with the camera low behind the avatar so the far ground is in the picture: three crossings of the seam and two turns about.",
   "running": true,
   "viewWidthTiles": 3,
   "pitchDegrees": -12,
   "mostSeconds": 40,
-  "waypointsTiles": [[506, 21], [518, 21], [518, 24.5], [506, 24.5], [506, 27.5], [518, 27.5]]
+  "waypointsTiles": [[1018, 16.5], [1030, 16.5], [1030, 20], [1018, 20], [1018, 23], [1030, 23]]
 }

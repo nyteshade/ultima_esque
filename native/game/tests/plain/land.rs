@@ -1,18 +1,22 @@
 //! What stands on the land: the props of a chunk as the renderer is handed them.
 
 use std::collections::BTreeSet;
+use std::f64::consts::FRAC_1_SQRT_2;
 
-use game::{DetailChoice, Land, ModelBook, Options};
+use game::{DetailChoice, Land, ModelBook, Options, Subject};
 use models::{PROP_VARIANTS, Prop, PropSpecies};
 use render::{ChunkCoord, ThingSource};
 
 use crate::meridian::meridian;
 
+/// The side of one of Meridian's chunks, in metres: 32 tiles of 10 m.
+const CHUNK_METERS: f64 = 320.0;
+
 #[test]
 fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_hands_over() {
   let world = meridian();
   let land = Land::new(world.clone(), 1.0);
-  let mut swept = 0;
+  let (mut swept, mut planted, mut untouched) = (0, 0, 0);
 
   // A column of chunks from the north edge to the south, across sea, forest and farmland.
   for cy in 0..16 {
@@ -21,15 +25,51 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
     let records = world.chunk_props(chunk.cx, chunk.cy).unwrap();
     let handed: BTreeSet<_> = things.models.iter().map(|(id, _chain)| *id).collect();
 
-    // The props come first; whatever a landmark or a rule stands in the chunk follows. A
-    // prop the world scattered where a settlement now stands is left out.
-    let props = things
+    // Things drawn from the prop models come from two places: the world's records, and the
+    // trees a settlement plants in its own yards and streets. The planted ones are counted
+    // from the settlements themselves, each in the one chunk its own place is in.
+    let middle = (
+      (f64::from(chunk.cx) + 0.5) * CHUNK_METERS,
+      (f64::from(chunk.cy) + 0.5) * CHUNK_METERS,
+    );
+    let corner = (
+      f64::from(chunk.cx) * CHUNK_METERS,
+      f64::from(chunk.cy) * CHUNK_METERS,
+    );
+    let near = land
+      .sites_near(middle.0, middle.1, CHUNK_METERS * FRAC_1_SQRT_2)
+      .unwrap();
+    let planted_here = near
+      .iter()
+      .flat_map(|site| {
+        site
+          .site
+          .standings
+          .iter()
+          .map(move |stood| (stood, site.shift))
+      })
+      .filter(|(stood, shift)| {
+        matches!(stood.subject, Subject::Prop(_))
+          && (0.0..CHUNK_METERS).contains(&(stood.x + shift.0 - corner.0))
+          && (0.0..CHUNK_METERS).contains(&(stood.z + shift.1 - corner.1))
+      })
+      .count();
+    let of_prop_models = things
       .things
       .iter()
       .filter(|thing| thing.model.0 < ModelBook::prop_count())
       .count();
+    // What is left came from records. A record the world scattered where a settlement
+    // now stands is left out, so with no settlement near every record is drawn.
+    let props = of_prop_models - planted_here;
 
-    assert!(props <= records.len(), "chunk 6,{cy}");
+    if near.is_empty() {
+      assert_eq!(props, records.len(), "chunk 6,{cy}");
+      untouched += 1;
+    } else {
+      assert!(props <= records.len(), "chunk 6,{cy}");
+    }
+
     assert_eq!(
       handed.len(),
       things.models.len(),
@@ -55,10 +95,16 @@ fn every_prop_record_of_a_chunk_becomes_one_thing_drawn_from_a_model_the_chunk_h
     }
 
     swept += props;
+    planted += planted_here;
   }
 
   // The column holds thousands of props: a sweep that read none proves nothing.
   assert!(swept > 5_000, "{swept} props swept");
+  // And it meets both cases: chunks no settlement reaches, and trees a settlement planted.
+  assert!(
+    untouched > 0 && planted > 0,
+    "{untouched} chunks, {planted} trees"
+  );
 }
 
 #[test]

@@ -89,6 +89,17 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   }
 
   let outward = turned(in.turn, normal);
+  var rough = roughness;
+
+  // Rain darkens a roof and gives it a sheen as it does the ground (rules::wet_ground), as
+  // far as the roof faces the sky. Only roofs: stone flags are laid both in the street and
+  // on the floors under the roofs, and nothing here tells the two apart.
+  if in.surface == SURFACE_TILE {
+    let wet = wetness() * max(outward.y, 0.0);
+
+    color *= 1.0 - WET_DARKER * wet;
+    rough -= WET_SMOOTHER * wet;
+  }
 
   if in.surface == SURFACE_LIT_GLASS {
     // A window with a lamp behind it: dark glass by day, warm light after dark.
@@ -104,7 +115,7 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
 
   let lit = lit_and_hazed(
     color,
-    roughness,
+    rough,
     edge_roughness_of(outward),
     in.position,
     outward,

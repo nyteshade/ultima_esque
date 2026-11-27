@@ -47,6 +47,17 @@ struct Frame {
   gusts: vec4<f32>,
   // rgb: the colour of window glass at this hour. a: how strongly a lit window glows.
   lamp: vec4<f32>,
+  // xy: where the camera's place lies in the cloud map, as a lookup across and down it as
+  // it is stored (weather/cloud_map_place.rs). zw: how far one meter east and one meter
+  // south move a lookup across and down it.
+  cloud_place: vec4<f32>,
+  // x: how thick cloud must be to show, 0-1. y: how thick for its shadow to be full. z: the
+  // share of the sun a full shadow takes. w: the height of the cloud layer, in meters.
+  cloud_shade: vec4<f32>,
+  // xy: how far a cloud's shadow falls east and south of the point right under the cloud,
+  // in meters for each meter the cloud is above the point that it shades. z: how wet the
+  // ground is, 0 dry to 1 soaked. w is unused.
+  cloud_reach: vec4<f32>,
 }
 
 struct Shadows {
@@ -65,6 +76,22 @@ struct Shadows {
 // angle it faces the eye at down (scene/dfg_table.rs); scene/glossy.wgsl reads it.
 @group(0) @binding(4) var mirror_shares: texture_2d<f32>;
 @group(0) @binding(5) var mirror_sampler: sampler;
+// The cloud map: mottling in rgb, thickness in a, repeating both ways
+// (weather/cloud_map.rs). The cloud layer and every cloud's shadow read it, so a shadow
+// lies under the cloud that casts it.
+@group(0) @binding(6) var cloud_map: texture_2d<f32>;
+@group(0) @binding(7) var cloud_sampler: sampler;
+
+// How wet rain has left the ground, 0 dry to 1 soaked (rules::wet_ground).
+fn wetness() -> f32 {
+  return frame.cloud_reach.z;
+}
+
+// Where in the cloud map the cloud over `level` lies: a point given east and south of the
+// camera's place on the map, in meters.
+fn cloud_map_at(level: vec2<f32>) -> vec2<f32> {
+  return frame.cloud_place.xy + level * frame.cloud_place.zw;
+}
 
 // How much of a point the haze hides: 0 for none of it, 1 where it is lost in the haze.
 // `position` is relative to the camera's place on the map. The haze is measured by how far

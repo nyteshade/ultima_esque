@@ -39,6 +39,14 @@ const INSIDE_WALL: f64 = 3.5;
 /// wall, in metres: room for a cart to pass between.
 const MILL_CLEAR: f64 = 4.0;
 
+/// How many places a mill is tried at, going outward, and how far apart they are, in
+/// metres: a third of the tower's 9 m width at a time, out to a further 36 m, the
+/// farthest the rule's own 1.5 tiles ever put a mill from a village plus as much again.
+const MILL_TRIES: u32 = 13;
+
+/// See [`MILL_TRIES`].
+const MILL_STEP: f64 = 3.0;
+
 /// The seed of a place whose key names none. Same value as `DEFAULT_SEED` in
 /// `renderer/interiors/place-key.js`.
 const DEFAULT_SEED: u32 = 1;
@@ -214,10 +222,24 @@ impl LandmarkSite {
       let clear = settlement.as_ref().map_or(off, |site| {
         (site.width / 2.0).hypot(site.depth / 2.0) + MILL_SAIL_LENGTH + MILL_CLEAR
       });
-      let out = if off > 0.0 { clear.max(off) / off } else { 1.0 };
+      let (east, south) = if off > 0.0 {
+        (east / off, south / off)
+      } else {
+        (0.0, -1.0)
+      };
+      let plan = Arc::new(plan);
 
-      fitter.about((origin.0 + east * out, origin.1 + south * out), 0.0, None);
-      fitter.building(&Arc::new(plan), 0.0, 0.0, 0.0, true);
+      fitter.about(origin, 0.0, None);
+
+      // The first place outward along the bearing whose ground takes it: a mill is never
+      // moved back toward its village, where its sails would sweep the roofs.
+      let stand = (0..MILL_TRIES)
+        .map(|step| clear.max(off) + f64::from(step) * MILL_STEP)
+        .find(|out| fitter.fits(&plan, east * out, south * out, 0.0));
+
+      if let Some(out) = stand {
+        fitter.building(&plan, east * out, south * out, 0.0, false);
+      }
     }
 
     if let Some(shore) = harbour_shore(manifest, sampler, landmark) {

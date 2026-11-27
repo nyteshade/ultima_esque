@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
 
-use rules::grass::{COVER_KINDS, GrassCells, blade_clump_shape, flower_clump_shape};
+use rules::grass::{COVER_KINDS, GrassCell, GrassCells, blade_clump_shape, flower_clump_shape};
 use wgpu::util::DeviceExt;
 use world::World;
 
@@ -19,6 +19,7 @@ use crate::grass::far_blocks::FarBlocks;
 use crate::grass::grass_tier::{GrassTier, PatchKey};
 use crate::render_error::RenderError;
 use crate::scene::FrameUniform;
+use crate::things::ThingSource;
 
 /// One of the two clumps every clump of ground cover is a copy of, on the GPU.
 pub(super) struct ClumpMesh {
@@ -103,6 +104,8 @@ pub(crate) struct GrassRenderer {
   pub(super) flower_draws: Vec<CellDraw>,
   /// The map's width and depth, in meters.
   pub(super) map_meters: (f64, f64),
+  /// The size of one cell of ground cover on this map.
+  pub(super) cell: GrassCell,
   /// How many cells the map is across and down.
   pub(super) cells_across: [f64; 2],
   /// How far a clump can reach beyond its own cell, in meters (`clump_overhang`).
@@ -111,7 +114,8 @@ pub(crate) struct GrassRenderer {
 
 impl GrassRenderer {
   /// Builds the pipeline, uploads the two clumps and starts the threads that scatter
-  /// cells of `world`, whose map is `map_meters` wide and deep. No cell is built yet.
+  /// cells of `world`, whose map is `map_meters` wide and deep, clear of what `land` has
+  /// built on (`None`: nothing). No cell is built yet.
   ///
   /// # Errors
   ///
@@ -121,25 +125,28 @@ impl GrassRenderer {
     world: &Arc<World>,
     frame: &FrameUniform,
     map_meters: (f64, f64),
+    land: Option<Arc<dyn ThingSource>>,
   ) -> Result<Self, RenderError> {
     let blades = clump_vertices(&blade_clump_shape());
     let flowers = clump_vertices(&flower_clump_shape());
+    let cell = GrassCell::of(&world.manifest);
 
     Ok(Self {
-      pipeline: GrassPipeline::new(&gpu.device, frame),
+      pipeline: GrassPipeline::new(&gpu.device, frame, cell),
       overhang: clump_overhang(&[&blades, &flowers]),
       blades: ClumpMesh::new(gpu, "grass blades", &blades),
       flowers: ClumpMesh::new(gpu, "grass flowers", &flowers),
-      cells: GrassCells::new(),
-      blocks: FarBlocks::new(),
+      cells: GrassCells::of(cell),
+      blocks: FarBlocks::of(cell),
       settled: [None; GrassTier::ALL.len()],
-      builder: CellBuilder::new(world, CellBuilder::WORKERS)?,
+      builder: CellBuilder::new(world, land, CellBuilder::WORKERS)?,
       awaited: Vec::new(),
       uploads: VecDeque::new(),
       held: BTreeMap::new(),
       blade_draws: Vec::new(),
       flower_draws: Vec::new(),
       map_meters,
+      cell,
       cells_across: BuiltCell::cells_across(&world.manifest),
     })
   }

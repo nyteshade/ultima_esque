@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use game::{GameError, Mode, Options, USAGE, ViewKind, Weather};
+use game::{GameError, Mode, Options, USAGE, ViewKind, WeatherOptions};
+use rules::weather::WeatherKind;
 
 /// Parses a command line written as one string of space-separated arguments.
 fn parse(line: &str) -> Result<Options, GameError> {
@@ -10,7 +11,7 @@ fn parse(line: &str) -> Result<Options, GameError> {
 }
 
 /// Every flag the parser knows. Each must be explained by `--help`.
-const FLAGS: [&str; 24] = [
+const FLAGS: [&str; 33] = [
   "--frame-log",
   "--dive",
   "--orbit",
@@ -30,11 +31,20 @@ const FLAGS: [&str; 24] = [
   "--pitch",
   "--hour",
   "--weather",
+  "--weather-then",
+  "--weather-seconds",
+  "--weather-hold",
+  "--no-weather",
   "--size",
   "--windowed",
   "--no-vsync",
   "--frames",
   "--seconds",
+  "--sound",
+  "--no-sound",
+  "--volume",
+  "--render-sound",
+  "--inside",
 ];
 
 #[test]
@@ -48,7 +58,9 @@ fn no_arguments_means_walk_in_borderless_fullscreen_with_vsync_at_ten_in_clear_w
   assert_eq!(options.size, None);
   assert_eq!(options.frames, None);
   assert_eq!(options.hour.to_bits(), 10.0_f64.to_bits());
-  assert_eq!(options.weather, Weather::Clear);
+  assert_eq!(options.weather, WeatherOptions::default());
+  assert_eq!(options.weather.start, WeatherKind::Clear);
+  assert!(options.weather.drawn && !options.weather.hold && options.weather.then.is_none());
   assert!(options.world.ends_with("build/worlds/meridian"));
 }
 
@@ -63,7 +75,7 @@ fn a_screenshot_command_reads_every_part_of_the_view() {
   assert_eq!(options.mode, Mode::Screenshot(PathBuf::from("out.png")));
   assert_eq!(options.at, Some((88.5, 104.0)));
   assert_eq!(options.hour.to_bits(), 17.5_f64.to_bits());
-  assert_eq!(options.weather, Weather::Storm);
+  assert_eq!(options.weather.start, WeatherKind::Storm);
   assert_eq!(options.height_meters.to_bits(), 120.0_f64.to_bits());
   assert_eq!(options.yaw_degrees, Some(135.0));
   assert_eq!(options.pitch_degrees, Some(-25.0));
@@ -121,15 +133,27 @@ fn a_frame_log_goes_with_a_bench_that_has_no_window_and_with_nothing_else() {
 fn every_weather_of_the_browser_version_is_accepted_by_name() {
   let names = ["clear", "cloudy", "rain", "storm", "fog"];
 
-  for (name, (known, weather)) in names.iter().zip(Weather::NAMES) {
-    assert_eq!(*name, known);
+  for (name, kind) in names.iter().zip(WeatherKind::ALL) {
+    assert_eq!(*name, kind.name());
     assert_eq!(
-      parse(&format!("--weather {name}")).unwrap().weather,
-      weather
+      parse(&format!("--weather {name}")).unwrap().weather.start,
+      kind
     );
   }
 
-  assert_eq!(Weather::NAMES.len(), names.len());
+  assert_eq!(WeatherKind::ALL.len(), names.len());
+}
+
+#[test]
+fn the_weather_can_be_set_turning_run_ahead_held_and_left_undrawn() {
+  let options =
+    parse("--weather rain --weather-then clear --weather-seconds 25 --weather-hold --no-weather")
+      .unwrap();
+
+  assert_eq!(options.weather.start, WeatherKind::Rain);
+  assert_eq!(options.weather.then, Some(WeatherKind::Clear));
+  assert_eq!(options.weather.seconds.to_bits(), 25.0_f64.to_bits());
+  assert!(options.weather.hold && !options.weather.drawn);
 }
 
 #[test]
@@ -166,7 +190,8 @@ fn help_wins_over_everything_and_explains_every_flag_and_default() {
   );
   assert!(USAGE.contains("Default: third in the window, fly for a screenshot."));
   assert!(USAGE.contains("Default 11, the middle zoom."));
-  assert!(USAGE.contains("Checked but not drawn"));
+  assert!(USAGE.contains("--weather W     the weather the run begins in, settled"));
+  assert!(USAGE.contains("Default clear."));
 }
 
 #[test]
@@ -182,6 +207,15 @@ fn what_cannot_be_understood_is_refused_naming_the_argument_and_what_it_expects(
       "--weather hail",
       "--weather hail, expected clear, cloudy, rain, storm or fog",
     ),
+    (
+      "--weather-then sleet",
+      "--weather-then sleet, expected clear, cloudy, rain, storm or fog",
+    ),
+    (
+      "--weather-seconds 4000",
+      "--weather-seconds 4000, expected a number of seconds, 0 to 3600",
+    ),
+    ("--weather-seconds -1", "--weather-seconds -1"),
     ("--at 12", "--at 12, expected two numbers of tiles as X,Y"),
     ("--at 12,x", "--at 12,x"),
     ("--at inf,3", "--at inf,3"),
@@ -233,7 +267,7 @@ fn what_cannot_be_understood_is_refused_naming_the_argument_and_what_it_expects(
     checked += 1;
   }
 
-  assert_eq!(checked, 27);
+  assert_eq!(checked, 30);
 }
 
 #[test]

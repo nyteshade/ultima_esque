@@ -8,10 +8,11 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, Window};
 use world::World;
 
-use super::grab_cursor::grab_cursor;
 use crate::game_error::GameError;
+use crate::gates::GateSight;
 use crate::land::{Land, MoverTurns, new_scene};
 use crate::options::Options;
+use crate::weather::{ChimneySmoke, WeatherRun};
 
 /// Title-bar text of the window.
 const WINDOW_TITLE: &str = "Overland";
@@ -28,26 +29,31 @@ pub(super) struct WindowSession {
   pub(super) scene: Scene,
   /// The doors, sails and lamps of the land, turned for each frame.
   pub(super) movers: MoverTurns,
+  /// The gates at the waystones as each frame sees them.
+  pub(super) gates: GateSight,
   /// Times each frame's pass on the GPU, where the GPU can.
   pub(super) timer: Option<PassTimer>,
+  /// The weather, settled where the first frame is seen from; `None` before it.
+  pub(super) weather: Option<WeatherRun>,
+  /// The smoke of the chimneys near the camera.
+  pub(super) smoke: ChimneySmoke,
 }
 
 impl WindowSession {
   /// Opens the window the options ask for (borderless fullscreen unless `--windowed`), and
   /// builds the surface and the scene for `world` with `land` on it (`shared_land`: the land
-  /// the avatar is stopped by). With `grab` the cursor is locked and
-  /// hidden for mouse look.
+  /// the avatar is stopped by). The window is asked to come to the front and take the
+  /// keyboard. The cursor is not touched here: it is taken once the window is told it has
+  /// the keyboard (`app/mouse.rs`), never before.
   ///
   /// # Errors
   ///
-  /// [`GameError::CreateWindow`] or [`GameError::Render`]. A cursor that cannot be grabbed
-  /// is not an error: the session opens without, and prints one line saying so.
+  /// [`GameError::CreateWindow`] or [`GameError::Render`].
   pub(super) fn open(
     event_loop: &ActiveEventLoop,
     options: &Options,
     world: Arc<World>,
     land: Option<Arc<Land>>,
-    grab: bool,
   ) -> Result<Self, GameError> {
     let mut attributes = Window::default_attributes().with_title(WINDOW_TITLE);
 
@@ -76,9 +82,11 @@ impl WindowSession {
         .map_err(GameError::CreateWindow)?,
     );
 
-    if grab {
-      println!("{}", grab_cursor(&window).describe());
-    }
+    // A program started from a terminal does not always open as the active one, and its
+    // window then lies behind the terminal's with the keyboard still the terminal's. Where
+    // the platform refuses this too, the window says it has no focus and the mouse is left
+    // alone until it has.
+    window.focus_window();
 
     let size = window.inner_size();
     let (gpu, surface) = WindowSurface::open(
@@ -89,6 +97,8 @@ impl WindowSession {
       options.vsync,
     )?;
     let movers = MoverTurns::new(land.clone());
+    let smoke = ChimneySmoke::new(land.clone());
+    let gates = GateSight::new(&world, land.clone());
     let scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
     let timer = PassTimer::new(&gpu);
 
@@ -101,7 +111,10 @@ impl WindowSession {
       surface,
       scene,
       movers,
+      gates,
       timer,
+      weather: None,
+      smoke,
     })
   }
 

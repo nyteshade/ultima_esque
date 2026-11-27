@@ -1,7 +1,6 @@
 //! The water of one frame.
 
 use render::SceneWater;
-use rules::atmosphere::Conditions;
 use rules::water_surface::SurfaceState;
 use rules::{ShownBubble, ShownRing};
 
@@ -34,19 +33,17 @@ impl FrameWater {
     }
   }
 
-  /// This water as a frame is drawn with it: its tide under it, and the surface as clear
-  /// weather leaves it. The weather is clear until phase 6 draws the others, so no rain
-  /// roughens the surface and no wind breaks it white.
+  /// This water as a frame is drawn with it: its tide under it, and its surface as the
+  /// weather leaves it (`WeatherRun::surface`): roughened by rain, broken white by wind.
   ///
   /// This is the one place the three ways of drawing a frame (the window, a screenshot and
   /// a bench) get their water from, so the same tide and time give the same sea in each.
   #[must_use]
-  pub fn drawn(&self) -> SceneWater<'_> {
+  pub fn drawn(&self, surface: SurfaceState) -> SceneWater<'_> {
     SceneWater {
       seconds: self.seconds,
       tide_meters: self.tide_meters,
-      // It is not raining in clear weather.
-      surface: SurfaceState::under(0.0, Conditions::CLEAR.wind),
+      surface,
       rings: &self.rings,
       bubbles: &self.bubbles,
     }

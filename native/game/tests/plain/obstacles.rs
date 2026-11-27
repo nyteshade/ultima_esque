@@ -27,8 +27,9 @@ const TILE: f64 = 10.0;
 /// how far clear of an outline a sliding avatar is set.
 const KEPT: f64 = 2e-6;
 
-/// The chunk these walks are in: mixed forest north-east of the first keep, the chunk
-/// the forest bench runs through.
+/// The chunk these walks are in: mixed forest east of the first keep, the chunk east of
+/// the ones the forest bench runs through. Pinned by its number: each test below counts
+/// the trunks it met, so a world in which this chunk has no forest fails here.
 const FOREST: ChunkCoord = ChunkCoord { cx: 7, cy: 4 };
 
 /// Meridian's land, with its models built once for every test here.
@@ -371,124 +372,4 @@ fn only_what_is_drawn_stops_the_avatar() {
   }
 
   assert!(shut > 5, "{shut} shut tiles on the row");
-}
-
-#[test]
-#[ignore = "temporary: prints places for screenshots"]
-fn tmp_print_places() {
-  let world = meridian();
-  let sampler = WorldSampler::new(&world).unwrap();
-  let solids = solids();
-  let obstacles = Obstacles::new(&world, &sampler, Some(solids.clone())).unwrap();
-  let things = LAND.chunk(FOREST).unwrap();
-  let mut seen = std::collections::BTreeMap::new();
-  for outline in solids.chunk(FOREST).unwrap().outlines() {
-    let Some(index) = outline.thing else { continue };
-    let thing = &things.things[index as usize];
-    let Some(species) = species_of(thing) else {
-      continue;
-    };
-    let (e, s) = (
-      7.0 * CHUNK + outline.collider.x,
-      4.0 * CHUNK + outline.collider.z,
-    );
-    if *seen.get(&species).unwrap_or(&0) >= 2 {
-      continue;
-    }
-    if clear_way(
-      &solids,
-      &sampler,
-      obstacles.ground(),
-      (e, s + 6.0),
-      (e, s + 1.8),
-      1.0,
-    ) {
-      *seen.entry(species).or_insert(0) += 1;
-      println!(
-        "{species:?} at {:.3},{:.3} r {:?} h {:.2} scale {}",
-        e / 10.0,
-        s / 10.0,
-        outline.collider.shape,
-        outline.collider.height,
-        thing.scale
-      );
-    }
-  }
-  let mut found = 0;
-  for cy in 0..16 {
-    for cx in 0..16 {
-      let chunk = ChunkCoord { cx, cy };
-      let things = LAND.chunk(chunk).unwrap();
-      for outline in solids.chunk(chunk).unwrap().outlines() {
-        let Some(index) = outline.thing else { continue };
-        let thing = &things.things[index as usize];
-        if !matches!(
-          species_of(thing),
-          Some(
-            PropSpecies::BoulderA
-              | PropSpecies::RockA
-              | PropSpecies::RockB
-              | PropSpecies::EmberRockA
-          )
-        ) || found >= 6
-        {
-          continue;
-        }
-        let (e, s) = (
-          f64::from(cx) * CHUNK + outline.collider.x,
-          f64::from(cy) * CHUNK + outline.collider.z,
-        );
-        if clear_way(
-          &solids,
-          &sampler,
-          obstacles.ground(),
-          (e, s + 8.0),
-          (e, s + 3.0),
-          1.0,
-        ) {
-          found += 1;
-          println!(
-            "Boulder at {:.3},{:.3} r {:?} h {:.2}",
-            e / 10.0,
-            s / 10.0,
-            outline.collider.shape,
-            outline.collider.height
-          );
-        }
-      }
-    }
-  }
-  for (index, thing) in things.things.iter().enumerate() {
-    if matches!(
-      species_of(thing),
-      Some(PropSpecies::ShrubA | PropSpecies::ShrubB)
-    ) && index % 40 == 0
-    {
-      println!(
-        "shrub at {:.3},{:.3}",
-        (7.0 * CHUNK + f64::from(thing.place[0])) / 10.0,
-        (4.0 * CHUNK + f64::from(thing.place[2])) / 10.0
-      );
-    }
-  }
-}
-
-#[test]
-#[ignore = "temporary: times a frame of the player"]
-fn tmp_time_steps() {
-  for with in [true, false, true, false] {
-    let mut player = walker_toward(with.then(solids), (2210.0, 1390.0), (2235.0, 1340.0));
-    for _ in 0..200 {
-      player.step(FRAME, &forward(), &Look::default()).unwrap();
-    }
-    let started = std::time::Instant::now();
-    for _ in 0..4000 {
-      player.step(FRAME, &forward(), &Look::default()).unwrap();
-    }
-    println!(
-      "solids {with}: {:.2} us a frame, at {:?}",
-      started.elapsed().as_secs_f64() * 1e6 / 4000.0,
-      place_of(&player)
-    );
-  }
 }

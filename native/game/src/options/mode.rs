@@ -5,7 +5,7 @@ use std::path::PathBuf;
 /// The job one run of the program does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
-  /// Open a window and fly freely until Escape.
+  /// Open a window and walk the world until the player quits.
   Play,
   /// Draw one frame with no window and write it as a PNG at this path.
   Screenshot(PathBuf),
@@ -16,6 +16,9 @@ pub enum Mode {
     /// Fly it in the real window, presenting each frame, instead of with no window.
     in_window: bool,
   },
+  /// Run the sound with no device and no picture for `--seconds`, and write it as a
+  /// 16-bit WAV file at this path.
+  RenderSound(PathBuf),
   /// Print the usage text and stop.
   Help,
 }

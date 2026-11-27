@@ -11,6 +11,7 @@ use world::{World, WorldSampler};
 use super::built_cell::BuiltCell;
 use super::grass_tier::PatchKey;
 use crate::render_error::RenderError;
+use crate::things::ThingSource;
 
 /// One answer from a worker: the cell it was asked for and what grows there, or why that
 /// could not be worked out.
@@ -52,23 +53,24 @@ fn orders(shared: &Shared) -> MutexGuard<'_, Orders> {
   shared.0.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Everything the patch `key` of `world` grows, on a map `cells_across` cells across
-/// and down.
+/// Everything the patch `key` of `world` grows clear of what `land` has built on, on a
+/// map `cells_across` cells across and down.
 fn build(
   world: &World,
   cells_across: [f64; 2],
   (tier, key): PatchKey,
+  land: Option<&dyn ThingSource>,
 ) -> Result<BuiltCell, RenderError> {
   // Making the rule reads the manifest's handful of terrains and nothing else: a few
   // hundred nanoseconds against the cell's several hundred clumps.
   let cover = GrassCover::new(world, WorldSampler::new(world)?)?;
 
-  Ok(BuiltCell::scatter(&cover, cells_across, tier, key)?)
+  BuiltCell::scatter(&cover, cells_across, tier, key, land)
 }
 
 /// What one worker does: take the cell longest waited for, build it, send it, until told
 /// to stop.
-fn work(shared: &Shared, finished: &Sender<Built>, world: &World) {
+fn work(shared: &Shared, finished: &Sender<Built>, world: &World, land: Option<&dyn ThingSource>) {
   let cells_across = BuiltCell::cells_across(&world.manifest);
 
   loop {
@@ -95,7 +97,7 @@ fn work(shared: &Shared, finished: &Sender<Built>, world: &World) {
 
     // The receiver is gone only when the builder is being dropped, which also closes the
     // orders, so the next look at them ends this worker.
-    let _ = finished.send((key, build(world, cells_across, key)));
+    let _ = finished.send((key, build(world, cells_across, key, land)));
   }
 }
 
@@ -111,12 +113,18 @@ impl CellBuilder {
   /// work in the same moment, and from the frame.
   pub const WORKERS: usize = 4;
 
-  /// Starts `workers` threads (at least one) that scatter the ground cover of `world`.
+  /// Starts `workers` threads (at least one) that scatter the ground cover of `world`,
+  /// leaving out what would root where `land` says the ground is built on (`None`: nowhere
+  /// is). `land` is asked on those threads.
   ///
   /// # Errors
   ///
   /// [`RenderError::CellBuilderStopped`] when the system will not start a thread.
-  pub fn new(world: &Arc<World>, workers: usize) -> Result<Self, RenderError> {
+  pub fn new(
+    world: &Arc<World>,
+    land: Option<Arc<dyn ThingSource>>,
+    workers: usize,
+  ) -> Result<Self, RenderError> {
     let shared: Shared = Arc::new((
       Mutex::new(Orders {
         waiting: VecDeque::new(),
@@ -135,9 +143,10 @@ impl CellBuilder {
     for _ in 0..workers.max(1) {
       let (shared, sender) = (Arc::clone(&builder.shared), sender.clone());
       let world = Arc::clone(world);
+      let land = land.clone();
       let worker = thread::Builder::new()
         .name("grass builder".to_owned())
-        .spawn(move || work(&shared, &sender, &world))
+        .spawn(move || work(&shared, &sender, &world, land.as_deref()))
         // Dropping `builder` on the way out stops the workers already started.
         .map_err(|_| RenderError::CellBuilderStopped { pending: 0 })?;
 

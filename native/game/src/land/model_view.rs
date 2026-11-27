@@ -1,6 +1,6 @@
 //! One model looked at alone: `--model NAME`.
 
-use models::{Detail, Lod, LodChain, named_model};
+use models::{LodChain, named_model};
 use render::{Camera, LooseThing, ModelId, PlacedThing};
 use world::js_number::max;
 use world::{World, WorldSampler};
@@ -48,21 +48,26 @@ pub fn model_view(options: &Options, world: &World) -> Result<Option<ModelView>,
     return Ok(None);
   };
   let quality = options.land.quality;
-  let mut levels = Vec::new();
+  let mut rungs = Vec::new();
 
-  for lod in Lod::ALL {
-    levels.push(named_model(name, Detail::new(lod, quality)).ok_or_else(|| {
-      GameError::Argument(format!(
-        "--model {name}, expected one of: {}",
-        models::model_names().join(", ")
-      ))
-    })?);
+  for rung in 0..LodChain::RUNGS {
+    rungs.push(
+      named_model(name, LodChain::rung_detail(rung, quality)).ok_or_else(|| {
+        GameError::Argument(format!(
+          "--model {name}, expected one of: {}",
+          models::model_names().join(", ")
+        ))
+      })?,
+    );
   }
 
-  let Ok(levels) = <[models::Model; 4]>::try_from(levels) else {
+  // The even rungs are the four levels, the odd ones lie between.
+  let between = rungs.iter().skip(1).step_by(2).cloned().collect();
+  let Ok(levels) = <[models::Model; 4]>::try_from(rungs.into_iter().step_by(2).collect::<Vec<_>>())
+  else {
     return Ok(None);
   };
-  let chain = LodChain { levels };
+  let chain = LodChain { levels, between };
   let manifest = &world.manifest;
   let sampler = WorldSampler::new(world)?;
   let tile = manifest.tile_size_meters;

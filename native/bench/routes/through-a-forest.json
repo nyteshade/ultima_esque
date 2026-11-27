@@ -1,9 +1,9 @@
 {
   "kind": "walk",
-  "description": "A run on foot from a clearing into Meridian's mixed forest north-east of the first keep and through it, with the camera low behind the avatar so trunks pass close by and the canopy fills the picture: trees at every level of detail, changing level all the way.",
+  "description": "A run on foot into the first stand of forest that reaches two tiles round every point of the run, from the meadow at its southern edge through it and round toward its edge again, with the camera low behind the avatar so trunks pass close by and the canopy fills the picture: trees at every level of detail, changing level all the way.",
   "running": true,
   "viewWidthTiles": 3,
   "pitchDegrees": -8,
   "mostSeconds": 40,
-  "waypointsTiles": [[221, 139], [223.5, 134], [228, 130.5], [233, 128], [238, 130], [241, 134]]
+  "waypointsTiles": [[146.5, 283.5], [146.5, 279.8], [143, 276.8], [139.5, 274.3], [138.5, 278.8], [142, 280.8], [147.5, 280.6]]
 }

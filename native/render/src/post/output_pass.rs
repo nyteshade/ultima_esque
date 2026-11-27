@@ -10,13 +10,24 @@ use super::post_texture::{
   post_sampler, sampler_entry,
 };
 use super::tone_curve::tone_curve_constants;
+use super::veil::veil_constants;
+use crate::gpu::Gpu;
 use crate::narrow::narrow;
 use crate::pass_timer::{FrameTiming, SpanPart, TimedPass, writes_of};
 use crate::shader_source::{WgslConstant, shader_module};
 use crate::srgb::SRGB_WGSL;
 
+/// What the pass is told each frame, laid out exactly as its uniform buffer stores it. The
+/// field must match `Output` in output.wgsl.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct OutputValues {
+  /// How far the picture is faded to the veil, 0 clear to 1 dark, then three unused 0s.
+  veil: [f32; 4],
+}
+
 /// The last pass of a frame: soft shadow laid on the lit picture, the glow added, the
-/// corners darkened, the tone curve applied and the steps of the target's colours hidden
+/// corners darkened, the tone curve applied, the whole faded toward the veil and the steps of the target's colours hidden
 /// by a grain, drawn into the window or the picture file.
 pub(crate) struct OutputPass {
   /// The shader and state of the pass.
@@ -25,6 +36,8 @@ pub(crate) struct OutputPass {
   layout: wgpu::BindGroupLayout,
   /// Blends between texels.
   sampler: wgpu::Sampler,
+  /// What the pass is told each frame: how far the picture is faded. Clear until told.
+  values: wgpu::Buffer,
   /// Group 0, for the pictures there now are.
   group: wgpu::BindGroup,
 }
@@ -33,15 +46,17 @@ impl OutputPass {
   /// The pass that draws into a target of `format`, reading the lit `picture`, the soft
   /// shadow `kept` and the `glow`.
   pub(crate) fn new(
-    device: &wgpu::Device,
+    gpu: &Gpu,
     format: wgpu::TextureFormat,
     picture: &wgpu::TextureView,
     kept: &wgpu::TextureView,
     glow: &wgpu::TextureView,
   ) -> Self {
+    let device = &gpu.device;
     let mut constants = tone_curve_constants();
 
     constants.extend(dither_constants(format));
+    constants.extend(veil_constants());
     constants.extend([
       WgslConstant::F32("OCCLUSION_FLOOR", narrow(OCCLUSION_FLOOR)),
       WgslConstant::F32("OCCLUSION_SPAN", narrow(OCCLUSION_SPAN)),
@@ -68,15 +83,33 @@ impl OutputPass {
         picture_entry(1),
         picture_entry(2),
         sampler_entry(3),
+        wgpu::BindGroupLayoutEntry {
+          binding: 4,
+          visibility: wgpu::ShaderStages::FRAGMENT,
+          ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+          },
+          count: None,
+        },
       ],
     });
     let sampler = post_sampler(device);
+    // wgpu hands a new buffer over full of zeros: a picture not faded at all.
+    let values = device.create_buffer(&wgpu::BufferDescriptor {
+      label: Some("output values"),
+      size: size_of::<OutputValues>() as wgpu::BufferAddress,
+      usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+      mapped_at_creation: false,
+    });
 
     Self {
       pipeline: covering_pipeline(device, "output pipeline", &shader, &[Some(&layout)], format),
-      group: Self::group(device, &layout, &sampler, picture, kept, glow),
+      group: Self::group(device, &layout, &sampler, &values, picture, kept, glow),
       layout,
       sampler,
+      values,
     }
   }
 
@@ -85,6 +118,7 @@ impl OutputPass {
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
+    values: &wgpu::Buffer,
     picture: &wgpu::TextureView,
     kept: &wgpu::TextureView,
     glow: &wgpu::TextureView,
@@ -105,6 +139,10 @@ impl OutputPass {
           binding: 3,
           resource: wgpu::BindingResource::Sampler(sampler),
         },
+        wgpu::BindGroupEntry {
+          binding: 4,
+          resource: values.as_entire_binding(),
+        },
       ],
     })
   }
@@ -117,7 +155,28 @@ impl OutputPass {
     kept: &wgpu::TextureView,
     glow: &wgpu::TextureView,
   ) {
-    self.group = Self::group(device, &self.layout, &self.sampler, picture, kept, glow);
+    self.group = Self::group(
+      device,
+      &self.layout,
+      &self.sampler,
+      &self.values,
+      picture,
+      kept,
+      glow,
+    );
+  }
+
+  /// Sets how far the next frame's picture is faded to the veil a crossing between two
+  /// gates passes through: 0 clear, 1 dark. Anything else is held between the two, and
+  /// what is not a number is clear.
+  pub(crate) fn fade(&self, queue: &wgpu::Queue, dark: f64) {
+    // `clamp` hands back what is not a number as it is.
+    let dark = if dark.is_nan() { 0.0 } else { dark };
+    let values = OutputValues {
+      veil: [narrow(dark.clamp(0.0, 1.0)), 0.0, 0.0, 0.0],
+    };
+
+    queue.write_buffer(&self.values, 0, bytemuck::bytes_of(&values));
   }
 
   /// Begins the pass into `target` and draws the picture. The pass is handed back so that

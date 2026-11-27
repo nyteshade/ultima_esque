@@ -15,7 +15,9 @@ use crate::frame_target::{Display, FrameTarget};
 use crate::game_error::GameError;
 use crate::land::Land;
 use crate::options::Options;
+use crate::sound::GameSound;
 use crate::window::frame_meter::FrameMeter;
+use crate::window::mouse::MouseHold;
 use crate::window::pilot::Pilot;
 use crate::window::window_session::WindowSession;
 
@@ -37,6 +39,9 @@ pub(in crate::window) struct App {
   pub(super) clock: DayClock,
   /// Who moves the camera.
   pub(super) pilot: Pilot,
+  /// Who has the mouse, the game or the desktop, and what each focus change, click and
+  /// Escape does about it.
+  pub(super) mouse: MouseHold,
   /// The frame time shown and logged.
   pub(super) meter: FrameMeter,
   /// The time a frame has: from `--target-hz`, or from the refresh rate of the monitor the
@@ -73,16 +78,20 @@ pub(in crate::window) struct App {
   /// The first failure inside an event callback. winit's callbacks return nothing, so it
   /// waits here until the loop has stopped.
   pub(super) failure: Option<GameError>,
+  /// The soundscape, played through the audio device, or silent.
+  pub(super) sound: GameSound,
 }
 
 impl App {
   /// An app that has not yet opened its window. `land` is what stands on the world's land
-  /// (`shared_land`), which the pilot's avatar is already stopped by.
+  /// (`shared_land`), which the pilot's avatar is already stopped by, and `sound` what is
+  /// heard.
   pub(in crate::window) fn new(
     options: Options,
     world: Arc<World>,
     land: Option<Arc<Land>>,
     pilot: Pilot,
+    sound: GameSound,
   ) -> Self {
     Self {
       clock: DayClock::at_hour(options.hour),
@@ -91,6 +100,8 @@ impl App {
       world,
       land,
       session: None,
+      // Only a player is at the mouse; a route is followed by itself.
+      mouse: MouseHold::new(matches!(pilot, Pilot::Player(_))),
       pilot,
       meter: FrameMeter::default(),
       // Until the window is open there is no monitor to ask.
@@ -106,6 +117,7 @@ impl App {
       started: Instant::now(),
       retry_at: None,
       failure: None,
+      sound,
     }
   }
 
@@ -167,6 +179,8 @@ impl App {
   /// Ends the run: gathers the GPU pass times still on their way and, after a bench, prints
   /// its report.
   pub(super) fn finish(&mut self) -> Result<(), GameError> {
+    self.sound.finish();
+
     let Some(session) = self.session.as_mut() else {
       return Ok(());
     };

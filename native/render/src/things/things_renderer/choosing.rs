@@ -1,6 +1,6 @@
 //! Which things each view draws this frame, and at which level of detail.
 
-use models::{Detail, Lod};
+use models::{Lod, LodChain};
 
 use super::bucket::{PICTURE, PICTURE_FADING};
 use super::things_renderer::{FIRST_FRAME, ThingsRenderer, instance_buffer};
@@ -47,9 +47,10 @@ const SHADOW_BLUR_TEXELS: f64 = 3.0;
 /// (`models::Detail::smallest_shown` against [`SHADOW_BLUR_TEXELS`]). A feature smaller
 /// than that cannot shape a shadow, so a far map draws coarse levels and costs little.
 fn shadow_level(texel_meters: f64) -> u8 {
-  let level = Lod::ALL
-    .iter()
-    .rposition(|lod| Detail::stock(*lod).smallest_shown() <= texel_meters * SHADOW_BLUR_TEXELS)
+  let level = (0..THING_LEVELS)
+    .rposition(|rung| {
+      LodChain::rung_detail(rung, 1.0).smallest_shown() <= texel_meters * SHADOW_BLUR_TEXELS
+    })
     .unwrap_or(0);
 
   u8::try_from(level).unwrap_or(0)
@@ -274,7 +275,16 @@ impl ThingsRenderer {
       let distance = ((east * east + up * up + south * south).sqrt() - radius).max(0.0);
       let level = thing.level.map_or_else(
         || u8::try_from(self.levels.level(scale, distance, view.scale, None)).unwrap_or(0),
-        |level| level.min(u8::try_from(THING_LEVELS - 1).unwrap_or(0)),
+        // A loose thing names one of the four levels (`models::Lod`), which is every
+        // other rung of its chain.
+        |level| {
+          let lod = Lod::ALL
+            .get(usize::from(level))
+            .copied()
+            .unwrap_or(Lod::Horizon);
+
+          u8::try_from(LodChain::rung_of(lod)).unwrap_or(0)
+        },
       );
       let placed = crate::things::placed_thing::PlacedThing {
         model: thing.model,

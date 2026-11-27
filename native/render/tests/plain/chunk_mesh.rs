@@ -19,7 +19,7 @@ const UNIT_TOLERANCE: f32 = 1e-6;
 
 /// The three places the phase 1 screenshots are taken, as tile coordinates: a coast, the
 /// mountains and farmland. Same values as in the README's native section.
-const SCREENSHOT_PLACES: [(u32, u32); 3] = [(88, 104), (504, 40), (376, 360)];
+const SCREENSHOT_PLACES: [(u32, u32); 3] = [(213, 199), (504, 40), (420, 365)];
 
 /// The four edges of a chunk's mesh, each as height, normal and colour per vertex.
 struct Edges {

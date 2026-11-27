@@ -1,9 +1,9 @@
 {
   "kind": "walk",
-  "description": "A run through Meridian's meadow south of Sabby Keep, through the standing grain under its wall, on over the open grass to the scrub before Ulwake and back again, with the camera low behind the avatar so grass, flowers and crops fill the picture to the horizon: ground cover at its thickest, streaming in all the way.",
+  "description": "A run from the meadow through the standing grain of the first field with meadow either side of it, through the gaps in its hedges and out over the grass beyond, with the camera low behind the avatar so grass, flowers and crops fill the picture to the horizon: ground cover at its thickest.",
   "running": true,
   "viewWidthTiles": 3,
   "pitchDegrees": -10,
   "mostSeconds": 40,
-  "waypointsTiles": [[413.5, 372], [407, 371], [401.5, 370.3], [392, 367], [386, 363.5], [394, 369.5], [406, 372.5], [413, 373.5]]
+  "waypointsTiles": [[592.5, 245.5], [599.5, 245.5], [610.5, 245.5]]
 }

@@ -20,11 +20,13 @@ use super::route_flight::FIXED_STEP_SECONDS;
 use crate::frame_limit::FrameLimit;
 use crate::frame_target::{Display, FrameTarget};
 use crate::game_error::GameError;
+use crate::gates::GateSight;
 use crate::grass_focus::grass_focus;
 use crate::land::{MoverTurns, land_solids, new_scene, shared_land};
 use crate::main_display::main_display_millihertz;
 use crate::options::Options;
-use crate::outdoors::outdoors;
+use crate::standpoint::Standpoint;
+use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
 
 /// Size of the picture when `--size` is not given, in pixels: the native resolution of the
 /// display this is built on (M3 Max MacBook Pro), which is the resolution the plan's
@@ -85,7 +87,12 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
     target.shape().aspect(),
     tide_at(clock.hour),
   )?;
+  // The gates at the waystones open by the hour, which a bench holds still.
+  pilot.keep_time(clock);
+
   let mut movers = MoverTurns::new(land.clone());
+  let mut gates = GateSight::new(&world, land.clone());
+  let mut smoke = ChimneySmoke::new(land.clone());
   let mut scene = new_scene(&gpu, &world, target.shape(), &options.land, land)?;
   // With no window there is no monitor of its own: the main display's rate, unless one is
   // asked. The display is only asked when its answer would be used.
@@ -115,21 +122,51 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
 
   // A copy of the pilot gives the starting view without moving the pilot itself.
   let first_view = Instant::now();
-  let first = match pilot.clone().next_frame()? {
+  // The weather as `--weather` and its companions leave it where the route begins, each
+  // frame then moving it on by the route's fixed step.
+  let mut weather = match pilot.clone().next_frame()? {
     Some(mut frame) => {
       frame.camera.wrap_into(map_width, map_depth);
 
-      let air = outdoors(&world, &clock, &frame, aspect)?;
+      WeatherRun::new(&options.weather, &Standpoint::of(&world, &frame, aspect)?)
+    }
+    None => return Ok(()),
+  };
+  let first = match pilot.clone().next_frame()? {
+    Some(mut frame) => {
+      frame.camera.wrap_into(map_width, map_depth);
+      weather_ahead(
+        &world,
+        &clock,
+        &frame,
+        aspect,
+        options.weather.seconds,
+        &mut weather,
+      )?;
+
+      let air = weather_frame(
+        &world,
+        &clock,
+        &frame,
+        aspect,
+        0.0,
+        &mut weather,
+        &mut smoke,
+      )?;
       let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
+      let ovals = gates.frame(&world, &clock, &frame)?;
 
       scene.prepare(
         &gpu,
         &SceneFrame {
           camera: &frame.camera,
           air: &air,
-          water: &frame.water.drawn(),
+          water: &frame.water.drawn(weather.surface()),
+          weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
           figure: frame.figure.as_ref(),
           loose: &loose,
+          gates: &ovals,
+          dark: frame.gate.dark,
           grass: grass_focus(&world, &options.land, &frame)?,
           ground: GroundReadiness::WholeView,
         },
@@ -167,16 +204,28 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
     // The overlay is drawn as it is in the window, showing the frame before's time.
     scene.show_text(&gpu, &[shown.as_str()]);
 
-    let air = outdoors(&world, &clock, &frame, aspect)?;
+    let air = weather_frame(
+      &world,
+      &clock,
+      &frame,
+      aspect,
+      FIXED_STEP_SECONDS,
+      &mut weather,
+      &mut smoke,
+    )?;
     let loose = movers.loose(&gpu, &mut scene, &frame.camera, frame.water.seconds, &air)?;
+    let ovals = gates.frame(&world, &clock, &frame)?;
     let report = scene.prepare(
       &gpu,
       &SceneFrame {
         camera: &frame.camera,
         air: &air,
-        water: &frame.water.drawn(),
+        water: &frame.water.drawn(weather.surface()),
+        weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
         figure: frame.figure.as_ref(),
         loose: &loose,
+        gates: &ovals,
+        dark: frame.gate.dark,
         grass: grass_focus(&world, &options.land, &frame)?,
         ground: GroundReadiness::AsItComes,
       },
@@ -239,6 +288,8 @@ pub fn offscreen_bench(options: &Options, route_path: &Path) -> Result<(), GameE
     record.frames(),
     pilot.summary()
   );
+
+  println!("{}", weather.describe());
 
   if let Some(timer) = &timer {
     record.timer(timer.untimed_frames(), timer.most_frames_at_once());

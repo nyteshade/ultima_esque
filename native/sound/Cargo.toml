@@ -1,0 +1,18 @@
+[package]
+name = "sound"
+description = "The generated soundscape: a synthesiser and mixer for the audio rules, and the audio device."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cpal.workspace = true
+rules.workspace = true
+world.workspace = true
+
+[[test]]
+name = "synth"
+path = "tests/synth/main.rs"

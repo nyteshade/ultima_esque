@@ -15,13 +15,15 @@ use crate::game_error::GameError;
 use crate::land::{land_solids, shared_land};
 use crate::options::{Options, ViewKind};
 use crate::player::start_player;
+use crate::sound::GameSound;
 use crate::starting_camera::starting_camera;
 
 /// The picture's shape before the window has one: square. The window tells the camera its
 /// real shape as soon as it opens.
 const UNKNOWN_ASPECT: f64 = 1.0;
 
-/// Opens the window and runs until it is closed, Escape is pressed, `--frames` frames have
+/// Opens the window and runs until it is closed, Escape ends it (the second press for a
+/// player, whose first lets the mouse go; the first for a route), `--frames` frames have
 /// been shown or, with a `route`, the route has been followed. Without a route the player
 /// walks the world; with one the route is followed and its frame times are printed at the
 /// end.
@@ -65,7 +67,9 @@ pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameErr
   // Run the loop continuously instead of sleeping until the next OS event.
   event_loop.set_control_flow(ControlFlow::Poll);
 
-  let mut app = App::new(options.clone(), world, land, pilot);
+  // Opened before the window, so that what it says comes first in the log.
+  let sound = GameSound::start(options, route.is_some());
+  let mut app = App::new(options.clone(), world, land, pilot, sound);
 
   event_loop.run_app(&mut app).map_err(GameError::EventLoop)?;
 

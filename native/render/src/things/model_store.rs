@@ -111,14 +111,28 @@ impl ModelStore {
 
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
-    let levels = std::array::from_fn(|level| {
-      let model = &chain.levels[level];
+    let mut uploaded: Vec<LevelMesh> = Vec::with_capacity(THING_LEVELS);
 
-      LevelMesh {
-        solid: append(&mut vertices, &mut indices, &model.solid),
-        sheets: append(&mut vertices, &mut indices, &model.sheets),
-      }
-    });
+    for rung in 0..THING_LEVELS {
+      // A rung between two levels that the chain was not built with is its finer level,
+      // drawn from the meshes already uploaded for it.
+      let repeats = !chain.is_built_at(rung);
+      let level = match uploaded.last() {
+        Some(finer) if repeats => finer.clone(),
+        _ => {
+          let model = chain.rung(rung);
+
+          LevelMesh {
+            solid: append(&mut vertices, &mut indices, &model.solid),
+            sheets: append(&mut vertices, &mut indices, &model.sheets),
+          }
+        }
+      };
+
+      uploaded.push(level);
+    }
+
+    let levels = std::array::from_fn(|rung| uploaded.get(rung).cloned().unwrap_or_default());
     let (radius, middle_height) = ball_of(&chain.levels[0]);
 
     // A buffer of no bytes cannot be bound, so a model with nothing in it keeps one unused
