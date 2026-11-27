@@ -38,8 +38,8 @@ const STEM_TAPER: f64 = 0.5;
 const SUMMED: f64 = 0.8;
 
 /// How far apart the billows the horizon level sums the hedge into stand, in metres:
-/// three or four along a stretch, each standing for several of the far level's, so
-/// that the stand-in is a handful of rounded masses and not one ridge.
+/// three along a 10 m stretch, each standing for several of the far level's, so that
+/// the stand-in is a handful of rounded masses and not one ridge.
 const HORIZON_SUMMED: f64 = 3.4;
 
 /// How far a horizon billow reaches up from its middle, as a share of its top: flatter
@@ -48,8 +48,8 @@ const HORIZON_SUMMED: f64 = 3.4;
 const HORIZON_UP: f64 = 0.55;
 
 /// How far a horizon billow reaches along the hedge, as a share of the spacing between
-/// them: further than a far level's, so that three of them cover the stretch end to end
-/// as the far level's many do.
+/// them: shorter than a far level's, so that three rounded masses read as a hedge and
+/// not as one long loaf.
 const HORIZON_LONG: f64 = 0.55;
 
 /// How many leaves cover each square metre of a billow's outside, up close: each 9 by
