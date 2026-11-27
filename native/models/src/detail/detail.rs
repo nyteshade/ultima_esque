@@ -31,13 +31,21 @@ pub struct Detail {
   /// How generous to be: 1 is the stock budget, 2 about twice the triangles, 0.5 about
   /// half. Raise it while frame time holds.
   pub quality: f64,
+  /// How many times coarser than its level to build, 1 or more: 1 is the level itself,
+  /// 2 the rung halfway to the next level (see [`crate::LodLadder`]). A generator need
+  /// not read it: every budget this type hands out already allows for it.
+  pub coarser: f64,
 }
 
 impl Detail {
   /// The level `lod` at the stock quality of 1.
   #[must_use]
   pub fn stock(lod: Lod) -> Self {
-    Self { lod, quality: 1.0 }
+    Self {
+      lod,
+      quality: 1.0,
+      coarser: 1.0,
+    }
   }
 
   /// The level `lod` at a given quality.
@@ -50,6 +58,40 @@ impl Detail {
       } else {
         1.0
       },
+      coarser: 1.0,
+    }
+  }
+
+  /// The level `lod` at a given quality, built `coarser` times coarser than the level
+  /// itself (never less than 1): a rung between `lod` and the next level.
+  #[must_use]
+  pub fn between(lod: Lod, quality: f64, coarser: f64) -> Self {
+    Self {
+      coarser: if coarser.is_finite() {
+        coarser.max(1.0)
+      } else {
+        1.0
+      },
+      ..Self::new(lod, quality)
+    }
+  }
+
+  /// How many times coarser than [`Lod::Near`] this is built: the level's own 1, 4, 16
+  /// or 64, times [`Detail::coarser`].
+  #[must_use]
+  pub fn coarsening(&self) -> f64 {
+    self.lod.coarsening() * self.coarser
+  }
+
+  /// The nearest distance this is drawn from, in metres: the level's own (0, 30, 120,
+  /// 480) for the level itself, and in proportion to the coarsening for a rung between
+  /// two levels (15 m for the rung twice as coarse as near, 60 and 240 for the next).
+  #[must_use]
+  pub fn from_metres(&self) -> f64 {
+    if self.coarser > 1.0 {
+      Lod::Middle.from_metres() / Lod::Middle.coarsening() * self.coarsening()
+    } else {
+      self.lod.from_metres()
     }
   }
 
@@ -58,14 +100,14 @@ impl Detail {
   /// is cut both round and along. Never under three.
   #[must_use]
   pub fn sides(&self, near: usize) -> usize {
-    nearest(real(near) * (self.quality / self.lod.coarsening()).sqrt()).max(FEWEST_SIDES)
+    nearest(real(near) * (self.quality / self.coarsening()).sqrt()).max(FEWEST_SIDES)
   }
 
   /// How many bands to cut something into along its length, when it has `near` up close:
   /// as [`Detail::sides`], but it may fall to one.
   #[must_use]
   pub fn bands(&self, near: usize) -> usize {
-    nearest(real(near) * (self.quality / self.lod.coarsening()).sqrt()).max(1)
+    nearest(real(near) * (self.quality / self.coarsening()).sqrt()).max(1)
   }
 
   /// How many of a scattered thing (leaves, blades, roof tiles) to make when there are
@@ -74,7 +116,7 @@ impl Detail {
   /// [`Detail::spread`] says how much larger to make each one. May fall to zero.
   #[must_use]
   pub fn count(&self, near: usize) -> usize {
-    let coarsening = self.lod.coarsening();
+    let coarsening = self.coarsening();
 
     nearest(real(near) * self.quality / (coarsening * coarsening))
   }
@@ -83,7 +125,7 @@ impl Detail {
   /// fewer of them [`Detail::count`] allows cover the same ground: 1, 4, 16, 64.
   #[must_use]
   pub fn spread(&self) -> f64 {
-    self.lod.coarsening()
+    self.coarsening()
   }
 
   /// How many times to cut a ball finer when it is cut `near` times up close: one fewer
@@ -101,7 +143,7 @@ impl Detail {
     let metres_per_pixel_at_one_metre =
       2.0 * (FIELD_OF_VIEW_DEGREES.to_radians() / 2.0).tan() / SCREEN_PIXELS_TALL;
 
-    self.lod.from_metres() * metres_per_pixel_at_one_metre * SMALLEST_SEEN_PIXELS
+    self.from_metres() * metres_per_pixel_at_one_metre * SMALLEST_SEEN_PIXELS
   }
 
   /// True when a feature `size` metres across is worth building at this level.
@@ -110,9 +152,9 @@ impl Detail {
     size >= self.smallest_shown()
   }
 
-  /// True for the level seen up close.
+  /// True for the level seen up close, itself and not a coarser rung of it.
   #[must_use]
   pub fn is_near(&self) -> bool {
-    self.lod == Lod::Near
+    self.lod == Lod::Near && self.coarser <= 1.0
   }
 }

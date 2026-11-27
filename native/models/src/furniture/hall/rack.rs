@@ -121,7 +121,7 @@ pub(in crate::furniture) fn rack(kit: &mut Kit) {
       SHAFT_SIDES,
     );
 
-    if kit.shows(HEAD_HALF_WIDTH) {
+    if kit.shows(HEAD) {
       let blade = lathe(
         &[
           (SHAFT_RADIUS, 0.0),
@@ -144,7 +144,7 @@ pub(in crate::furniture) fn rack(kit: &mut Kit) {
     }
   }
 
-  if !kit.shows(SHIELD_THICKNESS) {
+  if !kit.shows(SHIELD_RADIUS) {
     return;
   }
 

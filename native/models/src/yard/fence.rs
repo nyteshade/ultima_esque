@@ -1,13 +1,13 @@
-//! A post-and-rail fence.
+//! A post-and-rail fence of cleft oak: riven rails tapered into morticed posts and
+//! pegged.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Paint, Surface};
 use crate::model::{Collider, Model};
 use crate::number::{real, whole};
-use crate::shape::scatter;
 
-use crate::landmark::kit::Kit;
+use crate::landmark::kit::{Chance, Kit, THIN_SIDES};
 use crate::landmark::palette::{POST_BROWN, RAIL_BROWN};
 
 /// The most the posts stand apart, in metres. Same value as in
@@ -31,6 +31,13 @@ const RAIL: (f64, f64) = (0.1, 0.06);
 /// straight.
 const WANDER: f64 = 0.03;
 
+/// How far a post leans out of plumb, at most, as a share of its height: frost and
+/// cattle shift every post a little.
+const LEAN: f64 = 0.025;
+
+/// Radius and length of the oak peg through each joint, in metres.
+const PEG: (f64, f64) = (0.009, 0.15);
+
 /// Seed of the rails' wander. Any fixed number serves.
 const SEED: u32 = 6_007;
 
@@ -52,38 +59,72 @@ pub(super) fn build(length: f64, detail: Detail) -> Model {
     POST_HEIGHT,
   ));
 
-  if !kit.is_close() {
-    for height in RAILS.into_iter().take(if kit.is_horizon() { 1 } else { 2 }) {
+  if kit.is_horizon() {
+    // The posts between the ends are too thin to stand alone at this distance; what
+    // they cover is shared out among the rails, so the fence is neither thinner nor
+    // lower than it was.
+    let rails = real(RAILS.len()) * length * RAIL.0;
+    let posts = real(bays.saturating_sub(1)) * POST * (POST_HEIGHT - real(RAILS.len()) * RAIL.0);
+    let fuller = 1.0 + posts / rails;
+
+    for height in RAILS {
       kit.boxed(
-        [length, RAIL.0, RAIL.1],
-        Vec3::Y * (height - RAIL.0 / 2.0),
+        [length - POST, RAIL.0 * fuller, RAIL.1],
+        Vec3::Y * (height - RAIL.0 * fuller / 2.0),
         &rail,
       );
     }
 
-    if !kit.is_horizon() {
-      for at in [0, bays] {
-        kit.boxed([POST, POST_HEIGHT, POST], Vec3::X * post_at(at), &post);
-      }
+    for at in [0, bays] {
+      kit.boxed([POST, POST_HEIGHT, POST], Vec3::X * post_at(at), &post);
     }
 
     return kit.finish();
   }
 
+  let mut chance = Chance::new(SEED, 0);
+
   for at in 0..=bays {
-    kit.boxed([POST, POST_HEIGHT, POST], Vec3::X * post_at(at), &post);
+    let foot = Vec3::X * post_at(at);
+
+    if kit.is_near() {
+      let top = foot + Vec3::new(chance.about(LEAN), 1.0, chance.about(LEAN)) * POST_HEIGHT;
+
+      kit.beam(
+        foot,
+        Vec3::new(top.x, POST_HEIGHT, top.z),
+        POST,
+        POST,
+        &post.toned(chance.tone(0.1)),
+      );
+    } else {
+      kit.boxed([POST, POST_HEIGHT, POST], foot, &post);
+    }
   }
 
   for bay in 0..bays {
-    for (level, height) in RAILS.into_iter().enumerate() {
-      let end = |at: usize| {
-        let place = Vec3::new(post_at(at), height, 0.0);
-        let level = u32::try_from(level).unwrap_or(0);
-
-        place + Vec3::Y * (scatter(place + Vec3::Z * real(bay), SEED + level) * WANDER)
+    for height in RAILS {
+      let mut end = |at: usize| {
+        Vec3::new(
+          post_at(at),
+          height + chance.about(WANDER),
+          chance.about(WANDER / 2.0),
+        )
       };
+      let (from, to) = (end(bay), end(bay + 1));
 
-      kit.beam(end(bay), end(bay + 1), RAIL.1, RAIL.0, &rail);
+      kit.beam(from, to, RAIL.1, RAIL.0, &rail.toned(chance.tone(0.1)));
+
+      if kit.is_near() {
+        for joint in [from, to].map(|end| Vec3::new(end.x, end.y, 0.0)) {
+          kit.rod(
+            (joint - Vec3::Z * (PEG.1 / 2.0), PEG.0),
+            (joint + Vec3::Z * (PEG.1 / 2.0), PEG.0),
+            THIN_SIDES,
+            &rail,
+          );
+        }
+      }
     }
   }
 

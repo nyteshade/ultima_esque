@@ -56,7 +56,7 @@ const RIB_BANDS: usize = 6;
 pub(in crate::furniture) fn bones(kit: &mut Kit, _piece: &Piece) {
   let bone = plain(BONE);
 
-  if kit.is_stand_in() || !kit.shows(SHAFT * 2.0) {
+  if kit.is_stand_in() || !kit.shows(BONE_LENGTH / 2.0) {
     kit.block(&bone, SKULL, Vec3::ZERO);
 
     return;
@@ -90,10 +90,10 @@ pub(in crate::furniture) fn bones(kit: &mut Kit, _piece: &Piece) {
     let path =
       LONG_BONE.map(|(share, knob)| (middle + along * share, SHAFT + (KNOB - SHAFT) * knob));
 
-    kit.solid(tube(&path, kit.detail.sides(SIDES)), &bone, Shading::Soft);
+    kit.solid(tube(&path, kit.fair_sides(SIDES)), &bone, Shading::Soft);
   }
 
-  if kit.shows(RIB * 2.0) {
+  if kit.shows(RIB_CURVE) {
     let bands = kit.detail.bands(RIB_BANDS).max(2);
 
     for rib in 0..RIBS {

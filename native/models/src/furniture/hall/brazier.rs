@@ -140,8 +140,13 @@ pub(in crate::furniture) fn brazier(kit: &mut Kit) {
       );
     }
   } else {
+    // The heap as one bed, of the tone its live and ashed coals blur to: every other
+    // coal is ashed over.
+    let ashed = real(COALS / 2);
+    let mean = (real(COALS) - ashed + ashed * DULL_COAL) / real(COALS);
+
     kit.block(
-      &coals,
+      &coals.toned(mean),
       [BRAZIER_RADIUS, COAL, BRAZIER_RADIUS],
       Vec3::Y * (bed - COAL / 2.0),
     );
@@ -149,14 +154,14 @@ pub(in crate::furniture) fn brazier(kit: &mut Kit) {
 
   kit.flame(Vec3::Y * bed, FLAME_RADIUS, BRAZIER_HEIGHT - bed);
 
-  if kit.shows(FLAME_RADIUS) {
-    for (east, south, size) in LESSER_FLAMES {
-      kit.flame(
-        Vec3::new(FLAME_RADIUS * east, bed, FLAME_RADIUS * south),
-        FLAME_RADIUS * size,
-        (BRAZIER_HEIGHT - bed) * size,
-      );
-    }
+  // The lesser flames are kept at every level that builds the brazier: left out, a
+  // third of the fire went and the brazier darkened by a fifth.
+  for (east, south, size) in LESSER_FLAMES {
+    kit.flame(
+      Vec3::new(FLAME_RADIUS * east, bed, FLAME_RADIUS * south),
+      FLAME_RADIUS * size,
+      (BRAZIER_HEIGHT - bed) * size,
+    );
   }
 }
 

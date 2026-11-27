@@ -120,7 +120,7 @@ pub(in crate::furniture) fn lantern(kit: &mut Kit, piece: &Piece) {
   }
 
   kit.solid(
-    lathe(&profile, kit.detail.sides(PANELS)),
+    lathe(&profile, kit.round_sides(PANELS, LENS_RADIUS)),
     &Paint::new(GLASS, Surface::Glass),
     Shading::Flat,
   );

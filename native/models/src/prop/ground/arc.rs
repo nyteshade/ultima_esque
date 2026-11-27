@@ -35,6 +35,20 @@ pub(super) struct ArcPoint {
 }
 
 impl Arc {
+  /// A straight line from `root`, `length` metres along `direction` (one metre long): a
+  /// bristle, a spine, a twig's last joint.
+  pub(super) fn toward(root: Vec3, direction: Vec3, length: f64) -> Self {
+    let level = Vec3::new(direction.x, 0.0, direction.z);
+
+    Self {
+      root,
+      out: level.unit_or(Vec3::X),
+      length,
+      lean: level.length().atan2(direction.y),
+      bend: 0.0,
+    }
+  }
+
   /// The curve as `steps` equal steps: `steps + 1` points from root to tip. At least one
   /// step.
   pub(super) fn points(&self, steps: usize) -> Vec<ArcPoint> {

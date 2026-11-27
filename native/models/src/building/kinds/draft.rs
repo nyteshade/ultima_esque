@@ -1,14 +1,13 @@
 //! The steps every kind of building is drawn up with: bare walls, then openings tried
 //! one at a time, then rooms.
 
-use crate::furniture::Piece;
 use crate::mesh::Surface;
 use crate::number::{real, whole};
 
 use super::super::building_kind::BuildingKind;
 use super::super::building_plan::BuildingPlan;
 use super::super::building_style::BuildingStyle;
-use super::super::chimney::{CHIMNEY_ABOVE_RIDGE, CHIMNEY_SIDE, Chimney};
+use super::super::chimney::{CHIMNEY_ABOVE_RIDGE, CHIMNEY_IN_ROOM, CHIMNEY_SIDE, Chimney};
 use super::super::footprint::Footprint;
 use super::super::materials::Materials;
 use super::super::opening::{Fill, Opening, WallRef};
@@ -202,24 +201,27 @@ impl BuildingPlan {
     let Footprint::Rect { width, depth } = self.footprint else {
       return;
     };
-    let hearth = Piece::Hearth {
-      width: HEARTH_WIDTH,
-      height: self.headroom(0),
-    };
+    // The stack's front stands a hearth breast's depth into the room; the rest of it is
+    // in the wall's thickness, as a gable chimney's is.
     let reach = if side.runs_along_x() { depth } else { width } / 2.0
       - self.wall_thickness
-      - hearth.extent().half_depth;
+      - (CHIMNEY_IN_ROOM - CHIMNEY_SIDE / 2.0);
     let middle = side.outward() * reach;
-    let top = match self.roof.form {
-      RoofForm::Gable { .. } => self.ridge_height() + CHIMNEY_ABOVE_RIDGE,
-      _ => self.eaves() + CHIMNEY_ABOVE_FLAT,
-    };
 
     self.chimney = Some(Chimney {
       x: if side.runs_along_x() { along } else { middle.x },
       z: if side.runs_along_x() { middle.z } else { along },
       side: CHIMNEY_SIDE,
-      top,
+      top: self.stack_top(),
     });
+  }
+
+  /// The height a chimney's stack tops out at: above the ridge, or above head height on
+  /// a roof that has none.
+  pub(in super::super) fn stack_top(&self) -> f64 {
+    match self.roof.form {
+      RoofForm::Gable { .. } => self.ridge_height() + CHIMNEY_ABOVE_RIDGE,
+      _ => self.eaves() + CHIMNEY_ABOVE_FLAT,
+    }
   }
 }

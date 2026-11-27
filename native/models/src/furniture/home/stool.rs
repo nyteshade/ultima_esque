@@ -2,7 +2,7 @@
 
 use std::f64::consts::TAU;
 
-use crate::math::Vec3;
+use crate::math::{Frame, Vec3};
 
 use super::super::kit::Kit;
 use super::super::palette::{dark_wood, wood};
@@ -28,12 +28,30 @@ const LEG_TOP_AT: f64 = 0.08;
 /// so nobody trips on them.
 const LEG_FOOT_AT: f64 = 0.14;
 
-/// Radius of a leg at the floor and at the seat, in metres. Same proportions as the
-/// stool in `renderer/interiors/furniture/stool.js`.
-const LEG_RADII: (f64, f64) = (0.022, 0.018);
+/// Radius of a leg at its thickest and where it enters the seat, in metres. Same
+/// proportions as the stool in `renderer/interiors/furniture/stool.js`.
+const LEG_RADII: (f64, f64) = (0.024, 0.018);
+
+/// A leg's outline as the turner cuts it, each (share of its radius, share of its
+/// length): a foot, a ring, a long swelling and the tenon that enters the seat.
+const LEG_OUTLINE: [(f64, f64); 7] = [
+  (0.7, 0.0),
+  (0.9, 0.07),
+  (0.6, 0.14),
+  (1.0, 0.45),
+  (0.65, 0.8),
+  (0.8, 0.88),
+  (0.75, 1.0),
+];
 
 /// Sides of a leg up close.
-const LEG_SIDES: usize = 6;
+const LEG_SIDES: usize = 12;
+
+/// How far up the legs the stretchers join them, as a share of their length.
+const STRETCHER_AT: f64 = 0.3;
+
+/// How thick a stretcher is beside the top of a leg.
+const STRETCHER: f64 = 0.7;
 
 /// A round three-legged stool with its seat at [`SEAT_HEIGHT`].
 pub(in crate::furniture) fn stool(kit: &mut Kit, piece: &Piece) {
@@ -58,7 +76,39 @@ pub(in crate::furniture) fn stool(kit: &mut Kit, piece: &Piece) {
     let out = Vec3::new(angle.cos(), 0.0, angle.sin());
     let top = out * LEG_TOP_AT + Vec3::Y * (under + SEAT_THICKNESS / 2.0);
 
-    kit.leg(&dark_wood(), out * LEG_FOOT_AT, top, LEG_RADII, LEG_SIDES);
+    let foot = out * LEG_FOOT_AT;
+    let lean = (top - foot).unit_or(Vec3::Y);
+    // A leaning leg's cut end dips at one edge: lift the foot by as much.
+    let lift = LEG_RADII.0 * (1.0 - lean.y * lean.y).max(0.0).sqrt();
+    let stand = Frame::along(lean, foot + Vec3::Y * lift);
+
+    kit.within(&stand, |kit| {
+      kit.spindle(
+        &dark_wood(),
+        &LEG_OUTLINE,
+        (LEG_RADII.0, (top - foot).length() - lift),
+        LEG_SIDES,
+        Vec3::ZERO,
+      );
+    });
+
+    // A stretcher to the next leg, a hand above the floor.
+    let next = TAU * crate::number::real(leg + 1) / crate::number::real(LEGS);
+    // Where a stretcher meets the leg that stands toward `toward`.
+    let rung = |toward: Vec3| {
+      (toward * LEG_FOOT_AT).lerp(
+        toward * LEG_TOP_AT + Vec3::Y * (under + SEAT_THICKNESS / 2.0),
+        STRETCHER_AT,
+      )
+    };
+
+    kit.bar(
+      &dark_wood(),
+      rung(out),
+      rung(Vec3::new(next.cos(), 0.0, next.sin())),
+      LEG_RADII.1 * STRETCHER,
+      LEG_SIDES / 2,
+    );
   }
 }
 

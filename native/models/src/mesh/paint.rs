@@ -3,6 +3,8 @@
 use rules::color::{Rgb, srgb_to_linear};
 
 use super::surface::Surface;
+use crate::math::Vec3;
+
 use super::wind::Wind;
 
 /// The colour, surface and movement of one part of a model.
@@ -22,6 +24,9 @@ pub struct Paint {
   pub mottle: f64,
   /// How the wind moves the part.
   pub wind: Wind,
+  /// The direction the part runs, for its grain (see [`super::vertex::Vertex::along`]);
+  /// zero for a part with none. Any length: it is made one metre long when painted.
+  pub along: Vec3,
 }
 
 impl Paint {
@@ -41,6 +46,7 @@ impl Paint {
       shade: 0.0,
       mottle: 0.0,
       wind: Wind::Still,
+      along: Vec3::ZERO,
     }
   }
 
@@ -67,6 +73,17 @@ impl Paint {
   pub fn toned(self, factor: f64) -> Self {
     Self {
       color: rules::color::scale(self.color, factor),
+      ..self
+    }
+  }
+
+  /// The same paint on a part that runs along `direction`: a post's up, a beam's length.
+  /// Its grain then follows the part. For a part that bends (a limb, a rope), paint it
+  /// with [`crate::Mesh::add_along`] instead, which asks the direction point by point.
+  #[must_use]
+  pub fn along(self, direction: Vec3) -> Self {
+    Self {
+      along: direction,
       ..self
     }
   }

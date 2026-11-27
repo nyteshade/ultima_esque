@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::number::real;
-use crate::shape::{bevel_block, lathe, torus};
+use crate::shape::{bevel_block, torus};
 
 use super::kit::Kit;
 use super::palette::IRON;
@@ -51,7 +51,7 @@ pub(crate) fn barrel(kit: &mut Kit, base: Vec3, head: f64, height: f64, paint: &
     .collect();
 
   kit.add(
-    &lathe(&profile, kit.sides(STAVES)).moved(base),
+    &kit.turned(&profile, STAVES).moved(base),
     paint,
     Shading::Soft,
   );

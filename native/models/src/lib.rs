@@ -41,18 +41,19 @@ mod site;
 mod yard;
 
 pub use building::{
-  Axis, BuildingKind, BuildingPlan, BuildingStyle, CHIMNEY_ABOVE_RIDGE, CHIMNEY_SIDE, Chimney,
-  DOOR_APPROACH, DOOR_CLEARANCE, DOOR_FRAME, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD,
-  DOOR_UNDERCUT, DoorSize, ENTRY_INSET, FLOOR_RISE, FLOOR_THICKNESS, FOOTING_DEPTH, Fill,
-  Footprint, LANDING, LEAST_PIER, LEAST_REACH, LINTEL_DEPTH, LeafBox, Materials, NEWEL_RADIUS,
+  Axis, BuildingKind, BuildingPlan, BuildingStyle, CHIMNEY_ABOVE_RIDGE, CHIMNEY_IN_ROOM,
+  CHIMNEY_SIDE, Chimney, Climb, ClimbKind, DOOR_APPROACH, DOOR_CLEARANCE, DOOR_FRAME, DOOR_STOP,
+  DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD, DOOR_UNDERCUT, DoorSize, ENTRY_INSET, FLOOR_RISE,
+  FLOOR_THICKNESS, FLUE_SIDE, FOOTING_DEPTH, Fill, Footprint, LADDER_GOING, LADDER_RISE, LANDING,
+  LEAST_HEADROOM, LEAST_PIER, LEAST_REACH, LINTEL_DEPTH, LeafBox, Materials, NEWEL_RADIUS,
   OFFSET_COURSE, Opening, PARTITION_THICKNESS, Partition, Placed, PlanFault, RidgeAxis, Roof,
   RoofForm, Room, RoomUse, SLIT_HEIGHT, SLIT_WIDTH, SPIRE_PITCH, STAIR_HEADROOM, STAIR_WIDTH,
   STEP_GOING, STEP_RISE, SpiralFlight, Stair, Stairwell, StandingRoom, THATCH_PITCH, TILE_PITCH,
-  WALKER_RADIUS, WINDOW_HEIGHT, WINDOW_SILL, WINDOW_WIDTH, Walk, WallBuild, WallRef, WallSide,
-  WindowFill,
+  WALKER_HEIGHT, WALKER_KNEE, WALKER_RADIUS, WINDOW_HEIGHT, WINDOW_SILL, WINDOW_WIDTH, Walk,
+  WallBuild, WallRef, WallSide, WindowFill,
 };
-pub use catalog::{CatalogEntry, catalog, model_names, named_lods, named_model};
-pub use detail::{Detail, Lod, LodChain, Modelled};
+pub use catalog::{CatalogEntry, catalog, model_names, named_ladder, named_lods, named_model};
+pub use detail::{Detail, Lod, LodChain, LodLadder, LodRung, Modelled};
 pub use dungeon::{DungeonKind, DungeonLevel};
 pub use export::{ply_bytes, write_ply};
 pub use furniture::{Extent, Piece, Standing};

@@ -80,7 +80,7 @@ pub(in crate::furniture) fn mug(kit: &mut Kit, paint: &Paint) {
 
   kit.turned(paint, &profile, MUG_SIDES, Vec3::ZERO);
 
-  if kit.shows(HANDLE_REACH) {
+  if kit.shows(MUG_HEIGHT) {
     let bands = kit.detail.bands(HANDLE_BANDS).max(2);
     let path: Vec<(Vec3, f64)> = (0..=bands)
       .map(|at| {
@@ -144,7 +144,8 @@ pub(in crate::furniture) fn tableware(kit: &mut Kit, piece: &Piece) {
     |kit| mug(kit, &plain(TANKARD)),
   );
 
-  if kit.shows(BLADE[0]) {
+  // A knife is narrow, but a sixth of what the setting covers from above.
+  if kit.shows(MUG_HEIGHT) {
     let z = PLATE_RADIUS + BLADE[0];
 
     kit.block(

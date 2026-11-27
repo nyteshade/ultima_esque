@@ -8,13 +8,22 @@ use super::super::building_kind::BuildingKind;
 use super::super::building_plan::BuildingPlan;
 use super::super::building_style::BuildingStyle;
 use super::super::furnish::furnish;
+use super::barn::barn;
+use super::barracks::barracks;
+use super::chapel::chapel;
 use super::cottage::cottage;
 use super::gatehouse::gatehouse;
-use super::hall::{BARRACKS, CHAPEL, COMMON_HALL, GREAT_HALL, SHED, STABLE, THRONE_HALL, hall};
+use super::great_hall::great_hall;
+use super::hall::{COMMON_HALL, SHED, hall};
 use super::inn::inn;
 use super::keep_tower::keep_tower;
 use super::lighthouse::lighthouse;
+use super::row_house::row_house;
 use super::shop::shop;
+use super::smithy::smithy;
+use super::stable::stable;
+use super::storehouse::storehouse;
+use super::throne_hall::throne_hall;
 use super::town_house::town_house;
 use super::wall_tower::wall_tower;
 use super::windmill::windmill;
@@ -35,18 +44,22 @@ impl BuildingPlan {
       BuildingKind::TownHouse => town_house(seed, style),
       BuildingKind::Inn => inn(style),
       BuildingKind::CommonHall => hall(&COMMON_HALL, style),
-      BuildingKind::Barracks => hall(&BARRACKS, style),
+      BuildingKind::Barracks => barracks(style),
       BuildingKind::Shop => shop(style),
-      BuildingKind::Chapel => hall(&CHAPEL, style),
-      BuildingKind::GreatHall => hall(&GREAT_HALL, style),
-      BuildingKind::ThroneHall => hall(&THRONE_HALL, style),
-      BuildingKind::Stable => hall(&STABLE, style),
+      BuildingKind::Chapel => chapel(style),
+      BuildingKind::GreatHall => great_hall(style),
+      BuildingKind::ThroneHall => throne_hall(style),
+      BuildingKind::Stable => stable(style),
       BuildingKind::Shed => hall(&SHED, style),
       BuildingKind::KeepTower => keep_tower(style),
       BuildingKind::WallTower => wall_tower(seed.is_multiple_of(2), style),
       BuildingKind::Gatehouse => gatehouse(style),
       BuildingKind::Windmill => windmill(style),
       BuildingKind::Lighthouse => lighthouse(style),
+      BuildingKind::RowHouse => row_house(seed, style),
+      BuildingKind::Barn => barn(seed, style),
+      BuildingKind::Smithy => smithy(seed, style),
+      BuildingKind::Storehouse => storehouse(style),
     };
 
     furnish(bare, hash_ints(&[hashable(seed), FURNISH_SALT]))
@@ -58,7 +71,7 @@ impl BuildingPlan {
   pub fn usual_style(kind: BuildingKind) -> BuildingStyle {
     match kind {
       BuildingKind::Cottage => BuildingStyle::VILLAGE,
-      BuildingKind::Stable | BuildingKind::Shed => BuildingStyle::BOARDED,
+      BuildingKind::Stable | BuildingKind::Shed | BuildingKind::Barn => BuildingStyle::BOARDED,
       BuildingKind::Barracks
       | BuildingKind::GreatHall
       | BuildingKind::KeepTower
@@ -71,6 +84,9 @@ impl BuildingPlan {
       | BuildingKind::Inn
       | BuildingKind::CommonHall
       | BuildingKind::Shop
+      | BuildingKind::RowHouse
+      | BuildingKind::Smithy
+      | BuildingKind::Storehouse
       | BuildingKind::Chapel => BuildingStyle::TOWN,
     }
   }

@@ -1,200 +1,159 @@
-//! A cottage's living room, and a bedchamber.
+//! A house's living room or hall, and its kitchen.
 
 use crate::furniture::Piece;
 
 use super::super::furnisher::Furnisher;
-use super::super::room::{Room, RoomUse};
+use super::super::room::Room;
+use super::super::room::RoomUse;
 use super::super::wall_side::WallSide;
+use super::hearthside::HEARTH_OUT;
 use super::palette::BLANKETS;
+use super::pieces::{chair, cupboard, packing_crate, small_box, tub};
 
-/// How far from a room's corner the middle of a bed stands along the wall its head is
-/// against, in metres: half the bed and a hand's breadth off the side wall.
-const BED_FROM_CORNER: f64 = 0.7;
+/// How far from a room's corner the middle of a box bed stands along the wall it is
+/// built against, in metres: half its length and a hand's breadth off the side wall.
+const BED_FROM_CORNER: f64 = 1.15;
 
-/// Length and width of a cottage's table, in metres. Same value as the table in
+/// How far before a box bed's middle the cradle stands, in metres: within reach of
+/// whoever lies in the bed.
+const CRADLE_OUT: f64 = 1.1;
+
+/// Length and width of a house's table, in metres. Same value as the table in
 /// `renderer/interiors/rooms/cottage.js`, with its width brought to a trestle board's.
 const TABLE: (f64, f64) = (1.6, 0.8);
 
-/// Size of a cottage's rug, in metres. Same value as in cottage.js.
-const RUG: (f64, f64) = (2.6, 1.8);
+/// How far before the hearth the table stands, in metres: the apron, the stool and a
+/// way between.
+const TABLE_FROM_HEARTH: f64 = 2.9;
 
-/// How far in front of the hearth a stool stands, in metres: near enough to tend the
-/// pot, far enough not to scorch.
-const STOOL_FROM_HEARTH: f64 = 1.6;
+/// Size of a house's rug, in metres. Same value as in cottage.js.
+const RUG: (f64, f64) = (2.4, 1.6);
 
-/// How far from a corner a barrel or a chest stands along its wall, in metres.
-const CORNER_STAND: f64 = 0.7;
-
-/// The least floor a bedchamber needs for a second bed, in square metres.
-const SECOND_BED_FROM: f64 = 16.0;
-
-/// Spacing of the beds in a large chamber, in metres: a bed and a way between.
-const BED_SPACING: f64 = 1.9;
+/// How far apart the lights on a house's walls are, in metres of wall.
+const LIGHTS: f64 = 5.0;
 
 impl Furnisher {
-  /// A cottage's living room: a table and benches toward the hearth, a stool by the
-  /// fire, a barrel and a chest in the corners, shelves on a free wall, a rug, a
-  /// sconce, and a bed in the far corner unless the cottage has a bedchamber for it.
-  pub(super) fn living(&mut self, room: &Room, hearth_wall: Option<WallSide>) {
-    let (middle_x, middle_z) = room.middle();
-    let storey = room.storey;
-    // Which way the hearth lies from the middle of the room, east or west.
-    let toward = match hearth_wall {
-      Some(WallSide::West) => -1.0,
-      _ => 1.0,
-    };
-    let far_x = if toward > 0.0 { room.west } else { room.east };
-    let near_x = if toward > 0.0 { room.east } else { room.west };
+  /// A living room: the table and benches before the hearth, a stool by the fire, a
+  /// settle; a bed in a corner if the house has no chamber for one; and round the
+  /// walls a dresser, a cupboard, chests, a barrel, sacks and the rest of a household's
+  /// goods, in an order that differs from house to house.
+  pub(super) fn living(&mut self, room: &Room, hearth: Option<(WallSide, f64)>) {
+    let middle = room.middle();
     let blanket = self.pick(&BLANKETS, BLANKETS[0]);
-    let has_chamber = self
+    let sleeps_here = !self
       .plan
       .rooms
       .iter()
-      .any(|other| other.purpose == RoomUse::Bedroom);
+      .any(|other| matches!(other.purpose, RoomUse::Bedroom | RoomUse::Chamber));
 
-    if !has_chamber {
-      let bed = Piece::Bed { blanket };
+    if sleeps_here {
+      let away = hearth.map_or(WallSide::North, |(wall, _)| wall.opposite());
+      let (from, to) = Self::wall_span(room, WallSide::North);
+      let corner = if away == WallSide::East { to } else { from };
+      let inward = if away == WallSide::East { -1.0 } else { 1.0 };
 
-      self.first_fit(
-        bed,
+      let curtain = self.pick(&BLANKETS, BLANKETS[0]);
+      let box_bed = Piece::BoxBed { blanket, curtain };
+
+      if self.first_fit(
+        box_bed,
         room,
         &[
-          (WallSide::North, far_x + toward * BED_FROM_CORNER),
-          (WallSide::North, middle_x),
-          (WallSide::North, near_x - toward * BED_FROM_CORNER),
+          (WallSide::North, corner + inward * BED_FROM_CORNER),
+          (WallSide::South, corner + inward * BED_FROM_CORNER),
+          (WallSide::North, middle.0),
         ],
-      );
-    }
+      ) && self.chance(0.5)
+        && let Some(stood) = self.last()
+      {
+        let (sin, cos) = stood.turn.sin_cos();
 
-    let table_x = middle_x + toward * room.width() / 6.0;
-
-    if !self.table_set(storey, (table_x, middle_z), TABLE, false) {
-      self.table_set(storey, (middle_x, middle_z), TABLE, false);
-    }
-
-    self.stand(
-      Piece::Stool,
-      storey,
-      near_x - toward * STOOL_FROM_HEARTH,
-      middle_z - STOOL_FROM_HEARTH / 2.0,
-      0.0,
-    );
-
-    let store = if self.chance(0.5) {
-      Piece::Barrel
-    } else {
-      Piece::Crate { side: 0.6 }
-    };
-
-    self.first_fit(
-      store,
-      room,
-      &[
-        (WallSide::South, far_x + toward * CORNER_STAND),
-        (WallSide::South, near_x - toward * CORNER_STAND),
-        (WallSide::North, near_x - toward * CORNER_STAND),
-      ],
-    );
-    self.first_fit(
-      Piece::Shelves,
-      room,
-      &[
-        (WallSide::North, middle_x + toward * room.width() / 5.0),
-        (WallSide::North, middle_x - toward * room.width() / 5.0),
-        (WallSide::South, middle_x + toward * room.width() / 4.0),
-      ],
-    );
-    self.first_fit(
-      Piece::Chest,
-      room,
-      &[
-        (WallSide::South, middle_x + toward * room.width() / 3.0),
-        (WallSide::North, middle_x),
-      ],
-    );
-    self.stand(
-      Piece::Rug {
-        width: RUG.0,
-        depth: RUG.1,
-        color: blanket,
-      },
-      storey,
-      middle_x - toward * room.width() / 8.0,
-      middle_z + room.depth() / 6.0,
-      0.0,
-    );
-    self.first_fit(
-      Piece::Sconce { lit: true },
-      room,
-      &[
-        (WallSide::North, middle_x - toward * room.width() / 3.0),
-        (WallSide::North, middle_x),
-      ],
-    );
-  }
-
-  /// A bedchamber: a bed with its head to the back wall (two or three in a large guest
-  /// chamber), a chest, shelves, a rug and a candle on the chest.
-  pub(super) fn bedroom(&mut self, room: &Room) {
-    let (middle_x, middle_z) = room.middle();
-    let beds = if room.width() * room.depth() >= SECOND_BED_FROM {
-      crate::number::whole((room.width() - BED_SPACING) / BED_SPACING).clamp(1, 4)
-    } else {
-      1
-    };
-
-    for at in 0..beds {
-      let blanket = self.pick(&BLANKETS, BLANKETS[0]);
-      let x =
-        middle_x + (crate::number::real(at) - crate::number::real(beds - 1) / 2.0) * BED_SPACING;
-
-      if !self.against(Piece::Bed { blanket }, room, WallSide::North, x) {
-        self.against(Piece::Bed { blanket }, room, WallSide::South, x);
+        self.stand(
+          Piece::Cradle { blanket },
+          room.storey,
+          stood.x + CRADLE_OUT * sin,
+          stood.z + CRADLE_OUT * cos,
+          stood.turn,
+        );
       }
     }
 
-    let chest = Piece::Chest;
+    let before_hearth: Vec<(f64, f64)> = hearth
+      .map(|(wall, along)| Self::before(room, wall, along, TABLE_FROM_HEARTH))
+      .into_iter()
+      .collect();
+    let lengthwise = hearth.is_some_and(|(wall, _)| wall.runs_along_x());
+    let table = self
+      .table_somewhere(room, &before_hearth, TABLE, !lengthwise)
+      .unwrap_or(middle);
 
-    if self.first_fit(
-      chest,
-      room,
-      &[
-        (WallSide::East, middle_z),
-        (WallSide::West, middle_z),
-        (WallSide::South, middle_x + room.width() / 4.0),
-      ],
-    ) && let Some(stood) = self.plan.furniture.last().copied()
-    {
-      self.stand_lifted(
-        Piece::Candle,
-        room.storey,
-        (stood.x, stood.z),
-        0.0,
-        chest.extent().height,
-      );
+    if let Some(hearth) = hearth {
+      self.hearthside(room, hearth, true);
     }
 
-    self.first_fit(
+    let goods = self.shuffled(&[
+      Piece::Dresser,
+      cupboard(),
+      Piece::Chest,
+      Piece::Barrel,
+      Piece::Sack,
       Piece::Shelves,
-      room,
-      &[
-        (WallSide::South, middle_x - room.width() / 4.0),
-        (WallSide::West, middle_z + room.depth() / 4.0),
-        (WallSide::East, middle_z + room.depth() / 4.0),
-      ],
-    );
-    let rug = self.pick(&BLANKETS, BLANKETS[0]);
+      packing_crate(),
+      Piece::SpinningWheel,
+      Piece::Bench { width: 1.2 },
+      Piece::Chest,
+      small_box(),
+      Piece::Sack,
+    ]);
+    let first = hearth.map_or(WallSide::North, |(wall, _)| wall.opposite());
 
-    self.stand(
-      Piece::Rug {
-        width: RUG.1,
-        depth: RUG.0 / 2.0,
-        color: rug,
-      },
-      room.storey,
-      middle_x,
-      middle_z + room.depth() / 5.0,
-      0.0,
-    );
+    self.round_walls(room, first, &goods);
+    self.rug(room, (table.0, table.1 + RUG.1 / 2.0), RUG, blanket);
+    self.sconces(room, LIGHTS);
+  }
+
+  /// A kitchen: the cooking hearth with a stool by it, the work table in the middle of
+  /// the floor with what is being made on it, and round the walls the dresser, the
+  /// water tub, flour sacks, a cupboard and crates.
+  pub(super) fn kitchen(&mut self, room: &Room, hearth: Option<(WallSide, f64)>) {
+    let before_hearth: Vec<(f64, f64)> = hearth
+      .map(|(wall, along)| Self::before(room, wall, along, HEARTH_OUT + 1.6))
+      .into_iter()
+      .collect();
+    let turn = hearth.map_or(0.0, |(wall, _)| wall.facing());
+
+    let tabled = self
+      .somewhere(room, &before_hearth, Piece::WorkTable, turn)
+      .is_some();
+
+    if let Some(hearth) = hearth {
+      self.hearthside(room, hearth, false);
+    }
+
+    let first = hearth.map_or(WallSide::North, |(wall, _)| wall.opposite());
+
+    // In a kitchen too narrow for the table to stand free, it stands against a wall.
+    if !tabled {
+      self.must_have(room, first, Piece::WorkTable);
+    }
+
+    self.must_have(room, first, Piece::Dresser);
+
+    let goods = self.shuffled(&[
+      cupboard(),
+      tub(),
+      Piece::WashTub,
+      Piece::ButterChurn,
+      Piece::Sack,
+      Piece::Shelves,
+      packing_crate(),
+      Piece::Sack,
+      chair(),
+      Piece::Barrel,
+      small_box(),
+    ]);
+
+    self.round_walls(room, first, &goods);
+    self.sconces(room, LIGHTS);
   }
 }

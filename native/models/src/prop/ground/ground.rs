@@ -12,10 +12,13 @@ use super::fern::{self, fern};
 use super::haystack::{self, haystack};
 use super::kelp::{self, kelp};
 use super::reed::REED_A;
-use super::rock::{BOULDER_A, ROCK_A, ROCK_B, rock};
-use super::shrub::{SHRUB_A, SHRUB_B, shrub};
+use super::rock::rock;
+use super::rock_look::{BOULDER_A, ROCK_A, ROCK_B};
+use super::shrub::shrub;
+use super::shrub_look::{SHRUB_A, SHRUB_B};
 use super::stalks::stand;
-use super::tuft::{DRY_TUFT_A, TUFT_A, TUFT_B, tuft};
+use super::tuft::tuft;
+use super::tuft_look::{DRY_TUFT_A, TUFT_A, TUFT_B};
 use super::wheat::WHEAT_A;
 
 /// The model of a small prop, or `None` for a species this area does not build (the

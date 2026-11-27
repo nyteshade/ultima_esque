@@ -9,8 +9,8 @@ use super::furnishing::floor_collider;
 
 impl BuildingPlan {
   /// Everything in the building that is not its fabric: the stairs, and every piece of
-  /// furniture where the plan stands it. With it come the outlines that block a walker
-  /// on the ground floor, the furniture's lights and beds, and a point just inside each
+  /// furniture where the plan stands it. With it come the outlines with which the furniture of
+  /// every storey blocks a walker, the furniture's lights and beds, and a point just inside each
   /// outside door, where someone coming in appears.
   #[must_use]
   pub fn contents(&self, detail: Detail) -> Model {
@@ -22,17 +22,13 @@ impl BuildingPlan {
       let mut piece = placed.piece.model(detail);
       let floor = self.floor_level(placed.storey) + placed.lift;
 
-      // The plan decides what blocks a walker, and only the ground floor's matter to
-      // collision on the ground.
+      // The plan decides what blocks a walker: each piece's own outline, on its own
+      // storey's floor. (The stairs' are among the fabric's solids.)
       piece.colliders.clear();
       model.add_placed(&piece, placed.turn, Vec3::new(placed.x, floor, placed.z));
-
-      if placed.storey == 0 {
-        model.colliders.extend(floor_collider(self, placed));
-      }
+      model.colliders.extend(floor_collider(self, placed));
     }
 
-    model.colliders.extend(self.stair_colliders(0));
     model
       .markers
       .extend(self.arrivals(0).into_iter().map(|(x, z)| Marker {

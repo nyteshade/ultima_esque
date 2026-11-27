@@ -9,7 +9,9 @@ use crate::model::{Collider, Marker, MarkerKind, Model};
 use crate::number::real;
 use crate::shape::{Lattice, LatticeSide, block, scatter};
 
+use super::dungeon_kind::DungeonKind;
 use super::dungeon_level::DungeonLevel;
+use super::{cave_dressing, crypt_dressing};
 
 /// Thickness of the rock under the floor, in metres. Same value as the floor slab in
 /// `renderer/interiors/dungeon/dungeon.js`.
@@ -43,6 +45,9 @@ const PIT_SIZE: (f64, f64, f64) = (2.6, 0.3, 0.3);
 
 /// How far the floor and the walls wander in colour, as a share.
 const ROCK_MOTTLE: f64 = 0.08;
+
+/// How far a cave's floor rises above its lowest, at most, in metres.
+const UNEVEN: f64 = 0.1;
 
 impl Modelled for DungeonLevel {
   /// The level: its floor and its walls as one closed mass of rock (rough and leaning
@@ -94,7 +99,7 @@ impl Modelled for DungeonLevel {
       }
     }
 
-    let rough = if self.kind == super::dungeon_kind::DungeonKind::Cave {
+    let rough = if self.kind == DungeonKind::Cave {
       CAVE_ROUGH
     } else {
       0.0
@@ -104,8 +109,12 @@ impl Modelled for DungeonLevel {
 
       // The floor and the level's outer edge stay where they are; a cave's walls above
       // the floor are pushed about.
-      if rough == 0.0 || y <= 0.0 || x.abs() >= half || z.abs() >= half {
+      if rough == 0.0 || y < 0.0 || x.abs() >= half || z.abs() >= half {
         point
+      } else if y == 0.0 {
+        // A cave's floor is never level: it rises and dips by a hand's breadth,
+        // which a walker's feet take without a step.
+        point + Vec3::Y * (UNEVEN * scatter(point, ROUGH_SEED + 2).abs())
       } else {
         point
           + Vec3::new(
@@ -196,6 +205,11 @@ impl Modelled for DungeonLevel {
         0.0,
         Vec3::new(strewn.x, 0.0, strewn.z),
       );
+    }
+
+    match self.kind {
+      DungeonKind::Cave => cave_dressing::dress(self, detail, &mut model),
+      DungeonKind::Crypt => crypt_dressing::dress(self, detail, &mut model),
     }
 
     model.markers.push(Marker {

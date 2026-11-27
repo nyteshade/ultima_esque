@@ -122,7 +122,12 @@ pub(in crate::furniture) fn millstones(kit: &mut Kit) {
     (EYE, rim - STONE_BELOW_RIM),
   ];
 
-  kit.solid(lathe(&tun, kit.detail.sides(SIDES)), &wood(), Shading::Flat);
+  // The tun is coopered of upright staves: its grain runs up.
+  kit.solid(
+    lathe(&tun, kit.round_sides(SIDES, TUN_RADIUS)),
+    &kit.grained(&wood(), Vec3::Y),
+    Shading::Flat,
+  );
   kit.turned(&stone(), &runner, SIDES, Vec3::ZERO);
 
   let top = MILLSTONES_HEIGHT;
@@ -173,9 +178,10 @@ pub(in crate::furniture) fn millstones(kit: &mut Kit) {
     (grain_half * corner, grain_top),
   ];
 
+  // The hopper's boards run down its sloping sides, from its mouth to its spout.
   kit.solid(
     lathe(&funnel, HOPPER_SIDES).placed(&square),
-    &wood(),
+    &kit.grained(&wood(), Vec3::Y),
     Shading::Flat,
   );
   kit.solid(
@@ -231,9 +237,12 @@ fn meal_bin(kit: &mut Kit, half: f64) {
     (foot + BIN_WALL, foot + BIN[1]),
     (north + BIN_WALL, south - BIN_WALL),
   );
+  // The bin's boards run along its longest side.
+  let long_way = if BIN[0] >= BIN[2] { Vec3::X } else { Vec3::Z };
+
   kit.solid(
     boards.skin(Vec3::new).shape_of(|_| true),
-    &wood(),
+    &kit.grained(&wood(), long_way),
     Shading::Flat,
   );
   kit.block(
@@ -262,7 +271,7 @@ fn meal_bin(kit: &mut Kit, half: f64) {
 
   kit.solid(
     prism(&square, from, to, Vec3::Y),
-    &dark_wood(),
+    &kit.grained(&dark_wood(), to - from),
     Shading::Flat,
   );
 }

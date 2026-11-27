@@ -27,3 +27,27 @@ pub struct Extent {
   /// How it stands.
   pub standing: Standing,
 }
+
+impl Extent {
+  /// The room of a piece `width` by `depth` metres and `height` tall that stands on the
+  /// floor.
+  pub(super) fn floor(width: f64, depth: f64, height: f64) -> Self {
+    Self {
+      half_width: width / 2.0,
+      half_depth: depth / 2.0,
+      height,
+      standing: Standing::Floor,
+    }
+  }
+
+  /// The room of a round piece `radius` metres about its middle and `height` tall that
+  /// stands on the floor.
+  pub(super) fn round(radius: f64, height: f64) -> Self {
+    Self::floor(radius * 2.0, radius * 2.0, height)
+  }
+
+  /// The same room, for a piece that stands another way.
+  pub(super) fn standing(self, standing: Standing) -> Self {
+    Self { standing, ..self }
+  }
+}

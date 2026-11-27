@@ -21,7 +21,7 @@ impl Kit {
   /// Adds a teardrop flame standing on `at`, `radius` metres at its belly and `height`
   /// metres tall: an orange body under a paler tip.
   pub(super) fn flame(&mut self, at: Vec3, radius: f64, height: f64) {
-    let sides = self.detail.sides(FLAME_SIDES);
+    let sides = self.round_sides(FLAME_SIDES, radius);
     let neck = radius * (1.0 - TIP_FROM) / (1.0 - BELLY_AT);
     let body = [
       (0.0, 0.0),

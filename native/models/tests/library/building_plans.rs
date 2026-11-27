@@ -3,11 +3,14 @@
 
 use models::{
   BuildingKind, BuildingPlan, BuildingStyle, Detail, DoorSize, Fill, Footprint, Lod, Modelled,
-  RoofForm, WALKER_RADIUS,
+  RoofForm, RoomUse, WALKER_RADIUS,
 };
 use rules::interiors::climate::Climate;
 
 use crate::support::assert_sound;
+
+/// How many kinds of building there are.
+const KINDS: usize = BuildingKind::ALL.len();
 
 /// Seeds tried for each kind. The same list as `SEEDS` in `tests/entering-places.test.mjs`.
 pub(crate) const SEEDS: [u32; 7] = [1, 2, 3, 733, 1234, 99_991, 2_147_483_647];
@@ -59,7 +62,7 @@ fn every_plan_can_be_built_and_used() {
     assert!(faults.is_empty(), "{name}: {faults:?}");
   }
 
-  assert_eq!(plans.len(), 16 * 7 * 6, "plans checked");
+  assert_eq!(plans.len(), KINDS * 7 * 6, "plans checked");
 }
 
 #[test]
@@ -104,7 +107,7 @@ fn whoever_enters_a_building_can_walk_to_most_of_every_floor_from_where_they_app
     }
   }
 
-  assert!(floors >= 16 * 7 * 6, "only {floors} floors were walked");
+  assert!(floors >= KINDS * 7 * 6, "only {floors} floors were walked");
   assert!(entered >= floors, "only {entered} arrivals were tried");
 }
 
@@ -209,7 +212,7 @@ fn every_building_is_a_sound_mesh_at_every_level_and_cheaper_from_farther_off() 
     }
   }
 
-  assert_eq!(built, 48, "buildings built at every level");
+  assert_eq!(built, KINDS * 3, "buildings built at every level");
 }
 
 #[test]
@@ -243,14 +246,19 @@ fn buildings_are_the_size_of_real_ones() {
   let mut checked = 0;
 
   for (name, plan) in every_plan() {
-    // Storeys between a low cottage's 2.4 m and a throne hall's 10 m.
-    assert!(
-      plan
-        .storeys
-        .iter()
-        .all(|&height| (2.4..=10.0).contains(&height)),
-      "{name}: storeys"
-    );
+    // Storeys between a low cottage's 2.4 m and a throne hall's 10 m; a garret or a hay
+    // loft half in the roof has side walls from 0.9 m.
+    for (storey, &height) in plan.storeys.iter().enumerate() {
+      let in_the_roof = plan.rooms.iter().any(|room| {
+        room.storey == storey && matches!(room.purpose, RoomUse::Garret | RoomUse::HayLoft)
+      });
+      let least = if in_the_roof { 0.9 } else { 2.4 };
+
+      assert!(
+        (least..=10.0).contains(&height),
+        "{name}: storey {storey} is {height} m"
+      );
+    }
     // Walls from boards on a frame to a keep's.
     assert!(
       (0.2..=2.0).contains(&plan.wall_thickness),
@@ -284,15 +292,16 @@ fn buildings_are_the_size_of_real_ones() {
         (8.0..=10.0).contains(&width) && (5.6..=6.6).contains(&depth),
         "{name}: {width} x {depth}"
       );
-      // Eaves a man can touch, a ridge two storeys up.
+      // Eaves a man can touch, or with a loft's knee wall a short ladder reaches; a
+      // ridge two storeys up.
       assert!(
-        (2.4..=3.0).contains(&plan.eaves()),
+        (2.4..=3.6).contains(&plan.eaves()),
         "{name}: eaves at {}",
         plan.eaves()
       );
       if matches!(plan.roof.form, RoofForm::Gable { .. }) {
         assert!(
-          (4.0..=8.0).contains(&plan.ridge_height()),
+          (4.0..=9.0).contains(&plan.ridge_height()),
           "{name}: ridge at {}",
           plan.ridge_height()
         );
@@ -304,5 +313,5 @@ fn buildings_are_the_size_of_real_ones() {
 
   assert_eq!(DoorSize::HOUSE.leaf_width, 0.9);
   assert_eq!(DoorSize::HOUSE.leaf_height, 2.0);
-  assert_eq!(checked, 16 * 7 * 6, "plans measured");
+  assert_eq!(checked, KINDS * 7 * 6, "plans measured");
 }

@@ -3,6 +3,7 @@
 use std::f64::consts::FRAC_PI_2;
 
 use crate::furniture::Piece;
+use crate::number::{real, whole};
 
 use super::super::furnisher::Furnisher;
 
@@ -28,41 +29,86 @@ impl Furnisher {
     size: (f64, f64),
     lengthwise: bool,
   ) -> bool {
-    let (length, width) = size;
-    let table = if lengthwise {
-      Piece::Table {
-        width,
-        depth: length,
-      }
-    } else {
-      Piece::Table {
-        width: length,
-        depth: width,
-      }
+    let table = Piece::Table {
+      width: size.0,
+      depth: size.1,
     };
-    let top = table.extent().height;
+
+    self.table_set_of(storey, at, table, lengthwise)
+  }
+
+  /// As [`Furnisher::table_set`], for any piece that is a table with its length along
+  /// its own x: a hall's long table.
+  pub(super) fn table_set_of(
+    &mut self,
+    storey: usize,
+    at: (f64, f64),
+    table: Piece,
+    lengthwise: bool,
+  ) -> bool {
+    let extent = table.extent();
+    let (length, width) = (extent.half_width * 2.0, extent.half_depth * 2.0);
     let bench = Piece::Bench {
       width: length - BENCH_SHORTER,
     };
     let aside = width / 2.0 + BENCH_GAP + bench.extent().half_depth;
+    let turn = if lengthwise { FRAC_PI_2 } else { 0.0 };
 
-    if !self.stand(table, storey, at.0, at.1, 0.0) {
+    if !self.stand(table, storey, at.0, at.1, turn) {
       return false;
     }
 
-    for side in [-1.0, 1.0] {
-      let along = side * length / 2.0 * SETTING_SHARE;
+    let Some(stood) = self.last() else {
+      return false;
+    };
 
-      if lengthwise {
-        self.stand(bench, storey, at.0 + side * aside, at.1, FRAC_PI_2);
-        self.stand_lifted(Piece::Tableware, storey, (at.0, at.1 + along), 0.0, top);
+    for side in [-1.0, 1.0] {
+      let (x, z) = if lengthwise {
+        (at.0 + side * aside, at.1)
       } else {
-        self.stand(bench, storey, at.0, at.1 + side * aside, 0.0);
-        self.stand_lifted(Piece::Tableware, storey, (at.0 + along, at.1), 0.0, top);
+        (at.0, at.1 + side * aside)
+      };
+
+      self.stand(bench, storey, x, z, turn);
+      self.on(
+        &stood,
+        Piece::Tableware,
+        (side * length / 2.0 * SETTING_SHARE, 0.0),
+      );
+    }
+
+    self.on(&stood, Piece::Candle, (0.0, 0.0));
+    true
+  }
+
+  /// Fills a stretch of floor with table sets, one to each bay of `bay` metres (along x
+  /// and along z), in rows and columns spread evenly over `region` (west, east, north,
+  /// south). Sets that would stand in something's way are left out. Returns how many
+  /// tables stood.
+  pub(super) fn table_grid(
+    &mut self,
+    storey: usize,
+    region: (f64, f64, f64, f64),
+    bay: (f64, f64),
+    size: (f64, f64),
+    lengthwise: bool,
+  ) -> usize {
+    let (west, east, north, south) = region;
+    let across = whole((east - west) / bay.0);
+    let down = whole((south - north) / bay.1);
+    let mut stood = 0;
+
+    for row in 0..down {
+      for column in 0..across {
+        let x = west + (east - west) * (real(column) + 0.5) / real(across);
+        let z = north + (south - north) * (real(row) + 0.5) / real(down);
+
+        if self.table_set(storey, (x, z), size, lengthwise) {
+          stood += 1;
+        }
       }
     }
 
-    self.stand_lifted(Piece::Candle, storey, at, 0.0, top);
-    true
+    stood
   }
 }

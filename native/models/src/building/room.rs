@@ -33,6 +33,58 @@ pub enum RoomUse {
   Stable,
   /// A guard room in a gatehouse or a keep.
   GuardRoom,
+  /// A kitchen: cooking hearth, work table, pots.
+  Kitchen,
+  /// A garret or loft under the roof: pallets and stores.
+  Garret,
+  /// A barn: a threshing floor between bays of sheaves and hay.
+  Barn,
+  /// A smith's work bay: forge, anvil, quench trough.
+  Forge,
+  /// A grain floor: bins and sacks.
+  Granary,
+  /// A passage, a landing or a stair hall: kept clear to walk through.
+  Corridor,
+  /// The best chamber of a house: a householder's, an innkeeper's, a lord's.
+  Chamber,
+  /// A craftsman's workroom behind his shop.
+  Workroom,
+  /// A buttery: casks of ale and wine, and the cups.
+  Buttery,
+  /// A pantry: bread, and the dry stores of a kitchen.
+  Pantry,
+  /// The nave of a chapel: pews, the font by the door.
+  Nave,
+  /// A vestry or sacristy beside a chancel.
+  Vestry,
+  /// A room inside the door of a great building, where guards stand and visitors wait.
+  Antechamber,
+  /// A loft of hay over a stable.
+  HayLoft,
+  /// The chamber over a gate that its portcullis is wound up from.
+  WindlassRoom,
+}
+
+impl RoomUse {
+  /// The least and the greatest share of a room's floor that furniture stands on when
+  /// the room is in use, 0–1. A furnished bedroom or kitchen has a quarter to a half of
+  /// its floor under furniture (a bed alone is a fifth of a 9 m² chamber); a store is
+  /// stacked fuller, and a tap room is all tables and benches; a hall keeps most of its floor for people, and a passage nearly all.
+  #[must_use]
+  pub fn furnished_share(self) -> (f64, f64) {
+    match self {
+      Self::Corridor => (0.0, 0.15),
+      Self::ThroneHall | Self::LampRoom => (0.03, 0.2),
+      Self::Sanctum | Self::Antechamber | Self::WindlassRoom | Self::TowerFloor => (0.05, 0.3),
+      Self::GreatHall | Self::CommonHall | Self::Nave => (0.08, 0.3),
+      Self::Garret | Self::MillRoom | Self::GuardRoom => (0.1, 0.4),
+      Self::Forge | Self::Stable | Self::Barn => (0.12, 0.45),
+      Self::Shop | Self::Workroom | Self::Living | Self::Kitchen => (0.14, 0.4),
+      Self::TapRoom => (0.15, 0.45),
+      Self::Bedroom | Self::Chamber | Self::Dormitory | Self::Vestry => (0.16, 0.5),
+      Self::Store | Self::Buttery | Self::Pantry | Self::Granary | Self::HayLoft => (0.14, 0.55),
+    }
+  }
 }
 
 /// One room: a rectangle of floor on one storey.

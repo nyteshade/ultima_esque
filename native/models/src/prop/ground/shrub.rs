@@ -1,380 +1,301 @@
 //! Shrubs: `shrub_a` and `shrub_b`.
 
-use std::f64::consts::TAU;
+use rules::color::srgb_to_linear;
 
 use crate::detail::{Detail, Lod};
 use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::Model;
-use crate::number::real;
-use crate::prop::{Prop, PropSize};
-use crate::shape::{Shape, lump, tube};
+use crate::number::{nearest, real};
+use crate::prop::Prop;
+use crate::shape::{Shape, lump, quad_sheet};
 
 use super::dice::Dice;
-use super::leaves::cluster;
+use super::leaves::{cluster, leaf};
 use super::parts::Parts;
+use super::shrub_look::ShrubLook;
+use super::shrub_mass::Mass;
+use super::shrub_wood::wood;
 
-/// One rounded mass of a shrub: where it stands and how wide it is, as shares of the
-/// shrub's height, and the colour of its leaves.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Clump {
-  /// Its middle, east of the shrub's, as a share of the height.
-  x: f64,
-  /// Its middle, south of the shrub's, as a share of the height.
-  z: f64,
-  /// Its radius on the ground, as a share of the height.
-  radius: f64,
-  /// Leaf colour, as sRGB bytes.
-  color: [u8; 3],
-}
-
-/// What sets one kind of shrub apart from another.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ShrubLook {
-  /// Its size.
-  pub(super) size: PropSize,
-  /// Its clumps.
-  clumps: &'static [Clump],
-  /// Stems rising from the ground under each clump.
-  stems: usize,
-  /// Twig tips spread over each clump, each with two clusters of leaves.
-  tips: usize,
-  /// Leaves in each cluster up close.
-  leaves: usize,
-}
-
-/// A round shrub of one mass. Colour of `shrub_a` in `renderer/models/props/index.js`,
-/// whose single crown was 1.6 m across and 1.1 m high. A hazel, hawthorn or dogwood
-/// kept low by browsing stands 0.7–2 m; 1.3 m at the catalog's 0.6–1.5 gives
-/// 0.78–1.95 m.
-pub(super) const SHRUB_A: ShrubLook = ShrubLook {
-  size: PropSize {
-    reference_height: 1.3,
-    real_range: (0.7, 2.0),
-    catalog_scale: (0.6, 1.5),
-  },
-  clumps: &[Clump {
-    x: 0.0,
-    z: 0.0,
-    radius: 0.62,
-    color: [0x62, 0x90, 0x4a],
-  }],
-  stems: 6,
-  tips: 36,
-  leaves: 20,
-};
-
-/// A low spreading shrub of three masses. Colours and layout of `shrub_b` in index.js
-/// (offsets of -0.35/0, 0.35/0.2 and 0.05/-0.4 m and radii of 0.6, 0.5 and 0.45 m for a
-/// shrub about 0.85 m high, here as shares of the height and drawn in a little). Gorse,
-/// broom and juniper scrub stand 0.5–2 m; 1.2 m at the catalog's 0.5–1.5 gives 0.6–1.8 m.
-pub(super) const SHRUB_B: ShrubLook = ShrubLook {
-  size: PropSize {
-    reference_height: 1.2,
-    real_range: (0.5, 2.0),
-    catalog_scale: (0.5, 1.5),
-  },
-  clumps: &[
-    Clump {
-      x: -0.35,
-      z: 0.0,
-      radius: 0.55,
-      color: [0x74, 0x94, 0x4a],
-    },
-    Clump {
-      x: 0.35,
-      z: 0.2,
-      radius: 0.47,
-      color: [0x62, 0x85, 0x43],
-    },
-    Clump {
-      x: 0.05,
-      z: -0.4,
-      radius: 0.42,
-      color: [0x80, 0x99, 0x4e],
-    },
-  ],
-  stems: 4,
-  tips: 22,
-  leaves: 14,
-};
-
-/// Colour of the stems. Same value as in `renderer/models/props/shrub.js`.
-const STEM: [u8; 3] = [0x4a, 0x3a, 0x28];
+/// A clump's half-height as a share of its radius: a browsed shrub is a flattened ball.
+/// Same value as the `flat` of 0.75 in `renderer/models/props/shrub.js`, a little lower
+/// so three clumps read as one spreading shrub.
+const FLAT: f64 = 0.7;
 
 /// Colour of the shade inside a clump: leaf green in deep shade. Same value as
-/// `CORE_COLOR` in `renderer/models/foliage.js`.
-const CORE: [u8; 3] = [0x3c, 0x5c, 0x34];
+/// `CORE_COLOR` in `renderer/models/foliage.js`, darkened, since it stands for the
+/// unlit twigs and leaves inside the head.
+const CORE: [u8; 3] = [0x2c, 0x42, 0x28];
 
-/// A clump's height as a share of its width. Same value as the `flat` of 0.75 in
-/// shrub.js, a little lower so three clumps read as a spreading shrub.
-const CLUMP_FLAT: f64 = 0.7;
+/// Size of the dark inside of a clump, as a share of the clump's: the leaves fill the
+/// shell outside it, a third of the radius deep, as far as light gets into a dense
+/// shrub.
+const CORE_SHARE: f64 = 0.7;
 
-/// How high a clump's middle is, as a multiple of its half height: just over one, so
-/// the stems show under it.
-const CLUMP_LIFT: f64 = 1.08;
+/// Squares to a quarter of the way round a clump's skin up close.
+const SKIN_CELLS: usize = 10;
 
-/// Radius of a stem at the ground, in metres: a two-finger stem, as a coppiced hazel's.
-const STEM_RADIUS: f64 = 0.02;
+/// The fewest leaves kept: one in eight, on the rung past the middle distance.
+const MOST_EVERY: usize = 8;
 
-/// How far out toward the clump's surface a stem reaches before it divides, as a share.
-const FORK_AT: f64 = 0.5;
+/// How far a cluster's leaves spread from the twig's end, as a multiple of a leaf's
+/// length.
+const CLUSTER_SPREAD: f64 = 0.5;
 
-/// How far out the twigs' tips are, as a share of the way to the clump's surface: the
-/// leaves beyond them make up the rest.
-const TIP_AT: f64 = 0.9;
-
-/// Sides of a stem up close.
-const STEM_SIDES: usize = 5;
-
-/// Length and width of a leaf, in metres: 9 cm by 5.5 cm, a hazel's.
-const LEAF: (f64, f64) = (0.09, 0.055);
-
-/// How far a cluster's leaves root from the twig, as a share of the clump's radius.
-const CLUSTER_SPREAD: f64 = 0.22;
-
-/// Radius of the shaded core, as a share of the clump's. The `0.55` of shrub.js, a
-/// little less so the inner clusters of leaves stand clear of it.
-const CORE_SHARE: f64 = 0.5;
-
-/// How far out of round a clump's stand-in is pushed.
-const CLUMP_LUMPINESS: f64 = 0.25;
-
-/// How much darker a clump's underside is. Same value as the 0.38 spread of
-/// `leafCrown`'s shading in foliage.js, rounded.
-const UNDERSIDE: f64 = 0.4;
+/// The share of a leaf's length by which it reaches out of the head, on average: leaves
+/// are splayed to every side but favour outward.
+const LEAF_OUTWARD: f64 = 0.75;
 
 /// How much one shrub's height differs from another's, as a share either way.
 const HEIGHT_SPREAD: f64 = 0.08;
 
+/// How much one cluster's brightness differs from another's, as a share either way.
+const TONE_SPREAD: f64 = 0.14;
+
+/// How many tones the leaves of a clump are painted in.
+const TONES: usize = 4;
+
+/// How much darker the underside of a clump's skin is than its top.
+const UNDERSIDE: f64 = 0.4;
+
+/// How far the colour of a clump's far-off skin wanders, as a share: the light and
+/// shade of its leaves.
+const SKIN_MOTTLE: f64 = 0.16;
+
+/// How bright a clump's far-off skin is against its leaves: some of what shows between
+/// the lit leaves is the shade inside, which a smooth skin has none of. Measured against
+/// the leaves of the rung before it, which carry the same area of leaf as those up close,
+/// seen from the south and the east.
+const SKIN_TONE: f64 = 0.9;
+
+/// How much darker the underside of a clump's far-off skin is than its top: little,
+/// since leaves on a head's flank lean their faces to the sky and are nearly as bright
+/// as those on top.
+const SKIN_SHADE: f64 = 0.15;
+
 /// Sets a shrub's draws apart from every other prop's. Any fixed number serves.
-const SALT: i32 = 401;
+const SALT: i32 = 1009;
 
-/// The middle of a clump and its radii (on the ground, and upward), in metres.
-fn placed(clump: &Clump, height: f64) -> (Vec3, f64, f64) {
-  let radius = clump.radius * height;
-  let rise = radius * CLUMP_FLAT;
+/// A direction on the upper two thirds of a ball, one metre long, even over that part:
+/// where a shrub carries leaves (its underside is bare).
+fn leafy_direction(dice: &mut Dice) -> Vec3 {
+  let height = dice.between(LOWEST_LEAF, 1.0);
+  let turn = dice.angle();
+  let ring = (1.0 - height * height).max(0.0).sqrt();
 
-  (
-    Vec3::new(clump.x * height, rise * CLUMP_LIFT, clump.z * height),
-    radius,
-    rise,
-  )
+  Vec3::new(ring * turn.cos(), height, ring * turn.sin())
 }
 
-/// A rounded stand-in for a clump: a lump of its size, cut `cuts` times.
-fn mass(middle: Vec3, radius: f64, rise: f64, cuts: u32, seed: u32) -> Shape {
-  lump(1.0, cuts, CLUMP_LUMPINESS, seed).placed(
-    &Frame::IDENTITY
-      .scaled(Vec3::new(radius, rise, radius))
-      .moved(middle),
-  )
-}
+/// The lowest leaves on a clump, as the height of their direction from its middle: a
+/// little below level.
+const LOWEST_LEAF: f64 = -0.45;
 
-/// The stems, twigs and leaves of one clump.
-fn grow(
-  parts: &mut Parts,
-  look: &ShrubLook,
-  clump: &Clump,
-  height: f64,
-  dice: &mut Dice,
-  detail: Detail,
-) {
-  let (middle, radius, rise) = placed(clump, height);
-  let foot = Vec3::new(middle.x, 0.0, middle.z);
-  let on_clump =
-    |toward: Vec3, share: f64| middle + toward.stretched(Vec3::new(radius, rise, radius)) * share;
-  let bark = Paint::new(STEM, Surface::Bark);
-  let sides = detail.sides(STEM_SIDES);
-  let leaves = detail.count(look.leaves).max(1);
-  let leaf = (LEAF.0 * detail.spread(), LEAF.1 * detail.spread());
-  let (mut light, mut dark) = (Shape::new(), Shape::new());
-  let start = dice.angle();
-  // The stems rise from the ground and stop part way out, where they divide.
-  let forks: Vec<Vec3> = (0..look.stems)
-    .map(|stem| {
-      let turn =
-        start + TAU * (real(stem) + dice.between(-STEM_JITTER, STEM_JITTER)) / real(look.stems);
-      let level = Vec3::new(turn.cos(), 0.0, turn.sin());
-      let toward = (level + Vec3::Y * dice.between(LOWEST_STEM, HIGHEST_STEM)).unit_or(Vec3::Y);
-      let fork = on_clump(toward, FORK_AT);
-      let root = foot + level * (radius * dice.between(ROOT_NEAR, ROOT_FAR));
-      let knee = root.lerp(fork, HALFWAY) + Vec3::Y * (rise * KNEE_RISE);
-
-      parts.solid(
-        tube(
-          &[
-            (root, STEM_RADIUS),
-            (knee, STEM_RADIUS * KNEE_TAPER),
-            (fork, STEM_RADIUS * FORK_TAPER),
-          ],
-          sides,
-        ),
-        bark,
-        Shading::Soft,
-        true,
-      );
-      fork
-    })
-    .collect();
-
-  // The twig tips are spread evenly over the clump's upper surface, as leaves spread to
-  // the light; each twig runs from the nearest fork.
-  for tip in 0..look.tips {
-    let drop = (real(tip) + HALFWAY) / real(look.tips) * (1.0 - LOWEST_TIP);
-    let lift = 1.0 - drop;
-    let ring = (1.0 - lift * lift).max(0.0).sqrt();
-    let turn = start + GOLDEN_ANGLE * real(tip);
-    let aim = Vec3::new(ring * turn.cos(), lift, ring * turn.sin());
-    let end = on_clump(aim, TIP_AT * dice.between(SHORTEST_TWIG, 1.0));
-    let nearest = forks
-      .iter()
-      .copied()
-      .min_by(|a, b| (*a - end).length().total_cmp(&(*b - end).length()));
-
-    if let (Some(fork), true) = (nearest, detail.is_near()) {
-      parts.solid(
-        tube(&[(fork, STEM_RADIUS * FORK_TAPER), (end, 0.0)], sides),
-        bark,
-        Shading::Soft,
-        true,
-      );
-    }
-
-    // One cluster at the tip and one further in, so the mass has depth.
-    for at in [end, on_clump(aim, INNER_CLUSTER_AT)] {
-      let into = if dice.unit() < HALFWAY {
-        &mut light
-      } else {
-        &mut dark
-      };
-
-      cluster(into, dice, at, aim, leaves, radius * CLUSTER_SPREAD, leaf);
-    }
-  }
-
-  let green = Paint::new(clump.color, Surface::Leaf);
-
-  parts.sheet(light, green, true);
-  parts.sheet(dark, green.toned(DARK_LEAF), true);
-  parts.solid(
-    mass(
-      middle,
-      radius * CORE_SHARE,
-      rise * CORE_SHARE,
-      MASS_CUTS,
-      dice.seed(),
-    ),
-    Paint::new(CORE, Surface::Leaf),
-    Shading::Round,
-    true,
-  );
-}
-
-/// The angle between one twig tip and the next round the clump, in radians: the golden
-/// angle, which spreads points evenly over a dome however many there are.
-const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
-
-/// How far below the clump's middle the lowest twig tips reach, as a share of its half
-/// height (negative is below).
-const LOWEST_TIP: f64 = -0.35;
-
-/// The shortest twig, as a share of the longest, so the outline is not a smooth dome.
-const SHORTEST_TWIG: f64 = 0.82;
-
-/// How far a stem's bearing strays from an even spacing, as a share of the spacing.
-const STEM_JITTER: f64 = 0.3;
-
-/// The least a stem climbs for each metre it runs out.
-const LOWEST_STEM: f64 = 0.3;
-
-/// The most a stem climbs for each metre it runs out.
-const HIGHEST_STEM: f64 = 1.6;
-
-/// The nearest a stem roots to the middle of its clump, as a share of the clump's radius.
-const ROOT_NEAR: f64 = 0.03;
-
-/// The farthest a stem roots from the middle of its clump, as a share of the radius.
-const ROOT_FAR: f64 = 0.12;
-
-/// How far a stem's middle is lifted off the straight line, as a share of the clump's
-/// half height: stems leave the ground steeply and lean out higher up.
-const KNEE_RISE: f64 = 0.15;
-
-/// A stem's radius at its middle, as a share of its radius at the ground.
-const KNEE_TAPER: f64 = 0.75;
-
-/// A stem's radius where it divides, as a share of its radius at the ground.
-const FORK_TAPER: f64 = 0.5;
-
-/// How far out the inner cluster of each twig is, as a share of the way to the clump's
-/// surface: just outside the shaded core.
-const INNER_CLUSTER_AT: f64 = 0.62;
-
-/// Half: the middle of a line, and an even chance.
-const HALFWAY: f64 = 0.5;
-
-/// How much darker half of a shrub's leaves are than the other half, so the mass has
-/// depth.
-const DARK_LEAF: f64 = 0.82;
-
-/// A shrub: woody stems dividing into twigs under one or more rounded masses of leaf.
+/// A shrub: woody stems from the ground forking into branches and twigs that fill one or
+/// more rounded heads, each closed over with clustered leaves.
 pub(super) fn shrub(look: &ShrubLook, prop: &Prop, detail: Detail) -> Model {
   let mut dice = Dice::new(prop.seed(), SALT);
   let mut parts = Parts::new();
-  let height = look.size.reference_height * dice.between(1.0 - HEIGHT_SPREAD, 1.0 + HEIGHT_SPREAD);
+  let reference = look.size.reference_height;
+  let height = reference * dice.between(1.0 - HEIGHT_SPREAD, 1.0 + HEIGHT_SPREAD);
+  let bark = Paint::new(look.bark, Surface::Bark);
+  let mut top: f64 = 0.0;
 
-  match detail.lod {
-    Lod::Near | Lod::Middle => {
-      for clump in look.clumps {
-        grow(&mut parts, look, clump, height, &mut dice, detail);
-      }
-    }
-    Lod::Far => {
-      for clump in look.clumps {
-        let (middle, radius, rise) = placed(clump, height);
-        let paint = Paint::new(clump.color, Surface::Leaf).shaded(UNDERSIDE);
+  for clump in look.clumps {
+    let radius = clump.radius * reference;
+    // Every clump stands as high as its width allows; the widest sets the height.
+    let rise = radius * FLAT;
+    let center = Vec3::new(
+      clump.x * reference,
+      look.leg * reference + rise,
+      clump.z * reference,
+    );
+    // Each clump draws from its own run, so that how many leaves and flowers a finer
+    // clump is given does not move the clumps after it.
+    let mut dice = Dice::new(dice.seed(), SALT);
+    let mass = Mass::new(center, radius, rise, &mut dice);
+    let leafy = Paint::new(clump.color, Surface::Leaf);
 
-        parts.solid(
-          mass(middle, radius, rise, MASS_CUTS, prop.seed()),
-          paint,
-          Shading::Round,
-          true,
-        );
-      }
-    }
-    Lod::Horizon => {
-      // One lump round all the clumps, in the first clump's colour.
-      let reach = look
-        .clumps
-        .iter()
-        .map(|clump| (clump.x.abs().max(clump.z.abs()) + clump.radius) * height)
-        .fold(0.0, f64::max);
-      let rise = look
-        .clumps
-        .iter()
-        .map(|clump| placed(clump, height).2)
-        .fold(0.0, f64::max);
-      let color = look.clumps.first().map_or(CORE, |clump| clump.color);
-      let paint = Paint::new(color, Surface::Leaf).shaded(UNDERSIDE);
+    let crest = mass.top() + look.leaf.0 * LEAF_OUTWARD;
 
-      parts.solid(
-        mass(
-          Vec3::new(0.0, rise * CLUMP_LIFT, 0.0),
-          reach,
-          rise,
-          0,
-          prop.seed(),
-        ),
-        paint,
-        Shading::Round,
-        true,
+    top = top.max(crest);
+
+    wood(&mut parts, &mut dice, look, &mass, bark, detail);
+
+    if matches!(detail.lod, Lod::Far | Lod::Horizon) {
+      // The skin takes the colour the leaves and the berries or flowers among them blur
+      // to: the dots' share of the outside is their number to a square metre times the
+      // area of each.
+      let (dot, per_metre, size) = look.dots;
+      let share = (per_metre * size * size).min(1.0);
+      let (leaf, dot) = (srgb_to_linear(clump.color), srgb_to_linear(dot));
+      let dotted = Paint::linear(
+        [0, 1, 2].map(|channel| leaf[channel] + (dot[channel] - leaf[channel]) * share),
+        Surface::Leaf,
       );
+      // The skin is drawn in toward the head's crest, where the outermost leaves reach,
+      // so the shrub is as tall from far off as it is up close.
+      let (middle, top_tone) = (mass.center.y, look.far_top_tone);
+      let anchor = Vec3::new(mass.center.x, crest, mass.center.z);
+      let peak = Vec3::new(mass.center.x, mass.top(), mass.center.z);
+      // Its underside is lifted toward the middle where the kind's leaves stop short of
+      // the ground and the bare stems under them are seen through; not on the horizon,
+      // where the stems are not drawn and the head would float.
+      let horizon = detail.lod == Lod::Horizon;
+      let drawn_in = |point: Vec3| {
+        let lifted = if point.y < middle && !horizon {
+          Vec3::new(
+            point.x,
+            middle + (point.y - middle) * look.far_underside,
+            point.z,
+          )
+        } else {
+          point
+        };
+
+        anchor + (lifted - peak) * look.far_share
+      };
+      let skin = if detail.lod == Lod::Horizon {
+        // Twenty faces, turned so that one corner is the top.
+        lump(1.0, 0, 0.0, prop.seed())
+          .placed(&Frame::IDENTITY.turned_about(Vec3::Z, -CORNER_UP))
+          .bent(|point| drawn_in(mass.point(point, 1.0)))
+      } else {
+        mass
+          .skin(1.0, detail.sides(SKIN_CELLS * 2).max(2))
+          .bent(drawn_in)
+      };
+
+      parts.leafy_solid(
+        skin,
+        dotted
+          .toned(SKIN_TONE)
+          .shaded(SKIN_SHADE)
+          .mottled(SKIN_MOTTLE),
+        Shading::Round,
+        // Looking down on a head one sees between the leaves into its dark inside,
+        // more so the narrower the leaves: the skin darkens toward its top by as much.
+        move |point| {
+          let up = ((point.y - middle) / rise).clamp(0.0, 1.0);
+
+          1.0 - (1.0 - top_tone) * up * up
+        },
+      );
+
+      continue;
     }
+
+    parts.solid(
+      mass.skin(CORE_SHARE, detail.sides(SKIN_CELLS)),
+      Paint::new(CORE, Surface::Leaf).shaded(UNDERSIDE),
+      Shading::Round,
+      true,
+    );
+    foliage(&mut parts, &mut dice, look, &mass, leafy, detail);
   }
 
-  parts.grown_to(height)
+  // Scaled by the heads' own height, not by whatever reaches highest at this level (a
+  // leaf up close, the skin from far off), so every level is the same size.
+  parts.grown_by(height / top.max(f64::MIN_POSITIVE), height)
 }
 
-/// How many times the ball of a clump's rounded mass is cut: once, for 80 triangles.
-const MASS_CUTS: u32 = 1;
+/// Adds the leaves of one clump, in clusters over its outside, and the berries or
+/// flowers among them.
+fn foliage(
+  parts: &mut Parts,
+  dice: &mut Dice,
+  look: &ShrubLook,
+  mass: &Mass,
+  leafy: Paint,
+  detail: Detail,
+) {
+  // One leaf in as many as the build is coarser than up close, the leaves kept made
+  // larger so that the clump carries the same area of leaf at every rung: the eye sees
+  // the share of the head the leaves cover, and the dark inside between them, by that
+  // area alone. A cluster keeps the whole number of leaves nearest its share; past one
+  // leaf to a cluster, clusters are left out instead.
+  let every = nearest(detail.coarsening()).clamp(1, MOST_EVERY);
+  let share = real(look.cluster) / real(every);
+  let kept = share.min(1.0);
+  let in_cluster = nearest(share).max(1);
+  // Each kept leaf stands for this many leaves of the clump up close.
+  let stands_for = real(look.cluster) / (kept * real(in_cluster));
+  let larger = stands_for.sqrt();
+  let clusters = nearest(mass.outside() * look.clusters_per_metre * detail.quality * kept);
+  let size = (look.leaf.0 * larger, look.leaf.1 * larger);
+  // Larger leaves are rooted deeper, so their tips reach where the small ones' did and
+  // the head does not swell: by three quarters of their extra length, since leaves
+  // lean outward more often than they lie along the surface.
+  let outermost = 1.0 - (size.0 - look.leaf.0) * LEAF_OUTWARD / mass.radius;
+  // How far out the leaves' tips reach, as a share of the way to the head's outside:
+  // the leaves up close, rooted at its outside, reach out by their length as far as
+  // they lean outward.
+  let envelope = 1.0 + look.leaf.0 * LEAF_OUTWARD / mass.radius;
+  let mut tones = vec![Shape::new(); TONES];
+  // The flowers draw from their own run, so that how many clusters are kept does not
+  // move them.
+  let mut flowers = Dice::new(dice.seed(), SALT);
+
+  for at in 0..clusters {
+    let toward = leafy_direction(dice);
+    let depth = dice.between(CORE_SHARE, outermost);
+    let middle = mass.point(toward, depth);
+    let Some(tone) = tones.get_mut(at % TONES) else {
+      continue;
+    };
+
+    // Each cluster's leaves come from its own run of draws, so the clusters stand in the
+    // same places at every level however many leaves each is given.
+    let mut own = Dice::new(dice.seed(), SALT);
+
+    cluster(
+      &mut own,
+      middle,
+      mass.outward(toward),
+      in_cluster,
+      look.leaf.0 * CLUSTER_SPREAD,
+      |root, along, aside| {
+        // A leaf whose tip would stand out past the head's envelope is drawn back in
+        // until it reaches it: the outermost leaves of every rung end on the same
+        // rounded face, as on a head kept even by browsing or wind.
+        let back = mass.overshoot(root + along * size.0, envelope);
+
+        leaf(tone, root - back, along, aside, size.0, size.1);
+      },
+    );
+  }
+
+  for (at, tone) in tones.into_iter().enumerate() {
+    let share = real(at) / real(TONES - 1);
+
+    parts.sheet(
+      tone,
+      leafy.toned(1.0 - TONE_SPREAD + 2.0 * TONE_SPREAD * share),
+      true,
+    );
+  }
+
+  // The berries or flowers thin by the same one in `every`, each as many times the area.
+  let (color, per_metre, size) = look.dots;
+  let dots = nearest(mass.outside() * per_metre * detail.quality / real(every));
+  let size = size * real(every).sqrt();
+  let mut sheet = Shape::new();
+
+  for _ in 0..dots {
+    let toward = leafy_direction(&mut flowers);
+    let out = mass.outward(toward);
+    let aside = out.any_square().turned_about(out, flowers.angle());
+    let at = mass.point(toward, DOT_DEPTH) - (aside + out.cross(aside)) * (size / 2.0);
+
+    sheet.merge(&quad_sheet(at, aside * size, out.cross(aside) * size));
+  }
+
+  parts.sheet(sheet, Paint::new(color, Surface::Leaf), true);
+}
+
+/// How far out the berries or flowers sit, as a share of the way from the clump's
+/// middle to its outside: among the outermost leaves, where they show.
+const DOT_DEPTH: f64 = 0.97;
+
+/// How far an icosahedron built on three golden rectangles is turned to bring a corner
+/// to the top, in radians: the angle whose tangent is one over the golden ratio, 31.7°.
+const CORNER_UP: f64 = 0.553_574_358_897_045_3;

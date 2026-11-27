@@ -41,7 +41,8 @@ const PANE: (f64, f64, f64) = (0.8, 1.7, 0.6);
 /// alternating sides floor by floor.
 const WINDOWS: [f64; 2] = [FRAC_PI_2, -FRAC_PI_2];
 
-/// A lighthouse: five round floors with a stair of stone treads winding up the inside
+/// A lighthouse: five round floors (the oil store, the keeper's room, his bedchamber, a
+/// workroom and the watch room) with a stair of stone treads winding up the inside
 /// of the wall, and a lamp room glazed all round on top, under a metal cap.
 #[must_use]
 pub(in super::super) fn lighthouse(style: &BuildingStyle) -> BuildingPlan {
@@ -58,7 +59,16 @@ pub(in super::super) fn lighthouse(style: &BuildingStyle) -> BuildingPlan {
   plan.stairs.push(Stair::Spiral { start: STAIR_START });
 
   for storey in 0..top {
-    plan.whole_storey(storey, RoomUse::TowerFloor);
+    plan.whole_storey(
+      storey,
+      match storey {
+        0 => RoomUse::Store,
+        1 => RoomUse::Living,
+        2 => RoomUse::Bedroom,
+        3 => RoomUse::Workroom,
+        _ => RoomUse::TowerFloor,
+      },
+    );
     plan.try_opening(Opening::window(
       WallRef::Round,
       storey,

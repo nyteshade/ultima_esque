@@ -2,6 +2,7 @@
 
 use super::extent::{Extent, Standing};
 use super::piece::Piece;
+use super::{chapel, craft, hall, home, kitchen, smithy, stable, store, tavern};
 
 /// Depth of a hearth's breast, in metres. Same value as the hearth in
 /// `renderer/interiors/furniture/hearth.js`: room for a fire basket and a pot crane.
@@ -129,15 +130,12 @@ pub(super) const BANNER_WIDTH: f64 = 1.3;
 /// Height of a banner's pole above the floor, in metres. Same value as in banner.js.
 pub(super) const BANNER_HEIGHT: f64 = 4.2;
 
-/// Width of a tomb chest's lid, in metres. Same value as in
+/// Width of a tomb chest's step, in metres. Same value as in
 /// `renderer/interiors/furniture/tomb.js`.
 pub(super) const TOMB_WIDTH: f64 = 1.25;
 
-/// Length of a tomb chest's lid, in metres. Same value as in tomb.js.
+/// Length of a tomb chest's step, in metres. Same value as in tomb.js.
 pub(super) const TOMB_LENGTH: f64 = 2.45;
-
-/// Height of a tomb chest, in metres. Same value as in tomb.js.
-pub(super) const TOMB_HEIGHT: f64 = 0.9;
 
 /// Half the size of a scatter of bones, in metres: a skeleton fallen in a heap.
 pub(super) const BONES_HALF: f64 = 0.5;
@@ -242,7 +240,7 @@ impl Piece {
         floor(BANNER_WIDTH, SCONCE_REACH, BANNER_HEIGHT),
         Standing::Wall,
       ),
-      Self::Tomb => floor(TOMB_WIDTH, TOMB_LENGTH, TOMB_HEIGHT),
+      Self::Tomb => hall::tomb_extent(),
       Self::Bones => standing(round(BONES_HALF, SEAT_HEIGHT / 2.0), Standing::Flat),
       Self::Boulder => round(BOULDER_RADIUS, BOULDER_RADIUS),
       Self::Stalagmite => round(STALAGMITE_RADIUS, STALAGMITE_HEIGHT),
@@ -253,6 +251,52 @@ impl Piece {
       Self::Trough => floor(TROUGH_WIDTH, TROUGH_DEPTH, TROUGH_HEIGHT),
       Self::HayPile => round(HAY_RADIUS, HAY_HEIGHT),
       Self::Lantern => round(LANTERN_RADIUS, LANTERN_HEIGHT),
+      Self::BarCounter { width } => tavern::bar_counter_extent(width),
+      Self::CaskStillage => tavern::cask_stillage_extent(),
+      Self::Settle { width } => tavern::settle_extent(width),
+      Self::Chair => home::chair_extent(),
+      Self::Cupboard => home::cupboard_extent(),
+      Self::Bucket => home::bucket_extent(),
+      Self::Ladder { height } => home::ladder_extent(height),
+      Self::Pallet { .. } => home::pallet_extent(),
+      Self::Dresser => home::dresser_extent(),
+      Self::Tapestry { width, top, .. } => hall::tapestry_extent(width, top),
+      Self::DoubleBed { .. } => home::double_bed_extent(),
+      Self::BunkBed { .. } => home::bunk_bed_extent(),
+      Self::BoxBed { .. } => home::box_bed_extent(),
+      Self::Cradle { .. } => home::cradle_extent(),
+      Self::Washstand => home::washstand_extent(),
+      Self::WritingDesk => home::writing_desk_extent(),
+      Self::LongTable { length } => home::long_table_extent(length),
+      Self::HighTable { width } => hall::high_table_extent(width),
+      Self::Pew { width } => chapel::pew_extent(width),
+      Self::Lectern => chapel::lectern_extent(),
+      Self::Font => chapel::font_extent(),
+      Self::CandleStand => hall::candle_stand_extent(),
+      Self::Chandelier { chain } => hall::chandelier_extent(chain),
+      Self::CoatPegs { width, .. } => hall::coat_pegs_extent(width),
+      Self::WorkTable => kitchen::work_table_extent(),
+      Self::SpinningWheel => craft::spinning_wheel_extent(),
+      Self::Loom { .. } => craft::loom_extent(),
+      Self::WashTub => kitchen::wash_tub_extent(),
+      Self::FireTools => kitchen::fire_tools_extent(),
+      Self::ButterChurn => kitchen::butter_churn_extent(),
+      Self::Firewood => kitchen::firewood_extent(),
+      Self::StallPartition { length } => stable::stall_partition_extent(length),
+      Self::HayRack => stable::hay_rack_extent(),
+      Self::TackPegs => stable::tack_pegs_extent(),
+      Self::Anvil => smithy::anvil_extent(),
+      Self::Forge { height } => smithy::forge_extent(height),
+      Self::Bellows => smithy::bellows_extent(),
+      Self::QuenchTrough => smithy::quench_trough_extent(),
+      Self::ToolRack => smithy::tool_rack_extent(),
+      Self::CookingHearth { width, height } => kitchen::cooking_hearth_extent(width, height),
+      Self::RecordsChest => home::records_chest_extent(),
+      Self::SackStack => store::sack_stack_extent(),
+      Self::GrainBin => store::grain_bin_extent(),
+      Self::Windlass => store::windlass_extent(),
+      Self::ArmourStand => store::armour_stand_extent(),
+      Self::Dais { width, depth } => hall::dais_extent(width, depth),
     }
   }
 }

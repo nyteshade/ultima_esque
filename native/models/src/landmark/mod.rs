@@ -11,8 +11,10 @@ pub(crate) mod palette;
 mod pier;
 mod rowing_boat;
 mod ruins;
+pub(crate) mod sack;
 mod scarecrow;
 mod shrine;
+mod shrine_offering;
 mod signpost;
 mod waystone;
 

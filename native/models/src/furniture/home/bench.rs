@@ -78,9 +78,51 @@ pub(in crate::furniture) fn bench(kit: &mut Kit, piece: &Piece, width: f64) {
     }
   }
 
+  // The joints are drawn only up close: a tenon's end is two inches of darker wood,
+  // and from across a room it is a speck that comes and goes.
+  // The rail runs through both legs and is held by a wedge driven through its tusk.
+  let tusk = if kit.detail.is_near() { TUSK } else { 0.0 };
+
   kit.worn(
     &dark_wood(),
-    [leg_x * 2.0, RAIL.1, RAIL.0],
+    [leg_x * 2.0 + LEG_THICKNESS + tusk * 2.0, RAIL.1, RAIL.0],
     Vec3::new(0.0, under - RAIL.1, 0.0),
   );
+
+  if tusk > 0.0 {
+    for end in [-1.0, 1.0] {
+      let x = end * (leg_x + LEG_THICKNESS / 2.0 + WEDGE.0 / 2.0);
+
+      kit.worn(
+        &wood(),
+        [WEDGE.0, RAIL.1 + WEDGE.1 * 2.0, WEDGE.0],
+        Vec3::new(x, under - RAIL.1 - WEDGE.1, 0.0),
+      );
+
+      // The legs' two tenons come up through the seat, their end grain showing.
+      for side in [-1.0, 1.0] {
+        kit.block(
+          &dark_wood(),
+          [LEG_THICKNESS, END_GRAIN, TENON],
+          Vec3::new(end * leg_x, SEAT_HEIGHT, side * leg_depth / 4.0),
+        );
+      }
+    }
+  }
 }
+
+/// How far the rail's tusk stands out beyond each leg, in metres, kept inside the
+/// seat's overhang.
+const TUSK: f64 = 0.07;
+
+/// The wedge through each tusk: its thickness, and how far it stands above and below
+/// the rail, in metres.
+const WEDGE: (f64, f64) = (0.02, 0.025);
+
+/// Width of each of a leg's two tenons where it shows in the seat, in metres.
+const TENON: f64 = 0.06;
+
+/// How far a tenon's end grain stands proud of the seat, in metres: under a
+/// millimetre, as a seat that has shrunk across its grain leaves it. The seat itself
+/// is the same board at every level, so its edge never moves.
+const END_GRAIN: f64 = 0.0008;

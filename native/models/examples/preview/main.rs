@@ -1,202 +1,282 @@
 //! Draws models from the catalog as PNG pictures and PLY files, to look at without a GPU.
 //!
 //! ```text
-//! cargo run -p models --example preview -- [NAME...] [--all] [--list] [--lod near|middle|far|horizon]
-//!   [--yaw DEGREES] [--pitch DEGREES] [--cut METRES] [--figure X,Z] [--out FOLDER] [--ply]
-//!   [--catalog]
+//! cargo run --release -p models --example preview -- [NAME...] [--all] [--list] [--catalog]
+//!   [--lod near|middle|far|horizon] [--quality Q] [--variant N] [--levels | --switch | --rungs]
+//!   [--yaw DEGREES] [--pitch DEGREES] [--cut METRES]
+//!   [--street | --street-from METRES | --door-in | --door-out | --eye X,Z,BEARING[,FLOOR]] [--door N]
+//!   [--figure X,Z]... [--open] [--no-ground] [--out FOLDER] [--tag TEXT] [--ply]
 //! ```
 //!
 //! `NAME` is a catalog name such as `prop/broadleaf_a` or part of one; `--all` draws
-//! everything. `--cut` leaves out everything above a height, to look down into a
-//! building. `--figure` stands a magenta figure 1.75 m tall at a place, to judge scale by.
-//! `--catalog` prints every model's triangle count at each level of detail and its size.
-//! Pictures go to `build/models/` unless `--out` says otherwise. They are written
-//! uncompressed, about 2 MB each: the library has no image crate to pack them with.
+//! everything. Pictures go to `build/models/` unless `--out` says otherwise, named
+//! `AREA-NAME-LEVEL[-VIEW][-TAG].png`.
+//!
+//! What is drawn: the model as the game draws it (the skins of solids from outside
+//! only, sheets from both sides, leaves lit through), standing on chequered ground (1 m
+//! squares, 10 m tiles), lit by a sun that casts shadows, by the sky (corners the sky
+//! cannot reach are darkened) and by the model's own lamps. `--no-ground` leaves the
+//! ground out.
+//!
+//! Ways of looking:
+//! - by default from off the ground without perspective, from compass bearing `--yaw`
+//!   (0 looks from the south at the model's front, 90 from the east) and `--pitch`
+//!   degrees above level (90 looks straight down);
+//! - `--cut H` leaves out everything above H metres, to look down into a building; the
+//!   insides of walls laid open are drawn black;
+//! - `--street` stands at eye height (1.63 m) nine metres out from the front door (or
+//!   `--street-from M` metres), with perspective, a figure beside the door; `--door-in`
+//!   stands one step inside the door looking in; `--door-out` stands well inside looking
+//!   back out through it; `--door N` picks another outside door (0 is the front door);
+//! - `--eye X,Z,BEARING[,FLOOR]` stands at a place (metres east and south of the
+//!   model's middle) looking along a compass bearing (0 north, 90 east, 180 south), on
+//!   a floor FLOOR metres up; with these, `--pitch` tips the gaze up.
+//!
+//! `--open` swings every door wide, as the two views from a door do by themselves.
+//!
+//! `--figure X,Z` stands a magenta figure 1.75 m tall at a place, to judge scale by; it
+//! may be given several times.
+//!
+//! `--levels` draws all four levels of detail at one scale on one sheet (near, middle,
+//! far, horizon, numbered by one to four squares). `--switch` draws each pair of
+//! neighbouring levels side by side at the size they have on the game's screen at the
+//! distance where it changes from one to the other (30, 120 and 480 m), three rows:
+//! what must not jump is the difference between the two pictures of a row. A model
+//! too large for a panel at that size is shrunk to fit it.
+//!
+//! `--rungs` draws all seven rungs of the ladder the game draws from (`Modelled::ladder`:
+//! the four levels and a rung between each two, each twice as coarse as the one before)
+//! at one scale on one sheet, four to a row, numbered by one to seven squares.
+//!
+//! `--variant N` draws another individual of a prop (0 to 7; the catalog's is 0).
+//! `--quality Q` builds the models at another budget (1 is stock). `--catalog` prints
+//! every model's triangle count at each of the seven rungs the game draws (the four
+//! levels, and "+" for the rung between a level and the next) and its size. Pictures are
+//! written uncompressed, about 2 MB each (a sheet 6 MB): the library has no image crate
+//! to pack them with.
 
+mod camera;
+mod canvas;
+mod figure;
+mod light;
+mod number;
+mod picture;
 mod png;
-mod raster;
-mod view;
+mod request;
+mod scan;
+mod scene;
+mod shadow_map;
+mod shot;
 
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
 
 use models::{
-  Detail, Lod, Model, Paint, Shading, Surface, Vec3, capsule, catalog, model_names, named_model,
-  write_ply,
+  Detail, Lod, MarkerKind, Model, Modelled, Prop, PropSpecies, Vec3, catalog, model_names,
+  named_model, write_ply,
 };
 
-use crate::raster::{Raster, to_f64};
-use crate::view::View;
+use crate::canvas::Canvas;
+use crate::request::{Layout, Request, Standpoint};
+use crate::scene::Scene;
+use crate::shot::Shot;
 
-/// Width of a picture, in pixels.
-const PICTURE_WIDTH: usize = 1000;
+/// Width and height of a single picture, in pixels.
+const PICTURE: (usize, usize) = (1000, 760);
 
-/// Height of a picture, in pixels.
-const PICTURE_HEIGHT: usize = 760;
+/// Width and height of each of the four panels of a sheet of levels, in pixels.
+const LEVEL_PANEL: (usize, usize) = (800, 608);
 
-/// How many times larger than the picture the model is drawn before being shrunk to it:
-/// two each way averages four samples a pixel, which smooths the edges.
-const OVERSAMPLE: usize = 2;
+/// How many times coarser the rung between two levels is than the nearer of them: the
+/// same two as `HALF_STEP` in `models/src/detail/lod_chain.rs`.
+const RUNG_STEP: f64 = 2.0;
 
-/// The share of the picture the model is fitted into, leaving a margin.
-const FILL: f64 = 0.9;
+/// How many panels a sheet of the seven rungs has to a row.
+const RUNGS_ACROSS: usize = 4;
 
-/// Height of the avatar, in metres: the figure stood beside a model to judge scale by.
-const FIGURE_HEIGHT: f64 = 1.75;
+/// Width and height of each of the six panels of a sheet of level changes, in pixels.
+const SWITCH_PANEL: (usize, usize) = (700, 440);
 
-/// Radius of the figure, in metres: half a shoulder width.
-const FIGURE_RADIUS: f64 = 0.22;
+/// How far out from a door, and how far to its side, the figure stands in a street
+/// picture, in metres: beside the doorway, clear of the leaf.
+const FIGURE_BY_DOOR: (f64, f64) = (0.7, 1.0);
 
-/// Colour of the figure: a magenta no model is painted in, so it is never taken for part
-/// of one.
-const FIGURE_COLOR: [u8; 3] = [0x9a, 0x3a, 0x9a];
+/// The scene of a model, with ground and figures as asked.
+fn scene_of(model: &Model, asked: &Request) -> Scene {
+  let doors_open =
+    asked.doors_open || matches!(asked.standpoint, Standpoint::DoorIn | Standpoint::DoorOut);
+  let mut scene = Scene::of(model, doors_open);
+  let mut figures = asked.figures.clone();
 
-/// Where pictures go unless told otherwise, from the workspace's folder.
-const OUT_FOLDER: &str = "../build/models";
+  if matches!(asked.standpoint, Standpoint::Street { .. }) && figures.is_empty() {
+    let doors: Vec<_> = model
+      .markers
+      .iter()
+      .filter(|marker| marker.kind == MarkerKind::Entrance)
+      .collect();
 
-/// What the command line asked for.
-struct Request {
-  /// Names, or parts of names, of the models to draw.
-  names: Vec<String>,
-  /// The level of detail to draw them at.
-  lod: Lod,
-  /// How to look at them.
-  view: View,
-  /// Where to stand a figure, as (x, z) in metres.
-  figure: Option<(f64, f64)>,
-  /// Where to write.
-  out: PathBuf,
-  /// True to write a PLY file beside each picture.
-  ply: bool,
+    if let Some(door) = doors.get(asked.door) {
+      let out = Vec3::Z.turned_y(door.facing);
+      let place = door.at + out * FIGURE_BY_DOOR.0 - Vec3::Y.cross(out) * FIGURE_BY_DOOR.1;
+
+      figures.push((place.x, place.z));
+    }
+  }
+
+  for (x, z) in figures {
+    scene.add(&figure::figure(x, z), false);
+  }
+
+  if asked.ground {
+    scene.lay_ground();
+  }
+
+  scene
 }
 
-/// Reads the command line.
-fn request() -> Result<Request, Box<dyn Error>> {
-  let mut asked = Request {
-    names: Vec::new(),
-    lod: Lod::Near,
-    view: View {
-      yaw: 35.0,
-      pitch: 22.0,
-      cut: f64::INFINITY,
-    },
-    figure: None,
-    out: PathBuf::from(OUT_FOLDER),
-    ply: false,
-  };
-  let mut words = std::env::args().skip(1);
+/// One panel: `model` from the asked standpoint, `size` pixels, at no more than
+/// `most_scale` pixels to the metre.
+fn panel(model: &Model, asked: &Request, size: (usize, usize), most_scale: f64) -> Option<Canvas> {
+  let scene = scene_of(model, asked);
+  let shot = Shot::from(
+    asked.standpoint,
+    model,
+    &scene,
+    (asked.yaw, asked.pitch, asked.cut, asked.door),
+    size,
+    most_scale,
+  )?;
 
-  while let Some(word) = words.next() {
-    let mut value = || words.next().ok_or(format!("{word} needs a value"));
+  Some(shot.developed(&scene))
+}
 
-    match word.as_str() {
-      "--all" => asked.names.push(String::new()),
-      "--list" => {
-        for name in model_names() {
-          println!("{name}");
-        }
-      }
-      "--catalog" => {
-        println!(
-          "{:<28} {:>9} {:>9} {:>9} {:>9}   size (m)",
-          "model", "near", "middle", "far", "horizon"
-        );
+/// The sheet the request asks for of the model called `name`, and the model it shows
+/// first, or `None` if there is no such model or it lacks the door a view needs.
+fn sheet(name: &str, asked: &Request) -> Option<(Canvas, Model)> {
+  let built = |lod: Lod| built_at(name, asked, Detail::new(lod, asked.quality));
 
-        for entry in catalog(1.0) {
-          let [near, middle, far, horizon] = entry.triangles;
-          let [width, height, depth] = entry.size;
+  match asked.layout {
+    Layout::Single => {
+      let model = built(asked.lod)?;
 
-          println!(
-            "{:<28} {near:>9} {middle:>9} {far:>9} {horizon:>9}   {width:.2} x {height:.2} x {depth:.2}",
-            entry.name
+      Some((panel(&model, asked, PICTURE, f64::INFINITY)?, model))
+    }
+    Layout::Levels => {
+      let near = built(Lod::Near)?;
+      // Every level at the scale the nearest fits its panel at.
+      let scale = Shot::scale_fitting(&scene_of(&near, asked), asked, LEVEL_PANEL);
+      let panels = Lod::ALL
+        .into_iter()
+        .map(|lod| Some(panel(&built(lod)?, asked, LEVEL_PANEL, scale)?.marked(lod.rank() + 1)))
+        .collect::<Option<Vec<_>>>()?;
+
+      Some((Canvas::tiled(&panels, 2), near))
+    }
+    Layout::Switch => {
+      let mut panels = Vec::new();
+
+      for pair in Lod::ALL.windows(2) {
+        // Two pixels of the game's screen cover `smallest_shown` metres at the distance
+        // the coarser level starts.
+        let on_screen = 2.0 / Detail::stock(pair[1]).smallest_shown();
+        let fits = Shot::scale_fitting(&scene_of(&built(pair[0])?, asked), asked, SWITCH_PANEL);
+
+        for lod in pair {
+          panels.push(
+            panel(&built(*lod)?, asked, SWITCH_PANEL, on_screen.min(fits))?.marked(lod.rank() + 1),
           );
         }
       }
-      "--ply" => asked.ply = true,
-      "--lod" => {
-        asked.lod = match value()?.as_str() {
-          "near" => Lod::Near,
-          "middle" => Lod::Middle,
-          "far" => Lod::Far,
-          "horizon" => Lod::Horizon,
-          other => return Err(format!("no level of detail called {other}").into()),
-        };
-      }
-      "--yaw" => asked.view.yaw = value()?.parse()?,
-      "--pitch" => asked.view.pitch = value()?.parse()?,
-      "--cut" => asked.view.cut = value()?.parse()?,
-      "--out" => asked.out = PathBuf::from(value()?),
-      "--figure" => {
-        let place = value()?;
-        let (x, z) = place.split_once(',').ok_or("--figure takes X,Z")?;
 
-        asked.figure = Some((x.parse()?, z.parse()?));
+      Some((Canvas::tiled(&panels, 2), built(Lod::Near)?))
+    }
+    Layout::Rungs => {
+      let near = built(Lod::Near)?;
+      let scale = Shot::scale_fitting(&scene_of(&near, asked), asked, LEVEL_PANEL);
+      let mut panels = Vec::new();
+
+      for lod in Lod::ALL {
+        let steps: &[f64] = if lod == Lod::Horizon {
+          &[1.0]
+        } else {
+          &[1.0, RUNG_STEP]
+        };
+
+        for &coarser in steps {
+          let model = built_at(name, asked, Detail::between(lod, asked.quality, coarser))?;
+
+          panels.push(panel(&model, asked, LEVEL_PANEL, scale)?.marked(panels.len() + 1));
+        }
       }
-      name => asked.names.push(name.to_owned()),
+
+      Some((Canvas::tiled(&panels, RUNGS_ACROSS), near))
     }
   }
-
-  Ok(asked)
 }
 
-/// Draws one model and returns the picture as the bytes of a PNG file.
-fn picture(model: &Model, view: &View) -> Vec<u8> {
-  let (width, height) = (PICTURE_WIDTH * OVERSAMPLE, PICTURE_HEIGHT * OVERSAMPLE);
-  let mut raster = Raster::new(width, height);
-  let (right, up, _) = view.axes();
-  let meshes: Vec<_> = [&model.solid, &model.sheets]
+/// The model called `name` at `detail`: the catalog's, or for a prop the individual
+/// `--variant` asks for.
+fn built_at(name: &str, asked: &Request, detail: Detail) -> Option<Model> {
+  // The catalog holds each prop's first individual; the others are asked for by number.
+  let individual = PropSpecies::ALL
     .into_iter()
-    .chain(
-      model
-        .moving
-        .iter()
-        .flat_map(|part| [&part.mesh, &part.sheets]),
-    )
-    .collect();
-  // Fit what is below the cut into the picture.
-  let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-  let mut middle = Vec3::ZERO;
+    .find(|species| asked.variant > 0 && name == format!("prop/{}", species.model_id()))
+    .map(|species| {
+      Prop {
+        species,
+        variant: asked.variant,
+      }
+      .model(detail)
+    });
 
-  if let Some(bounds) = model.bounds() {
-    let top = bounds.max[1].min(view.cut);
-
-    middle = Vec3::new(
-      (bounds.min[0] + bounds.max[0]) / 2.0,
-      (bounds.min[1] + top) / 2.0,
-      (bounds.min[2] + bounds.max[2]) / 2.0,
-    );
-  }
-
-  for vertex in meshes.iter().flat_map(|mesh| &mesh.vertices) {
-    let [x, y, z] = vertex.position.map(f64::from);
-    let point = Vec3::new(x, y.min(view.cut), z) - middle;
-
-    for (axis, direction) in [right, up].into_iter().enumerate() {
-      low[axis] = low[axis].min(point.dot(direction));
-      high[axis] = high[axis].max(point.dot(direction));
-    }
-  }
-
-  let span = |axis: usize| (high[axis] - low[axis]).max(f64::MIN_POSITIVE);
-  let scale = (to_f64(width) / span(0)).min(to_f64(height) / span(1)) * FILL;
-  let shift = right * ((low[0] + high[0]) / 2.0) + up * ((low[1] + high[1]) / 2.0);
-
-  for mesh in meshes {
-    raster.draw(mesh, view, scale, middle + shift);
-  }
-
-  let (shown_width, shown_height, bytes) = raster.shrunk_bytes(OVERSAMPLE);
-
-  png::png(shown_width, shown_height, &bytes)
+  individual.or_else(|| named_model(name, detail))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-  let asked = request()?;
-  let detail = Detail::stock(asked.lod);
-  let level = format!("{:?}", asked.lod).to_lowercase();
+  let asked = Request::read()?;
+
+  if asked.list {
+    for name in model_names() {
+      println!("{name}");
+    }
+  }
+
+  if asked.catalog {
+    println!(
+      "{:<28} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}   size (m)",
+      "model", "near", "near+", "middle", "middle+", "far", "far+", "horizon"
+    );
+
+    for entry in catalog(asked.quality) {
+      let counts: String = entry
+        .rungs
+        .iter()
+        .map(|count| format!(" {count:>9}"))
+        .collect();
+      let [width, height, depth] = entry.size;
+
+      println!(
+        "{:<28}{counts}   {width:.2} x {height:.2} x {depth:.2}",
+        entry.name
+      );
+    }
+  }
 
   fs::create_dir_all(&asked.out)?;
+
+  let level = match asked.layout {
+    Layout::Single => format!("{:?}", asked.lod).to_lowercase(),
+    Layout::Levels => "levels".to_owned(),
+    Layout::Switch => "switch".to_owned(),
+    Layout::Rungs => "rungs".to_owned(),
+  };
+  let view = match asked.standpoint {
+    Standpoint::Orbit => "",
+    Standpoint::Street { .. } => "-street",
+    Standpoint::DoorIn => "-door-in",
+    Standpoint::DoorOut => "-door-out",
+    Standpoint::Eye { .. } => "-eye",
+  };
 
   for name in model_names() {
     if !asked
@@ -207,24 +287,15 @@ fn main() -> Result<(), Box<dyn Error>> {
       continue;
     }
 
-    let Some(mut model) = named_model(&name, detail) else {
+    let Some((canvas, model)) = sheet(&name, &asked) else {
+      println!("{name}: no picture (the view needs an outside door the model does not have)");
+
       continue;
     };
-
-    if let Some((x, z)) = asked.figure {
-      let figure = capsule(FIGURE_RADIUS, FIGURE_HEIGHT, 12, 4).moved(Vec3::new(x, 0.0, z));
-
-      model.solid.add(
-        &figure,
-        &Paint::new(FIGURE_COLOR, Surface::Plain),
-        Shading::Soft,
-      );
-    }
-
-    let stem = format!("{}-{level}", name.replace('/', "-"));
+    let stem = format!("{}-{level}{view}{}", name.replace('/', "-"), asked.tag);
     let file = asked.out.join(format!("{stem}.png"));
 
-    fs::write(&file, picture(&model, &asked.view))?;
+    fs::write(&file, canvas.png())?;
 
     if asked.ply {
       write_ply(&model, &asked.out.join(format!("{stem}.ply")))?;

@@ -7,10 +7,10 @@ use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
 use crate::number::{real, whole};
-use crate::shape::{bevel_block, torus};
+use crate::shape::{quad_sheet, torus};
 
 use super::cargo::{barrel, crate_box};
-use super::kit::{Kit, THIN_SIDES};
+use super::kit::{Chance, Kit, THIN_SIDES};
 use super::palette::{DARK_TIMBER, ROPE, TIMBER};
 
 /// Width of the deck, in metres. Same value as in `renderer/models/harbour.js`: two
@@ -32,9 +32,6 @@ const PLANK_THICKNESS: f64 = 0.05;
 
 /// Gap between planks, in metres: to let the rain through.
 const PLANK_GAP: f64 = 0.012;
-
-/// How far a plank's edges are worn off, in metres.
-const PLANK_WEAR: f64 = 0.008;
 
 /// Width and height of the two stringers the planks are nailed to, in metres.
 const STRINGER: (f64, f64) = (0.15, 0.2);
@@ -73,6 +70,31 @@ const MOORINGS: [(f64, f64); 2] = [(1.0, 4.0), (-1.0, 0.8)];
 
 /// Radius and height above the deck of a mooring post, in metres. From harbour.js.
 const MOORING: (f64, f64) = (0.1, 0.6);
+
+/// How far a plank's ends are sawn short or long of the deck's edge, in metres.
+const PLANK_RAGGED: f64 = 0.02;
+
+/// How far one plank differs in brightness from the next, as a share: salt and sun
+/// bleach each differently.
+const PLANK_TONE: f64 = 0.14;
+
+/// The ladder: how far back from the pier's head it hangs, the height of its foot
+/// (below the water), how far it stands off the deck's edge, and half its width, in
+/// metres.
+const LADDER: (f64, f64, f64, f64) = (2.2, -1.2, 0.06, 0.2);
+
+/// How far apart the ladder's rungs are, in metres: 10 in.
+const RUNG_APART: f64 = 0.255;
+
+/// Half the width of the two cards that stand for a pile on the horizon, in metres:
+/// a pile's own half width (0.15) and a little over for what its brace and the cap
+/// over it cover, seen from along the pier and from across it. (The cards were wider
+/// while the stack of crates on the deck was left out of the horizon stand-in and
+/// they covered for it too.)
+const HORIZON_PILE: (f64, f64) = (0.18, 0.17);
+
+/// Seed of the planks' weathering. Any fixed number serves.
+const SEED: u32 = 3_301;
 
 /// Where the barrel stands: x and z, in metres. Same values as in harbour.js.
 const BARREL_AT: (f64, f64) = (-0.65, 3.2);
@@ -116,33 +138,72 @@ pub(super) fn build(detail: Detail) -> Model {
   let length = PIER_LENGTH + ASHORE;
   let under = DECK_TOP - PLANK_THICKNESS;
 
+  let pairs = whole((PIER_LENGTH - PILE_SPACING.0) / PILE_SPACING.1) + 1;
+  let (low, high) = PILE_SPAN;
+
   if kit.detail().is_near() {
+    // Every plank its own board: its own weathering, and its ends sawn a little long
+    // or short of the line.
     let planks = whole(length / PLANK);
+    let mut chance = Chance::new(SEED, 0);
 
     for plank in 0..planks {
       let base = Vec3::new(
-        0.0,
+        chance.about(PLANK_RAGGED),
         under,
         -ASHORE + (real(plank) + 0.5) * length / real(planks),
       );
-      let shape = bevel_block(
-        DECK_WIDTH,
-        PLANK_THICKNESS,
-        length / real(planks) - PLANK_GAP,
-        PLANK_WEAR,
-      );
 
-      kit.add(&shape.moved(base), &timber, Shading::Flat);
+      kit.timber_at(
+        [
+          DECK_WIDTH - 2.0 * PLANK_RAGGED,
+          PLANK_THICKNESS,
+          length / real(planks) - PLANK_GAP,
+        ],
+        base,
+        &timber.toned(chance.tone(PLANK_TONE)),
+      );
     }
   } else {
+    // On the horizon the stringers under the deck are drawn as part of it.
+    let deep = if kit.is_horizon() { STRINGER.1 } else { 0.0 };
+
     kit.boxed(
-      [DECK_WIDTH, PLANK_THICKNESS, length],
-      Vec3::new(0.0, under, PIER_LENGTH / 2.0 - ASHORE / 2.0),
+      [DECK_WIDTH, PLANK_THICKNESS + deep, length],
+      Vec3::new(0.0, under - deep, PIER_LENGTH / 2.0 - ASHORE / 2.0),
       &timber,
     );
   }
 
   if kit.is_horizon() {
+    // Each pile as two upright cards crossed, one seen from across the pier and one
+    // from along it, so the pier still stands in the water from every side.
+    for pair in 0..pairs {
+      let z = PILE_SPACING.0 + real(pair) * PILE_SPACING.1;
+
+      for side in [-1.0, 1.0] {
+        let foot = Vec3::new(side * PILE_ASIDE, low, z);
+        let tall = Vec3::Y * (under - low);
+
+        for half in [Vec3::X * HORIZON_PILE.0, Vec3::Z * HORIZON_PILE.1] {
+          kit.sheet(&quad_sheet(foot - half, half * 2.0, tall), &dark);
+        }
+      }
+    }
+
+    // The stacked crates as two crossed cards, as tall as the stack: the cargo is
+    // the pale wood that stands up off the deck.
+    let ([width, _, depth], x, z, _) = CRATES[0];
+    let stack: f64 = CRATES.iter().map(|(size, ..)| size[1]).sum();
+    let foot = Vec3::new(x, DECK_TOP, z);
+
+    for half in [Vec3::X * (width / 2.0), Vec3::Z * (depth / 2.0)] {
+      kit.sheet(
+        &quad_sheet(foot - half, half * 2.0, Vec3::Y * stack),
+        &Paint::new(CRATE_COLORS[0], Surface::Wood),
+      );
+    }
+
     return kit.finish();
   }
 
@@ -159,9 +220,6 @@ pub(super) fn build(detail: Detail) -> Model {
     );
   }
 
-  let pairs = whole((PIER_LENGTH - PILE_SPACING.0) / PILE_SPACING.1) + 1;
-  let (low, high) = PILE_SPAN;
-
   for pair in 0..pairs {
     let z = PILE_SPACING.0 + real(pair) * PILE_SPACING.1;
 
@@ -174,7 +232,7 @@ pub(super) fn build(detail: Detail) -> Model {
         &dark,
       );
 
-      if kit.is_close() {
+      {
         kit.beam(
           Vec3::new(side * PILE_ASIDE, BRACE_SPAN.0, z + side * BRACE.1),
           Vec3::new(-side * PILE_ASIDE, BRACE_SPAN.1, z + side * BRACE.1),
@@ -256,6 +314,34 @@ pub(super) fn build(detail: Detail) -> Model {
       )));
 
       kit.add(&turn, &Paint::new(ROPE, Surface::Cloth), Shading::Soft);
+    }
+  }
+
+  // The ladder down to a boat, on the east side near the head.
+  let (x, z) = (DECK_WIDTH / 2.0 + LADDER.2, PIER_LENGTH - LADDER.0);
+
+  for side in [-1.0, 1.0] {
+    kit.beam(
+      Vec3::new(x, LADDER.1, z + side * LADDER.3),
+      Vec3::new(x, DECK_TOP + 0.5, z + side * LADDER.3),
+      0.05,
+      0.07,
+      &dark,
+    );
+  }
+
+  if kit.is_close() {
+    let rungs = whole((DECK_TOP - LADDER.1) / RUNG_APART);
+
+    for rung in 0..rungs {
+      let y = DECK_TOP - 0.1 - real(rung) * RUNG_APART;
+
+      kit.rod(
+        (Vec3::new(x, y, z - LADDER.3), 0.018),
+        (Vec3::new(x, y, z + LADDER.3), 0.018),
+        THIN_SIDES,
+        &timber,
+      );
     }
   }
 

@@ -1,6 +1,7 @@
 //! Every landmark that is not a building.
 
 use crate::detail::{Detail, Modelled};
+use crate::landmark::kit::built_alike;
 use crate::model::Model;
 
 use super::{
@@ -16,7 +17,7 @@ pub const MILL_SAIL_LENGTH: f64 = 8.0;
 /// the south.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Monument {
-  /// One tall leaning stone inside a ring of small ones.
+  /// One tall leaning standing stone inside a ring of seven lesser ones.
   Menhir,
   /// A bright upright ring on a stone plinth.
   Waystone,
@@ -28,7 +29,8 @@ pub enum Monument {
   },
   /// A scarecrow on a post.
   Scarecrow,
-  /// The ruins of a pillared hall on a cracked floor, with headstones round it.
+  /// The ruins of a stone hall: stumps of wall along the north and west of a flagged
+  /// floor, with a doorway under half an arch facing south.
   Ruins,
   /// An outcrop of rock with a dark mouth under a leaning slab.
   CaveMouth,
@@ -80,6 +82,14 @@ impl Monument {
 
 impl Modelled for Monument {
   fn model(&self, detail: Detail) -> Model {
+    built_alike(detail, |detail| self.built(detail))
+  }
+}
+
+impl Monument {
+  /// The landmark as its own builder makes it at `detail`, before a far level's
+  /// stand-in is painted from the finer model.
+  fn built(&self, detail: Detail) -> Model {
     match *self {
       Self::Menhir => menhir::build(detail),
       Self::Waystone => waystone::build(detail),

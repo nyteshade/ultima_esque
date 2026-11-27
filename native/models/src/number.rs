@@ -63,3 +63,17 @@ pub(crate) fn place(index: u32) -> usize {
 pub(crate) fn hashable(value: u32) -> i32 {
   value.cast_signed()
 }
+
+/// A value as the nearest whole number, negative or not: the cell of a grid a
+/// coordinate falls in. NaN gives zero.
+#[expect(
+  clippy::cast_possible_truncation,
+  reason = "the value is rounded first; `as` saturates far beyond any coordinate"
+)]
+pub(crate) fn whole_signed(value: f64) -> i64 {
+  if value.is_nan() {
+    return 0;
+  }
+
+  value.round() as i64
+}

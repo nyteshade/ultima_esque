@@ -59,3 +59,29 @@ pub(crate) const STONE_MOTTLE: f64 = 0.08;
 /// How much darker the underside of a rock is than its top, 0–1. Same value as the
 /// `shade` of the rocks in `renderer/models/landmarks/cave.js`.
 pub(crate) const ROCK_SHADE: f64 = 0.3;
+
+/// Sacking: coarse undyed hemp or jute. Same value as the sacks in
+/// `renderer/interiors/yard/cart.js`.
+pub(crate) const SACKING: [u8; 3] = [0xc9, 0xb4, 0x8a];
+
+/// Weathered oak boards. Same value as the cart's side boards in cart.js.
+pub(crate) const BOARD_BROWN: [u8; 3] = [0x6a, 0x4e, 0x32];
+
+/// Reed green: the leaves of reed and reedmace in summer.
+pub(crate) const REED_GREEN: [u8; 3] = [0x6f, 0x8a, 0x3e];
+
+/// Wet mud at a pond's edge, darker than tilled earth.
+pub(crate) const MUD: [u8; 3] = [0x4a, 0x3d, 0x2e];
+
+/// Cabbage green: the blue-green outer leaves of a cabbage or a leek.
+pub(crate) const CABBAGE_GREEN: [u8; 3] = [0x5f, 0x86, 0x62];
+
+/// Weathered wooden shingles: silver-grey oak. Lighter than `renderer/interiors/yard/well.js`'s
+/// painted roof, as cleft shingles go after a few winters.
+pub(crate) const SHINGLE: [u8; 3] = [0x8a, 0x7a, 0x66];
+
+/// Peeled hazel or ash poles, seasoned grey-brown.
+pub(crate) const POLE_BROWN: [u8; 3] = [0x8a, 0x73, 0x55];
+
+/// Bean green: the fresh leaves of climbing beans and peas.
+pub(crate) const BEAN_GREEN: [u8; 3] = [0x4f, 0x8a, 0x38];

@@ -6,8 +6,8 @@ use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
-use crate::number::real;
-use crate::shape::{Station, prism, sweep};
+use crate::number::{real, whole};
+use crate::shape::{Station, prism, sweep, tube};
 
 use super::kit::{Kit, THIN_SIDES};
 use super::palette::{DARK_TIMBER, TIMBER};
@@ -40,7 +40,7 @@ const LAP: f64 = 0.02;
 const FRAMES: usize = 18;
 
 /// The fewest frames the hull is ever drawn through: enough to show both ends rising.
-const FEWEST_FRAMES: usize = 4;
+const FEWEST_FRAMES: usize = 9;
 
 /// The hull's size at the very stern, as a share of amidships: a wide transom.
 const STERN_SHARE: f64 = 0.6;
@@ -139,6 +139,32 @@ fn rise(along: f64) -> f64 {
   DEPTH * (1.0 - fullness(along)) + SHEER * along * along - DRAUGHT
 }
 
+/// How much wider than the hull its stand-in on the horizon is drawn.
+const HORIZON_BEAM: f64 = 1.15;
+
+/// The fewest strakes a side the hull is ever drawn with.
+const FEWEST_STRAKES: usize = 3;
+
+/// Width and depth of the keel, in metres: 2 in by 3 in of oak.
+const KEEL: (f64, f64) = (0.05, 0.07);
+
+/// Radius of the gunwale's rubbing strake, in metres.
+const GUNWALE: f64 = 0.02;
+
+/// How far apart the ribs are, in metres: 7 in, as a clinker dinghy's steamed timbers
+/// are spaced, and half the thickness of one.
+const RIB_APART: f64 = 0.18;
+
+/// Half the thickness of a rib, in metres.
+const RIB: f64 = 0.009;
+
+/// How many pieces each half of a rib is bent in.
+const RIB_PIECES: usize = 5;
+
+/// The thole pins: their radius and height, how far aft of the middle thwart the
+/// first of each pair stands, and how far apart a pair's two pins are, in metres.
+const THOLE: (f64, f64, f64, f64) = (0.012, 0.11, 0.25, 0.09);
+
 /// Builds the boat, floating at y = 0 with its stem to the south.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
@@ -155,17 +181,37 @@ pub(super) fn build(detail: Detail) -> Model {
   });
 
   if kit.is_horizon() {
-    kit.boxed(
-      [HALF_BEAM * 2.0 * STERN_SHARE, DEPTH, LENGTH],
-      Vec3::Y * -DRAUGHT,
+    // The hull's plan, carried up through its depth: square at the stern, full
+    // amidships, drawn to the stem.
+    // A sixth wider than the hull, for the oars and the gunwales it leaves out.
+    let half = HALF_BEAM * HORIZON_BEAM;
+    let (stern, stem) = (half * (STERN_SHARE + 0.2), half * (STEM_SHARE + 0.25));
+    let plan = [
+      (-stern, -LENGTH / 2.0),
+      (stern, -LENGTH / 2.0),
+      (half, -LENGTH / 8.0),
+      (stem, LENGTH / 2.0),
+      (-stem, LENGTH / 2.0),
+      (-half, -LENGTH / 8.0),
+    ];
+
+    kit.add(
+      &prism(
+        &plan,
+        Vec3::Y * -DRAUGHT,
+        Vec3::Y * (DEPTH - DRAUGHT),
+        -Vec3::Z,
+      ),
       &hull,
+      Shading::Flat,
     );
 
     return kit.finish();
   }
 
   let frames = detail.bands(FRAMES).max(FEWEST_FRAMES);
-  let strakes = detail.bands(STRAKES);
+  // Never fewer than three strakes a side: fewer would cut the bilge's curve off.
+  let strakes = detail.bands(STRAKES).max(FEWEST_STRAKES);
   let mut stations: Vec<Station> = (0..=frames)
     .map(|frame| station(real(frame) / real(frames) * 2.0 - 1.0))
     .collect();
@@ -205,6 +251,78 @@ pub(super) fn build(detail: Detail) -> Model {
     Shading::Flat,
   );
 
+  // The keel, proud of the garboards, and the stem post it rises into.
+  let keel = |along: f64| station(along).at - Vec3::Y * (KEEL.1 / 2.0);
+  let pieces = detail.bands(FRAMES / 2).max(2);
+
+  for piece in 0..pieces {
+    let (from, to) = (
+      real(piece) / real(pieces) * 2.0 - 1.0,
+      real(piece + 1) / real(pieces) * 2.0 - 1.0,
+    );
+
+    kit.beam(keel(from), keel(to), KEEL.0, KEEL.1, &timber);
+  }
+
+  // The gunwales: a rubbing strake along each sheer.
+  let sheer = |along: f64, side: f64| {
+    let here = station(along);
+    let ((x, y), _) = skin(1.0);
+
+    here.at + Vec3::new(side * x * here.scale, y * here.scale, 0.0)
+  };
+
+  for side in [-1.0, 1.0] {
+    let path: Vec<(Vec3, f64)> = (0..=frames)
+      .map(|frame| (sheer(real(frame) / real(frames) * 2.0 - 1.0, side), GUNWALE))
+      .collect();
+
+    kit.add(
+      &tube(&path, kit.sides(THIN_SIDES).max(5)),
+      &timber,
+      Shading::Soft,
+    );
+  }
+
+  if kit.is_near() {
+    // The ribs: steamed timbers bent round the inside of the planking, a hand apart
+    // for each strake's width; and two pairs of thole pins for the oars.
+    let ribs = whole(LENGTH * 0.8 / RIB_APART);
+
+    for rib in 0..ribs {
+      let along = (real(rib) + 0.5) / real(ribs) * 1.6 - 0.85;
+      let here = station(along);
+      let path: Vec<(Vec3, f64)> = (0..=RIB_PIECES * 2)
+        .map(|piece| {
+          let share = real(piece.abs_diff(RIB_PIECES)) / real(RIB_PIECES);
+          let side = if piece < RIB_PIECES { -1.0 } else { 1.0 };
+          let ((x, y), (nx, ny)) = skin(share);
+          let inset = PLANKING + RIB;
+
+          (
+            here.at + Vec3::new(side * (x - nx * inset), y - ny * inset, 0.0) * here.scale,
+            RIB,
+          )
+        })
+        .collect();
+
+      kit.add(&tube(&path, 4), &timber, Shading::Soft);
+    }
+
+    for along in [THWARTS[1] + THOLE.2, THWARTS[1] + THOLE.2 + THOLE.3] {
+      for side in [-1.0, 1.0] {
+        let foot = sheer(along * 2.0 / LENGTH, side);
+
+        kit.rod(
+          (foot, THOLE.0),
+          (foot + Vec3::Y * THOLE.1, THOLE.0),
+          THIN_SIDES,
+          &timber,
+        );
+      }
+    }
+  }
+
   for along in THWARTS {
     let (here, share) = (station(along), THWART_HEIGHT);
     let ((x, y), _) = skin(share);
@@ -213,7 +331,8 @@ pub(super) fn build(detail: Detail) -> Model {
     kit.boxed(size, here.at + Vec3::Y * (y * here.scale), &timber);
   }
 
-  if kit.shows(OAR_RADIUS * 2.0) {
+  // The oars are drawn at every level: thin, but as long as half the boat.
+  {
     let dark = Paint::new(DARK_TIMBER, Surface::Wood);
     let rest = station(THWARTS[1]).at.y + skin(THWART_HEIGHT).0.1 + THWART.1 + OAR_RADIUS;
 

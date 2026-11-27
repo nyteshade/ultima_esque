@@ -40,7 +40,7 @@ const TALL: f64 = 2.0;
 const STEM_SHARE: f64 = 0.22;
 
 /// Sides of a cap up close.
-const SIDES: usize = 12;
+const SIDES: usize = 20;
 
 /// A clump of five pale mushrooms that glow faintly: domed caps with a lip, on stems.
 pub(in crate::furniture) fn mushrooms(kit: &mut Kit, _piece: &Piece) {

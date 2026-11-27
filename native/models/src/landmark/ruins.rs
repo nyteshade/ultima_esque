@@ -1,321 +1,274 @@
-//! Ruins: a cracked floor with broken pillars, a surviving lintel and headstones.
+//! The ruins of a stone hall: stumps of coursed wall, a doorway whose arch has half
+//! fallen, rubble on a flagged floor, and ivy.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::detail::Detail;
 use crate::math::{Frame, Vec3};
-use crate::mesh::{Paint, Shading, Surface};
+use crate::mesh::{Paint, Surface, Wind};
 use crate::model::{Collider, Model};
-use crate::number::{real, whole};
-use crate::shape::{block, frustum, prism, scatter};
+use crate::number::real;
 
-use super::kit::{Kit, rock_paint};
-use super::palette::{FIELD_STONE, MOSSY_STONE, STONE_MOTTLE};
+use super::kit::{Chance, Coursing, Kit, THIN_SIDES};
+use super::palette::{
+  DARK_TIMBER, FIELD_STONE, GREY_STONE, HEDGE_GREEN, MOSSY_STONE, STONE_MOTTLE,
+};
 
-/// Width (x) and depth (z) of the footing course, in metres. Same values as the lower
-/// slab in `renderer/models/landmarks/ruins.js`: a hall of 8 by 7 m.
-const FOOTING: (f64, f64) = (8.0, 7.0);
+/// Width and depth of the hall's floor, in metres, and how high it stands: a hall of
+/// 36 ft by 24 ft, a manor's or a small priory's.
+const FLOOR: [f64; 3] = [11.0, 0.14, 7.2];
 
-/// Height of the footing course, in metres: one easy step.
-const FOOTING_HEIGHT: f64 = 0.15;
+/// Thickness of the walls, in metres: 2 ft 4 in of rubble between two faces.
+const WALL: f64 = 0.7;
 
-/// Width and depth of the paved floor, in metres. Same values as the upper slab in
-/// ruins.js.
-const FLOOR: (f64, f64) = (7.0, 6.0);
-
-/// Height of the floor above the ground, in metres: a second step. (ruins.js has 0.4,
-/// knee height, which nobody could walk onto.)
-const FLOOR_HEIGHT: f64 = 0.3;
-
-/// Side of a flagstone, in metres: flags are cut 0.6 to 1 m.
-const FLAG: f64 = 1.0;
-
-/// Width of the joint between flags, in metres: opened by frost and roots.
-const JOINT: f64 = 0.05;
-
-/// How far a flag has sunk or heaved, at most, in metres.
-const HEAVE: f64 = 0.025;
-
-/// Where each pillar stands and how much of it is left: x, z and height in metres. The
-/// first two still carry the lintel. Positions and heights from `stumps` in ruins.js,
-/// with the middle back stump raised to the lintel's other end.
-const PILLARS: [(f64, f64, f64); 5] = [
-  (-2.6, -2.2, 4.6),
-  (0.0, -2.2, 4.6),
-  (2.6, -2.2, 2.1),
-  (-2.6, 2.2, 1.2),
-  (2.6, 2.2, 3.4),
+/// What is left of the back wall, from west to east: where each stretch starts and
+/// ends along x, and how high it still stands, in metres. The doorway is the gap
+/// between the third and the fourth.
+const BACK: [(f64, f64, f64); 5] = [
+  (-5.5, -3.6, 3.4),
+  (-3.6, -1.9, 2.1),
+  (-1.9, -0.9, 3.0),
+  (0.9, 2.6, 3.0),
+  (2.6, 5.0, 1.3),
 ];
 
-/// The least height of pillar that shows from the horizon, in metres: the stumps are
-/// lost against the ground there.
-const SEEN_FROM_AFAR: f64 = 3.0;
+/// What is left of the west wall, from north to south: where each stretch starts and
+/// ends along z, measured from the back wall, and its height, in metres.
+const WEST: [(f64, f64, f64); 2] = [(0.0, 2.4, 2.5), (2.4, 4.6, 0.9)];
 
-/// Radius of a pillar at its foot, in metres. Same value as in ruins.js.
-const PILLAR_FOOT: f64 = 0.48;
+/// The doorway's arch: its radius to the middle of its ring, the height it springs
+/// from, and how many of its stones there were, in metres. A 6 ft doorway under a
+/// round arch.
+const ARCH: (f64, f64, usize) = (1.08, 2.25, 11);
 
-/// Radius of a pillar at 4.6 m, in metres. Same value as in ruins.js.
-const PILLAR_TOP: f64 = 0.42;
+/// How many of the arch's stones still stand, counted from its west springing.
+const STANDING: usize = 7;
 
-/// Height of the tallest pillars, where the taper ends, in metres.
-const PILLAR_FULL: f64 = 4.6;
+/// Depth of an arch stone from its inner face to its outer, in metres.
+const ARCH_RING: f64 = 0.36;
 
-/// Height of one drum of a pillar, in metres: columns were raised in drums a man and a
-/// hoist could set.
-const DRUM: f64 = 0.75;
+/// How many blocks of rubble lie about, and the least and the most a block's side is,
+/// in metres.
+const RUBBLE: (usize, f64, f64) = (26, 0.22, 0.6);
 
-/// How far a drum has shifted off the one below, at most, in metres.
-const DRUM_SLIP: f64 = 0.03;
+/// How many ivy leaves cover the tall stump of wall up close, and a leaf's length
+/// and width in metres.
+const IVY: (usize, f64, f64) = (2_600, 0.09, 0.08);
 
-/// Side of a pillar's square base, in metres. Same value as in ruins.js.
-const BASE_SIDE: f64 = 1.15;
+/// How the stones are dressed: tool marks 12 cm apart and 1.2 cm deep, softened by
+/// weather.
+const DRESSED: (f64, f64) = (0.12, 0.012);
 
-/// Height of a pillar's base, in metres. Same value as in ruins.js.
-const BASE_HEIGHT: f64 = 0.3;
+/// Seed of the stones. Any fixed number serves.
+const SEED: u32 = 4_101;
 
-/// How many sides a pillar has up close.
-const PILLAR_SIDES: usize = 20;
-
-/// Height and depth of the lintel, in metres. Same values as in ruins.js.
-const LINTEL: (f64, f64) = (0.5, 0.9);
-
-/// How far the lintel overhangs the pillars it rests on, in metres.
-const LINTEL_OVERHANG: f64 = 0.5;
-
-/// Where the fallen pillar's first drum lies (x, z) and the turn of the line they fell
-/// along, in radians. From the fallen column in ruins.js.
-const FALLEN: (f64, f64, f64) = (-0.6, 1.2, 0.5);
-
-/// How many drums the fallen pillar broke into.
-const FALLEN_DRUMS: usize = 4;
-
-/// The gap the fallen drums rolled apart by, in metres.
-const FALLEN_GAP: f64 = 0.12;
-
-/// Tumbled blocks: x, z, turn in radians and size in metres. Same values as `blocks` in
-/// ruins.js, less the one where the fallen pillar now lies.
-const BLOCKS: [(f64, f64, f64, f64); 4] = [
-  (1.4, 3.6, 0.3, 0.9),
-  (-1.2, 3.9, 1.1, 0.7),
-  (3.9, 0.4, 0.7, 0.8),
-  (-4.0, -0.6, 0.2, 1.0),
-];
-
-/// A block's height and depth as shares of its size. Same values as in ruins.js.
-const BLOCK_SHAPE: (f64, f64) = (0.6, 0.8);
-
-/// Headstones: x, z and lean in radians. Same values as `plots` in ruins.js.
-const GRAVES: [(f64, f64, f64); 5] = [
-  (-5.2, 1.6, 0.1),
-  (-5.6, -1.2, -0.12),
-  (5.3, 2.4, 0.08),
-  (5.9, -0.4, -0.2),
-  (4.6, -3.4, 0.15),
-];
-
-/// Width, height and thickness of a headstone, in metres: width and thickness as in
-/// ruins.js, height its 0.9 m slab and round top together.
-const HEADSTONE: (f64, f64, f64) = (0.55, 1.15, 0.14);
-
-/// How far a headstone is set into the ground, in metres.
-const HEADSTONE_SET: f64 = 0.15;
-
-/// How many times more a headstone is turned than it leans. Same value as in ruins.js.
-const HEADSTONE_TWIST: f64 = 3.0;
-
-/// How many straight pieces a headstone's round top is cut into up close.
-const HEADSTONE_ARC: usize = 8;
-
-/// Colour of the pillars. Same value as `stone` in ruins.js.
-const PILLAR_STONE: [u8; 3] = [0xb8, 0xb2, 0xa3];
-
-/// Colour of the floor. Same value as the upper slab in ruins.js.
-const FLOOR_STONE: [u8; 3] = [0xa3, 0x9d, 0x8f];
-
-/// Seed of the flags' heave and the drums' slip. Any fixed number serves.
-const SEED: u32 = 5_501;
-
-/// A pillar's radius at a height above the floor.
-fn pillar_radius(height: f64) -> f64 {
-  PILLAR_FOOT + (PILLAR_TOP - PILLAR_FOOT) * (height / PILLAR_FULL).clamp(0.0, 1.0)
-}
-
-/// Adds a run of drums from `from` along `step` (the drum's axis and height), `count`
-/// of them, each slipped a little off the last.
-fn drums(kit: &mut Kit, from: Vec3, step: Vec3, count: usize, first_height: f64, paint: &Paint) {
-  let axis = step.unit_or(Vec3::Y);
-  let sides = kit.sides(PILLAR_SIDES);
-
-  for at in 0..count {
-    let foot = from + step * real(at);
-    let slip = Vec3::new(scatter(foot, SEED), 0.0, scatter(foot, SEED + 1)) * DRUM_SLIP;
-    let low = first_height + step.length() * real(at);
-    let shape = frustum(
-      pillar_radius(low),
-      pillar_radius(low + step.length()),
-      step.length(),
-      sides,
-    )
-    .placed(&Frame::along(axis, foot + slip));
-
-    kit.add(&shape, paint, Shading::Soft);
-  }
-}
-
-/// Builds the ruins.
-pub(super) fn build(detail: Detail) -> Model {
-  let mut kit = Kit::new(detail);
-  let stone = Paint::new(PILLAR_STONE, Surface::Stone).mottled(STONE_MOTTLE);
-  let mossy = rock_paint(MOSSY_STONE);
-  let floor = Paint::new(FLOOR_STONE, Surface::Stone).mottled(STONE_MOTTLE);
-
-  if !kit.is_horizon() {
-    let footing = [FOOTING.0, FOOTING_HEIGHT, FOOTING.1];
-
-    kit.boxed(footing, Vec3::ZERO, &rock_paint(FIELD_STONE));
-  }
-
-  if kit.detail().is_near() {
-    let (across, down) = (whole(FLOOR.0 / FLAG), whole(FLOOR.1 / FLAG));
-
-    for row in 0..down {
-      for column in 0..across {
-        let middle = Vec3::new(
-          (real(column) + 0.5) * FLAG - FLOOR.0 / 2.0,
-          FOOTING_HEIGHT,
-          (real(row) + 0.5) * FLAG - FLOOR.1 / 2.0,
-        );
-        let height = FLOOR_HEIGHT - FOOTING_HEIGHT - HEAVE * (1.0 + scatter(middle, SEED)) / 2.0;
-
-        kit.boxed([FLAG - JOINT, height, FLAG - JOINT], middle, &floor);
-      }
-    }
+/// Adds one stretch of wall along x from `from` to `to`, its middle `south` of the
+/// origin, turned by a quarter if `turned` (then along z, with x and z exchanged).
+fn stretch(kit: &mut Kit, span: (f64, f64), across: f64, tall: f64, turned: bool, seed: u32) {
+  let stone = Paint::new(FIELD_STONE, Surface::Masonry).mottled(STONE_MOTTLE);
+  let (from, to) = span;
+  let middle = (from + to) / 2.0;
+  let (x, z, half_x, half_z) = if turned {
+    (across, middle, WALL / 2.0, (to - from) / 2.0)
   } else {
-    let slab = [FLOOR.0, FLOOR_HEIGHT - FOOTING_HEIGHT, FLOOR.1];
+    (middle, across, (to - from) / 2.0, WALL / 2.0)
+  };
 
-    kit.boxed(slab, Vec3::Y * FOOTING_HEIGHT, &floor);
-  }
-
-  for (x, z, height) in PILLARS {
-    let foot = Vec3::new(x, FLOOR_HEIGHT, z);
-
-    // From the horizon only the pillars that stand above the rest still show.
-    if kit.is_horizon() && height < SEEN_FROM_AFAR {
-      continue;
-    }
-
-    if kit.is_close() {
-      let count = whole(height / DRUM).max(1);
-
-      kit.boxed([BASE_SIDE, BASE_HEIGHT, BASE_SIDE], foot, &mossy);
-      drums(
-        &mut kit,
-        foot,
-        Vec3::Y * (height / real(count)),
-        count,
-        0.0,
-        &stone,
-      );
-    } else {
-      kit.drum(
-        (PILLAR_FOOT, pillar_radius(height)),
-        height,
-        foot,
-        PILLAR_SIDES,
-        &stone,
-      );
-    }
-
-    kit.collide(Collider::rect(
-      x,
-      z,
-      BASE_SIDE / 2.0,
-      BASE_SIDE / 2.0,
-      FLOOR_HEIGHT + height,
-    ));
-  }
-
-  let ((left, back, top), (right, ..)) = (PILLARS[0], PILLARS[1]);
-  let lintel = [right - left + LINTEL_OVERHANG * 2.0, LINTEL.0, LINTEL.1];
-
-  kit.boxed(
-    lintel,
-    Vec3::new((left + right) / 2.0, FLOOR_HEIGHT + top, back),
-    &stone,
-  );
+  kit.collide(Collider::rect(x, z, half_x, half_z, tall));
 
   if kit.is_horizon() {
+    kit.boxed(
+      [half_x * 2.0, tall, half_z * 2.0],
+      Vec3::new(x, 0.0, z),
+      &stone,
+    );
+
+    return;
+  }
+
+  kit.coursed(
+    &Coursing {
+      length: to - from,
+      base: 0.0,
+      height: tall,
+      thickness: WALL,
+      course: 0.24,
+      stone: 0.46,
+      loops: false,
+      segments: 1,
+    },
+    move |point| {
+      if turned {
+        // A quarter turn: the run's length along +z, its thickness along -x.
+        Vec3::new(across - point.z, point.y, from + point.x)
+      } else {
+        Vec3::new(from + point.x, point.y, across + point.z)
+      }
+    },
+    &stone,
+    seed,
+  );
+}
+
+/// Builds the ruins: the back wall along the north, the doorway in it facing south.
+pub(super) fn build(detail: Detail) -> Model {
+  let mut kit = Kit::new(detail);
+  let north = -FLOOR[2] / 2.0 + WALL / 2.0;
+  let mossy = Paint::new(MOSSY_STONE, Surface::Stone).mottled(STONE_MOTTLE * 1.5);
+  let grey = Paint::new(GREY_STONE, Surface::Stone).mottled(STONE_MOTTLE);
+  let mut chance = Chance::new(SEED, 0);
+
+  // The floor: what is left of the flags, sunk and mossed over.
+  kit.hewn_at(FLOOR, Vec3::ZERO, (0.6, 0.03), &mossy, SEED);
+
+  if kit.is_horizon() {
+    // The wall's stumps as three blocks and the west wall as one.
+    for (span, tall) in [((-5.5, -0.9), 2.9), ((0.9, 2.6), 3.0), ((2.6, 5.0), 1.3)] {
+      stretch(&mut kit, span, north, tall, false, SEED);
+    }
+
+    stretch(
+      &mut kit,
+      (north, north + 4.6),
+      -FLOOR[0] / 2.0 + WALL / 2.0,
+      2.0,
+      true,
+      SEED,
+    );
+
     return kit.finish();
   }
 
-  // The fallen pillar: its drums lie on the floor where they rolled.
-  let (x, z, turn) = FALLEN;
-  let along = Vec3::X.turned_y(turn);
-  let start = Vec3::new(x, FLOOR_HEIGHT + PILLAR_FOOT, z);
-
-  drums(
-    &mut kit,
-    start,
-    along * (DRUM + FALLEN_GAP),
-    FALLEN_DRUMS,
-    DRUM,
-    &stone,
-  );
-  kit.collide(Collider {
-    // A collider's length runs along its own z; a quarter turn more lays it along the drums.
-    turn: turn + FRAC_PI_2,
-    ..Collider::rect(
-      (start + along * ((DRUM + FALLEN_GAP) * real(FALLEN_DRUMS) / 2.0)).x,
-      (start + along * ((DRUM + FALLEN_GAP) * real(FALLEN_DRUMS) / 2.0)).z,
-      PILLAR_FOOT,
-      (DRUM + FALLEN_GAP) * real(FALLEN_DRUMS) / 2.0,
-      FLOOR_HEIGHT + PILLAR_FOOT * 2.0,
-    )
-  });
-
-  for (x, z, turn, size) in BLOCKS {
-    let shape = block(size, size * BLOCK_SHAPE.0, size * BLOCK_SHAPE.1)
-      .placed(&Frame::IDENTITY.turned_y(turn).moved(Vec3::new(x, 0.0, z)));
-
-    kit.add(&shape, &mossy, Shading::Flat);
-    kit.collide(Collider::round(x, z, size / 2.0, size * BLOCK_SHAPE.0));
+  for (number, (from, to, tall)) in BACK.into_iter().enumerate() {
+    stretch(
+      &mut kit,
+      (from, to),
+      north,
+      tall,
+      false,
+      SEED + 1 + u32::try_from(number).unwrap_or(0),
+    );
   }
 
-  let (width, height, thickness) = HEADSTONE;
-  let arc = kit.detail().bands(HEADSTONE_ARC);
-  let mut outline = vec![
-    (-width / 2.0, -HEADSTONE_SET),
-    (width / 2.0, -HEADSTONE_SET),
-  ];
-
-  for step in 0..=arc {
-    let angle = PI * real(step) / real(arc);
-
-    outline.push((
-      angle.cos() * width / 2.0,
-      height - width / 2.0 + angle.sin() * width / 2.0,
-    ));
+  for (number, (from, to, tall)) in WEST.into_iter().enumerate() {
+    stretch(
+      &mut kit,
+      (north + WALL / 2.0 + from, north + WALL / 2.0 + to),
+      -FLOOR[0] / 2.0 + WALL / 2.0,
+      tall,
+      true,
+      SEED + 10 + u32::try_from(number).unwrap_or(0),
+    );
   }
 
-  for (x, z, lean) in GRAVES {
+  // The arch: its stones stand from the west springing up over the crown; the rest
+  // lie where they fell.
+  let (radius, spring, stones) = ARCH;
+  let step = PI / real(stones);
+  let block = [radius * step * 0.96, ARCH_RING, WALL * 0.95];
+
+  for stone in 0..STANDING {
+    let angle = PI - step * (real(stone) + 0.5);
     let frame = Frame::IDENTITY
-      .turned_about(Vec3::Z, lean)
-      .turned_y(lean * HEADSTONE_TWIST)
-      .moved(Vec3::new(x, 0.0, z));
-    let slab = prism(
-      &outline,
-      Vec3::Z * (-thickness / 2.0),
-      Vec3::Z * (thickness / 2.0),
-      Vec3::Y,
-    );
+      .moved(Vec3::Y * (-ARCH_RING / 2.0))
+      .turned_about(Vec3::Z, angle - FRAC_PI_2)
+      .moved(Vec3::new(
+        radius * angle.cos(),
+        spring + radius * angle.sin(),
+        north,
+      ));
 
-    kit.add(
-      &slab.placed(&frame),
-      &rock_paint(FIELD_STONE),
-      Shading::Flat,
+    kit.hewn(
+      block,
+      &frame,
+      DRESSED,
+      &grey.toned(chance.tone(0.1)),
+      chance.seed(),
     );
-    kit.collide(Collider::rect(x, z, width / 2.0, thickness, height));
   }
 
+  for fallen in 0..stones - STANDING {
+    let frame = Frame::IDENTITY
+      .turned_about(Vec3::X, chance.about(0.5))
+      .turned_y(chance.angle())
+      .moved(Vec3::new(
+        0.5 + chance.unit() * 1.6,
+        FLOOR[1] - 0.04,
+        north + 0.7 + chance.unit() * 1.6 + 0.3 * real(fallen),
+      ));
+
+    kit.hewn(
+      block,
+      &frame,
+      DRESSED,
+      &grey.toned(chance.tone(0.1)),
+      chance.seed(),
+    );
+  }
+
+  // Rubble and ivy are kept at every level but the horizon: the fallen stones are a
+  // fifth of what the floor shows, and the ivy an eighth of the back wall's face.
+
+  // Rubble: the walls' stones, lying about the floor, thickest under the walls.
+  for _ in 0..RUBBLE.0 {
+    let side = chance.between(RUBBLE.1, RUBBLE.2);
+    let near_wall = chance.unit().powi(2);
+    let frame = Frame::IDENTITY
+      .turned_about(Vec3::Z, chance.about(0.4))
+      .turned_y(chance.angle())
+      .moved(Vec3::new(
+        chance.about(FLOOR[0] / 2.0 - 0.6),
+        FLOOR[1] - side * 0.15,
+        north + WALL + near_wall * (FLOOR[2] - WALL * 2.0),
+      ));
+
+    kit.hewn(
+      [
+        side,
+        side * chance.between(0.5, 0.8),
+        side * chance.between(0.6, 1.0),
+      ],
+      &frame,
+      DRESSED,
+      &mossy.toned(chance.tone(0.15)),
+      chance.seed(),
+    );
+  }
+
+  // Ivy over the tall stump at the west end: stems up the face, then the leaves.
+  let (from, to, tall) = BACK[0];
+  let face = north + WALL / 2.0 + 0.02;
+  let stem = Paint::new(DARK_TIMBER, Surface::Bark);
+
+  for strand in 0..5 {
+    let x = from + 0.3 + (to - from - 0.6) * real(strand) / 4.0;
+
+    kit.rod(
+      (Vec3::new(x, 0.0, face), 0.022),
+      (
+        Vec3::new(x + chance.about(0.4), tall * chance.between(0.7, 1.0), face),
+        0.008,
+      ),
+      THIN_SIDES,
+      &stem,
+    );
+  }
+
+  kit.leaves_up_to(
+    IVY.0,
+    (IVY.1, IVY.2),
+    0.16,
+    |chance| {
+      // Thickest low down and toward the corner, thinning upward.
+      let up = chance.unit().powf(1.5) * tall * 1.02;
+
+      (
+        Vec3::new(chance.between(from, to), up, face + chance.unit() * 0.05),
+        Vec3::new(chance.about(0.3), 0.3, 1.0),
+      )
+    },
+    &Paint::new(HEDGE_GREEN, Surface::Leaf).blown(Wind::Even(0.2)),
+    SEED,
+  );
   kit.finish()
 }

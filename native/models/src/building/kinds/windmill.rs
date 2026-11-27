@@ -55,10 +55,11 @@ pub(in super::super) fn windmill(style: &BuildingStyle) -> BuildingPlan {
   for storey in 0..STOREYS.len() {
     plan.whole_storey(
       storey,
-      if storey == 1 {
-        RoomUse::MillRoom
-      } else {
-        RoomUse::TowerFloor
+      match storey {
+        0 => RoomUse::Store,
+        1 => RoomUse::MillRoom,
+        2 => RoomUse::Granary,
+        _ => RoomUse::TowerFloor,
       },
     );
 

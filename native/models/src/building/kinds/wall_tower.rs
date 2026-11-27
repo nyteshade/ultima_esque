@@ -61,10 +61,10 @@ pub(in super::super) fn wall_tower(capped: bool, style: &BuildingStyle) -> Build
   for storey in 0..STOREYS.len() {
     plan.whole_storey(
       storey,
-      if storey == 0 {
-        RoomUse::GuardRoom
-      } else {
-        RoomUse::TowerFloor
+      match storey {
+        0 => RoomUse::GuardRoom,
+        1 => RoomUse::Store,
+        _ => RoomUse::TowerFloor,
       },
     );
 

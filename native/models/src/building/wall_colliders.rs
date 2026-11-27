@@ -3,12 +3,15 @@
 
 use std::f64::consts::TAU;
 
+use crate::math::Vec3;
 use crate::model::{Collider, ColliderShape};
 use crate::number::{nearest, real};
 
 use super::building_plan::BuildingPlan;
+use super::door::{DOOR_FRAME, DOOR_STOP};
+use super::door_mesh::FRAME_DEPTH;
 use super::footprint::Footprint;
-use super::opening::{Opening, WallRef};
+use super::opening::{Fill, Opening, WallRef};
 use super::partition::{Axis, PARTITION_THICKNESS};
 use super::wall_side::WallSide;
 
@@ -54,7 +57,8 @@ impl BuildingPlan {
   }
 
   /// Every wall of one storey as collision outlines: the outside walls and the inside
-  /// ones, each broken where a doorway goes through it. A walker's own radius is not
+  /// ones, each broken where a doorway goes through it, and the jambs of every door
+  /// frame. A walker's own radius is not
   /// added; whoever tests against these adds it.
   #[must_use]
   pub fn wall_colliders(&self, storey: usize) -> Vec<Collider> {
@@ -132,12 +136,19 @@ impl BuildingPlan {
 
           for piece in 0..pieces {
             let angle = from + arc * (real(piece) + 0.5);
+            // A straight piece reaches the outside face at the ends it shares with its
+            // neighbours, so the wall has no notch there. At an end of the run, which
+            // is the side of a doorway, it reaches only the inside face, so that it
+            // nowhere crosses the doorway's side into the way through.
+            let reach =
+              |at_end: bool| (if at_end { outside - wall } else { outside }) * (arc / 2.0).tan();
+            let (back, on) = (reach(piece == 0), reach(piece + 1 == pieces));
+            let shift = (on - back) / 2.0;
 
-            // Half the width reaches the outside face at the piece's ends.
             rect(
-              middle * angle.sin(),
-              middle * angle.cos(),
-              outside * (arc / 2.0).tan(),
+              middle * angle.sin() + shift * angle.cos(),
+              middle * angle.cos() - shift * angle.sin(),
+              (back + on) / 2.0,
               wall / 2.0,
               angle,
             );
@@ -160,6 +171,51 @@ impl BuildingPlan {
           Axis::AlongX => rect(along, partition.at, half, PARTITION_THICKNESS / 2.0, 0.0),
           Axis::AlongZ => rect(partition.at, along, PARTITION_THICKNESS / 2.0, half, 0.0),
         }
+      }
+    }
+
+    colliders.extend(self.jamb_colliders(storey));
+    colliders
+  }
+
+  /// The door frames of one storey as collision outlines: in each doorway that has a
+  /// door, each jamb of the frame with the stop the leaf shuts against, as deep as the
+  /// frame is. The wall's own outlines stop at the structural opening; these narrow the
+  /// way through to what is drawn, [`DoorSize::passage_width`].
+  ///
+  /// [`DoorSize::passage_width`]: super::door::DoorSize::passage_width
+  fn jamb_colliders(&self, storey: usize) -> Vec<Collider> {
+    let mut colliders = Vec::new();
+    let (base, height) = (
+      self.floor_level(storey),
+      self.storeys.get(storey).copied().unwrap_or(0.0),
+    );
+    let jamb = DOOR_FRAME + DOOR_STOP;
+
+    for opening in &self.openings {
+      if opening.storey != storey || !matches!(opening.fill, Fill::Door(_)) {
+        continue;
+      }
+
+      let Some(frame) = self.opening_frame(opening) else {
+        continue;
+      };
+
+      for side in [-1.0, 1.0] {
+        let middle = frame.point(Vec3::X * (side * (opening.width / 2.0 - jamb / 2.0)));
+
+        colliders.push(Collider {
+          x: middle.x,
+          z: middle.z,
+          // The turn that carries an outline's own x to the way the wall runs.
+          turn: (-frame.x.z).atan2(frame.x.x),
+          shape: ColliderShape::Rect {
+            half_width: jamb / 2.0,
+            half_depth: FRAME_DEPTH / 2.0,
+          },
+          base,
+          height: height.min(opening.height),
+        });
       }
     }
 

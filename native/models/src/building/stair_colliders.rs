@@ -4,7 +4,8 @@ use crate::model::{Collider, ColliderShape};
 use crate::number::{nearest, real};
 
 use super::building_plan::BuildingPlan;
-use super::stair::{STAIR_WIDTH, STEP_GOING, Stair};
+use super::climb::ClimbKind;
+use super::stair::STAIR_WIDTH;
 use super::stairwell::Stairwell;
 use super::wall_side::WallSide;
 
@@ -87,11 +88,18 @@ impl BuildingPlan {
       }
     }
 
-    for flight in self.spiral_flights() {
-      if flight.storey == storey {
-        let sweep = flight.step_angle * real(flight.steps);
-
-        self.stair_arc(storey, flight.start, flight.start + sweep, &mut colliders);
+    // A winding flight's treads are slabs let into the wall, open beneath: each blocks
+    // from its own underside up, so that what is low enough stands under the higher
+    // ones, and a walker passes under those above its head.
+    for climb in self.climbs() {
+      if climb.kind == ClimbKind::Spiral && climb.from_storey == storey {
+        colliders.extend(climb.treads);
+        colliders.extend(
+          climb
+            .guards
+            .into_iter()
+            .filter(|guard| guard.base < base + height),
+        );
       }
     }
 
@@ -104,24 +112,20 @@ impl BuildingPlan {
   pub fn stair_feet(&self, storey: usize) -> Vec<(f64, f64)> {
     let mut feet = Vec::new();
 
-    for stair in &self.stairs {
-      if let Stair::Straight {
-        from_storey,
-        foot_x,
-        foot_z,
-        toward,
-      } = *stair
-        && from_storey == storey
-      {
-        let back = toward.outward() * -LANDING;
+    for flight in self.flights() {
+      if flight.from_storey == storey {
+        let back = flight.toward.outward() * -LANDING;
 
-        feet.push((foot_x + back.x, foot_z + back.z));
+        feet.push((flight.foot_x + back.x, flight.foot_z + back.z));
       }
     }
 
     for flight in self.spiral_flights() {
       if flight.storey == storey {
-        feet.push(self.beside_stair(storey, flight.start));
+        // On the ring the treads are walked along, a landing before the first tread.
+        let (at, walked) = (flight.start - flight.landing_angle(), flight.walked());
+
+        feet.push((walked * at.sin(), walked * at.cos()));
       }
     }
 
@@ -134,61 +138,35 @@ impl BuildingPlan {
   pub fn stair_heads(&self, storey: usize) -> Vec<(f64, f64)> {
     let mut heads = Vec::new();
 
-    for stair in &self.stairs {
-      if let Stair::Straight {
-        from_storey,
-        foot_x,
-        foot_z,
-        toward,
-      } = *stair
-        && from_storey + 1 == storey
-      {
-        let (steps, _) = self.steps_of(from_storey);
-        let on = toward.outward() * (real(steps) * STEP_GOING + LANDING);
+    for flight in self.flights() {
+      if flight.from_storey + 1 == storey {
+        let on = flight.toward.outward() * (flight.run + LANDING);
 
-        heads.push((foot_x + on.x, foot_z + on.z));
+        heads.push((flight.foot_x + on.x, flight.foot_z + on.z));
       }
     }
 
     for flight in self.spiral_flights() {
       if flight.storey + 1 == storey {
-        let end = flight.start + flight.step_angle * real(flight.steps);
+        // On the ring, a landing past the last tread: clear of the hole, and before the
+        // first tread of the flight that goes on up.
+        let (at, walked) = (flight.end() + flight.landing_angle(), flight.walked());
 
-        // Where another flight goes on up from here, a walker steps off sideways toward
-        // the middle of the floor; at the top floor they walk on round, clear of the hole.
-        if storey + 1 < self.storeys.len() {
-          heads.push(self.beside_stair(storey, end));
-        } else {
-          let walked = self.storey_radius(storey) - self.wall_thickness - STAIR_WIDTH / 2.0;
-          let on = end + (LANDING + STAIR_WIDTH / 2.0) / walked;
-
-          heads.push((walked * on.sin(), walked * on.cos()));
-        }
+        heads.push((walked * at.sin(), walked * at.cos()));
       }
     }
 
     heads
   }
 
-  /// The point on a round tower's floor just inside its wall-hugging stair at `angle`:
-  /// where a walker steps sideways onto or off a tread.
-  fn beside_stair(&self, storey: usize, angle: f64) -> (f64, f64) {
-    let reach = self.storey_radius(storey) - self.wall_thickness - STAIR_WIDTH - LANDING;
-
-    (reach * angle.sin(), reach * angle.cos())
-  }
-
   /// The wall a straight flight on this storey runs toward, if there is one: a room is
   /// furnished round it.
   #[must_use]
   pub fn flight_toward(&self, storey: usize) -> Option<WallSide> {
-    self.stairs.iter().find_map(|stair| match *stair {
-      Stair::Straight {
-        from_storey,
-        toward,
-        ..
-      } if from_storey == storey => Some(toward),
-      _ => None,
-    })
+    self
+      .flights()
+      .into_iter()
+      .find(|flight| flight.from_storey == storey)
+      .map(|flight| flight.toward)
   }
 }

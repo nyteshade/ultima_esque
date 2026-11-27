@@ -1,28 +1,20 @@
 //! Trees and deadwood: broadleaves grown as a skeleton of limbs in bark under leaves,
 //! conifers, palms, a dead tree, a fallen log, a stump and toadstools.
 
+mod before_horizon;
 mod broadleaf;
 mod chance;
 mod conifer;
-mod conifer_tiers;
-mod crown_mass;
-mod cut_face;
-mod dead_tree;
+mod deadwood;
 mod dispatch;
 mod fit;
-mod foliage;
-mod habit;
 mod leaf;
 mod limb;
-mod log;
-mod needles;
 mod palette;
 mod palm;
 mod sizes;
-mod skeleton;
-mod stump;
-mod toadstools;
-mod wood;
+mod timber;
+mod toadstool;
 
 pub(super) use dispatch::build;
 pub(super) use sizes::size;

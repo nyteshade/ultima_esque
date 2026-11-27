@@ -7,7 +7,7 @@ use crate::support::assert_sound;
 /// Every small prop, with the radius the game's collision takes it for at scale 1 (the
 /// `GIRTH` table of `renderer/prop-colliders.js`), or `None` for one that is walked
 /// through.
-const GROUND: [(PropSpecies, Option<f64>); 17] = [
+pub(crate) const GROUND: [(PropSpecies, Option<f64>); 17] = [
   (PropSpecies::FernA, None),
   (PropSpecies::CactusA, Some(0.3)),
   (PropSpecies::KelpA, None),
@@ -36,8 +36,10 @@ const GRASSES: [PropSpecies; 5] = [
   PropSpecies::WheatA,
 ];
 
-/// The most triangles a grass may have up close, so a meadow of them can be drawn.
-const MOST_GRASS_TRIANGLES: usize = 300;
+/// The most triangles a grass may have up close, so a meadow of them can be drawn: the
+/// second pass's budget for the props that stand in thousands (300 in the first pass,
+/// when a tuft was a dozen blades).
+const MOST_GRASS_TRIANGLES: usize = 1_500;
 
 /// The most triangles a stand-in for the horizon may have.
 const MOST_HORIZON_TRIANGLES: usize = 60;
@@ -47,7 +49,7 @@ const MOST_HORIZON_TRIANGLES: usize = 60;
 const HEIGHT_TOLERANCE: f64 = 0.11;
 
 /// One individual of a species at one level, at the stock quality.
-fn built(species: PropSpecies, variant: u32, lod: Lod) -> Model {
+pub(crate) fn built(species: PropSpecies, variant: u32, lod: Lod) -> Model {
   Prop { species, variant }.model(Detail::stock(lod))
 }
 

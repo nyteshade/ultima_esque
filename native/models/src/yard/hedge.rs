@@ -1,52 +1,69 @@
-//! A clipped hedge.
-
-use world::rng::Mulberry32;
+//! A clipped hedge: a dense mass of leaves over a dark body of twigs, on bare stems.
 
 use crate::detail::Detail;
-use crate::math::Vec3;
+use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface, Wind};
 use crate::model::{Collider, Model};
-use crate::number::{real, whole};
-use crate::shape::{Lattice, quad_sheet, scatter};
+use crate::number::{nearest, real, whole};
 
-use crate::landmark::kit::Kit;
-use crate::landmark::palette::HEDGE_GREEN;
+use crate::landmark::kit::{Kit, THIN_SIDES, hewn_cells};
+use crate::landmark::palette::{DARK_TIMBER, HEDGE_GREEN};
 
-/// Height of the hedge, in metres. Same value as in
-/// `renderer/interiors/yard/hedge.js` (a 1.0 m body under a 0.22 m cap): chest height,
-/// to see over and not step over.
+/// Height of the hedge, in metres. Same value as in `renderer/interiors/yard/hedge.js`
+/// (a 1.2 m body): chest high, the height a hedge is laid and trimmed to.
 const HEIGHT: f64 = 1.2;
 
-/// How far apart the hedge's surface is given a point, up close, in metres: each can
-/// then be clipped a little unevenly.
-const GRAIN: f64 = 0.4;
+/// How far the dark body of twigs lies inside the clipped face, in metres: the depth
+/// of one season's leaves.
+const INSIDE: f64 = 0.035;
 
-/// How far a point of the surface is clipped back from true, at most, in metres.
-const UNEVEN: f64 = 0.07;
+/// How far apart the body's surface is given a point, up close, in metres, and how
+/// far each is clipped in or out of true: shears never leave a plane.
+const CLIPPED: (f64, f64) = (0.3, 0.05);
 
-/// How far the top edges are rounded in, in metres: shears do not leave an arris.
-const ROUNDING: f64 = 0.12;
+/// How far above the ground the leaves begin, in metres: the foot of a hedge is bare
+/// stems, grazed and shaded out.
+const BARE: f64 = 0.16;
 
-/// How many leaves stand proud of each square metre of the hedge's faces, up close.
-const LEAVES_PER_SQUARE_METRE: f64 = 22.0;
+/// How far in from the top's long edges the hedge drawn as one block is rounded off,
+/// in metres: the shoulder where the leaves of the top and of the side meet, turned
+/// half up and half out, about the depth of the leaves and twigs the shears leave.
+const SHOULDER: f64 = 0.15;
 
-/// The most leaves any one hedge is given up close: a long hedge is still a hedge.
-const MOST_LEAVES: usize = 1_600;
+/// How much of the bare foot is left open where the hedge is drawn as one block,
+/// as a share: the stems fill the rest.
+const FOOT_SHOWN: f64 = 0.75;
 
-/// How near a face a point of the grid must be to count as on it, in metres: far under
-/// the grid's spacing.
-const SURFACE_SLACK: f64 = 1e-6;
+/// How far apart the stems stand, in metres, and their radius: hawthorn planted nine
+/// inches apart in a staggered double row.
+const STEMS: (f64, f64) = (0.23, 0.014);
 
-/// The most a face is clipped back, as a share of half the hedge's size that way, so a
-/// thin hedge keeps some thickness.
-const MOST_CLIP_SHARE: f64 = 0.5;
+/// How many leaves cover each square metre of the hedge's faces, up close: each 7 cm
+/// by 4.5 cm leaf covers 16 cm², and they overlap about half.
+const LEAVES_PER_SQUARE_METRE: f64 = 330.0;
 
-/// Side of one leaf, in metres: a privet or box sprig seen as one blade.
-const LEAF: f64 = 0.07;
+/// The most leaves any one hedge is given up close: a field's whole hedge is still
+/// one model.
+const MOST_LEAVES: usize = 26_000;
+
+/// Length and width of one leaf, in metres: a sprig of hawthorn or privet seen as
+/// one blade.
+const LEAF: (f64, f64) = (0.07, 0.045);
+
+/// The longest a leaf is drawn from across a field, in metres: longer, and the
+/// hedge's clipped face would bristle.
+const LARGEST_LEAF: f64 = 0.12;
 
 /// How much darker the foot of the hedge is than its top, 0–1. Same value as `shade`
 /// in hedge.js.
 const SHADE: f64 = 0.35;
+
+/// How much darker the body of twigs inside is than the leaves, as a factor.
+const INNER_TONE: f64 = 0.55;
+
+/// How bright the hedge drawn as one block is, against its body colour: what the
+/// leaves and the shadow between them come to together.
+const BLOCK_TONE: f64 = 0.68;
 
 /// How much of the wind the outer leaves take, 0–1: a clipped hedge only shivers.
 const LEAF_WIND: f64 = 0.25;
@@ -57,16 +74,7 @@ const NEW_GROWTH: [u8; 3] = [0x4f, 0x7d, 0x3c];
 /// Seed of the leaves and the clipping. Any fixed number serves.
 const SEED: u32 = 9_011;
 
-/// Evenly spaced breakpoints from `-half` to `half`, about `grain` apart.
-fn breaks(half: f64, grain: f64) -> Vec<f64> {
-  let cells = whole((half * 2.0 / grain).ceil()).max(1);
-
-  (0..=cells)
-    .map(|at| half * (2.0 * real(at) / real(cells) - 1.0))
-    .collect()
-}
-
-/// Builds a hedge `width` by `depth` metres.
+/// Builds a hedge `width` metres along x and `depth` metres along z.
 pub(super) fn build(width: f64, depth: f64, detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
   let body = Paint::new(HEDGE_GREEN, Surface::Leaf).shaded(SHADE);
@@ -75,112 +83,119 @@ pub(super) fn build(width: f64, depth: f64, detail: Detail) -> Model {
   kit.collide(Collider::rect(0.0, 0.0, half_width, half_depth, HEIGHT));
 
   if !kit.is_close() {
-    kit.boxed([width, HEIGHT, depth], Vec3::ZERO, &body);
+    // The bare foot shows the land through it; the block of leaves starts above
+    // most of it.
+    let foot = BARE * FOOT_SHOWN;
+
+    // The block is painted the mean of the lit leaves and the dark between them, its
+    // long top edges taken off where the leaves of the top and of the sides meet and
+    // face both ways, as a box's sharp edge does not.
+    kit.bank(
+      [width, HEIGHT - foot, depth],
+      Vec3::Y * foot,
+      (
+        (
+          SHOULDER.min(half_depth / 2.0),
+          SHOULDER.min(half_depth / 2.0),
+        ),
+        0.0,
+      ),
+      &body.toned(BLOCK_TONE),
+    );
 
     return kit.finish();
   }
 
-  let grain = GRAIN * detail.spread().sqrt();
-  let heights = breaks(HEIGHT / 2.0, grain)
-    .iter()
-    .map(|y| y + HEIGHT / 2.0)
-    .collect::<Vec<_>>();
-  let mut lattice = Lattice::new(
-    &breaks(half_width, grain),
-    &heights,
-    &breaks(half_depth, grain),
+  // The body of twigs: a block a leaf's depth inside the clipped faces, each point
+  // of it clipped a little in or out, and drawn in by as much as it is clipped out, so
+  // that the twigs never stand proud of the leaves that grow on them. Where they did,
+  // the body hid leaves wherever a corner of its coarse cutting fell, more at one
+  // level than the next.
+  let inside = INSIDE.min(half_depth / 2.0).min(half_width / 2.0);
+  let clipped = CLIPPED.1.min(inside);
+  let under = inside + clipped;
+  let size = [
+    width - 2.0 * under,
+    HEIGHT - BARE - under,
+    depth - 2.0 * under,
+  ];
+  let grain = kit.grain(CLIPPED.0);
+  let cells = size.map(|side| whole((side / grain).ceil()));
+
+  kit.place(
+    hewn_cells(size, cells, clipped, SEED),
+    &Frame::at(Vec3::Y * BARE),
+    &body.toned(INNER_TONE),
+    Shading::Round,
   );
 
-  lattice.fill(
-    (-half_width, half_width),
-    (0.0, HEIGHT),
-    (-half_depth, half_depth),
-  );
+  if kit.is_near() {
+    let stems = whole(width / STEMS.0).max(1);
+    let wood = Paint::new(DARK_TIMBER, Surface::Bark);
 
-  let skin = lattice.skin(|x, y, z| {
-    let point = Vec3::new(x, y, z);
+    for stem in 0..stems {
+      let x = width * ((real(stem) + 0.5) / real(stems) - 0.5);
+      let z = if stem % 2 == 0 { -1.0 } else { 1.0 } * half_depth * 0.35;
 
-    if y <= 0.0 {
-      return point;
+      kit.rod(
+        (Vec3::new(x, 0.0, z), STEMS.1 * 1.3),
+        (Vec3::new(x, BARE + 0.1, z * 0.6), STEMS.1),
+        THIN_SIDES,
+        &wood,
+      );
     }
-
-    // Clip every point back a little and round the top edges in, never outward: the
-    // hedge stays inside the size it was asked for.
-    let on_top = y >= HEIGHT - SURFACE_SLACK;
-    let clip = |seed: u32| UNEVEN * (1.0 + scatter(point, seed)) / 2.0;
-    let rounding = if on_top { ROUNDING } else { 0.0 };
-    let pull = |part: f64, half: f64| {
-      if part.abs() >= half - SURFACE_SLACK {
-        part - part.signum() * (clip(SEED) + rounding).min(half * MOST_CLIP_SHARE)
-      } else {
-        part
-      }
-    };
-    let on_side = x.abs() >= half_width - SURFACE_SLACK || z.abs() >= half_depth - SURFACE_SLACK;
-    let drop = if on_top {
-      clip(SEED + 1) + if on_side { ROUNDING / 2.0 } else { 0.0 }
-    } else {
-      0.0
-    };
-
-    Vec3::new(pull(x, half_width), y - drop, pull(z, half_depth))
-  });
-
-  kit.add(&skin.shape_of(|_| true), &body, Shading::Round);
-
-  let faces = 2.0 * HEIGHT * (width + depth) + width * depth;
-  let leaves = detail.count(whole(faces * LEAVES_PER_SQUARE_METRE).min(MOST_LEAVES));
-  let leaf = Paint::new(NEW_GROWTH, Surface::Leaf).blown(Wind::Even(LEAF_WIND));
-  let size = LEAF * detail.spread().sqrt();
-  let mut rng = Mulberry32::new(SEED);
-
-  for _ in 0..leaves {
-    // A point on the top or on one of the four sides, in proportion to their areas.
-    let pick = rng.next_f64() * faces;
-    let (along, up) = (rng.next_f64() * 2.0 - 1.0, rng.next_f64());
-    let inset = UNEVEN / 2.0;
-    let (at, out) = if pick < width * depth {
-      (
-        Vec3::new(
-          along * (half_width - inset),
-          HEIGHT - inset,
-          (up * 2.0 - 1.0) * (half_depth - inset),
-        ),
-        Vec3::Y,
-      )
-    } else if pick < width * depth + 2.0 * HEIGHT * width {
-      let side = if rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
-
-      (
-        Vec3::new(
-          along * (half_width - inset),
-          up * (HEIGHT - inset),
-          side * (half_depth - inset),
-        ),
-        Vec3::Z * side,
-      )
-    } else {
-      let side = if rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
-
-      (
-        Vec3::new(
-          side * (half_width - inset),
-          up * (HEIGHT - inset),
-          along * (half_depth - inset),
-        ),
-        Vec3::X * side,
-      )
-    };
-    let across = out
-      .any_square()
-      .turned_about(out, rng.next_f64() * std::f64::consts::PI)
-      * size;
-
-    kit.sheet(
-      &quad_sheet(at, across, out * size + across.cross(out) * (size / 2.0)),
-      &leaf,
-    );
   }
 
+  // The leaves: scattered over the top, the two long faces and the ends, in
+  // proportion to their areas.
+  let tall = HEIGHT - BARE;
+  let areas = [
+    width * depth,
+    width * tall,
+    width * tall,
+    depth * tall,
+    depth * tall,
+  ];
+  let total: f64 = areas.iter().sum();
+  let leaves = nearest(total * LEAVES_PER_SQUARE_METRE).min(MOST_LEAVES);
+  let leaf = Paint::new(NEW_GROWTH, Surface::Leaf)
+    .shaded(SHADE)
+    .blown(Wind::Even(LEAF_WIND));
+
+  kit.leaves_up_to(
+    leaves,
+    LEAF,
+    LARGEST_LEAF,
+    |chance| {
+      let mut pick = chance.unit() * total;
+      let mut face = 0;
+
+      for (number, area) in areas.iter().enumerate() {
+        face = number;
+
+        if pick < *area {
+          break;
+        }
+
+        pick -= area;
+      }
+
+      let (along, across, up) = (
+        chance.about(half_width),
+        chance.about(half_depth),
+        BARE + chance.unit() * tall,
+      );
+
+      match face {
+        0 => (Vec3::new(along, HEIGHT - INSIDE / 2.0, across), Vec3::Y),
+        1 => (Vec3::new(along, up, half_depth - INSIDE / 2.0), Vec3::Z),
+        2 => (Vec3::new(along, up, -half_depth + INSIDE / 2.0), -Vec3::Z),
+        3 => (Vec3::new(half_width - INSIDE / 2.0, up, across), Vec3::X),
+        _ => (Vec3::new(-half_width + INSIDE / 2.0, up, across), -Vec3::X),
+      }
+    },
+    &leaf,
+    SEED,
+  );
   kit.finish()
 }

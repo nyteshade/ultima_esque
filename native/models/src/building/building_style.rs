@@ -220,7 +220,7 @@ impl BuildingStyle {
 }
 
 /// Thickness of a rubble stone house wall, in metres: 18 inches.
-const STONE_HOUSE_WALL: f64 = 0.45;
+pub(super) const STONE_HOUSE_WALL: f64 = 0.45;
 
 /// Thickness of a mud-brick wall, in metres: a brick and a half.
 const MUD_BRICK_WALL: f64 = 0.4;

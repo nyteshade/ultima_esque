@@ -35,11 +35,19 @@ pub enum BuildingKind {
   Windmill,
   /// A lighthouse.
   Lighthouse,
+  /// A narrow town house built wall to wall with its neighbours in a row.
+  RowHouse,
+  /// A threshing barn.
+  Barn,
+  /// A blacksmith's workshop.
+  Smithy,
+  /// A two-storey granary and store.
+  Storehouse,
 }
 
 impl BuildingKind {
   /// Every kind.
-  pub const ALL: [Self; 16] = [
+  pub const ALL: [Self; 20] = [
     Self::Cottage,
     Self::TownHouse,
     Self::Inn,
@@ -56,6 +64,10 @@ impl BuildingKind {
     Self::Gatehouse,
     Self::Windmill,
     Self::Lighthouse,
+    Self::RowHouse,
+    Self::Barn,
+    Self::Smithy,
+    Self::Storehouse,
   ];
 
   /// A plain name for the kind, for lists and file names.
@@ -78,6 +90,10 @@ impl BuildingKind {
       Self::Gatehouse => "gatehouse",
       Self::Windmill => "windmill",
       Self::Lighthouse => "lighthouse",
+      Self::RowHouse => "row-house",
+      Self::Barn => "barn",
+      Self::Smithy => "smithy",
+      Self::Storehouse => "storehouse",
     }
   }
 }

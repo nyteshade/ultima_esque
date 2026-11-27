@@ -25,6 +25,22 @@ impl Mesh {
   /// around a point light alike are shared; where they do not, the point is given one
   /// corner per way of lighting, so a hard edge is hard and a round one round.
   pub fn add(&mut self, shape: &Shape, paint: &Paint, shading: Shading) {
+    let along = paint.along;
+
+    self.add_along(shape, paint, shading, |_| along);
+  }
+
+  /// As [`Mesh::add`], for a part that bends: `along` says which way the part runs at
+  /// each of its points (the tangent of a limb's path there), in place of the paint's
+  /// one direction, so the grain follows the bend. A zero direction leaves a point
+  /// without one.
+  pub fn add_along(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    along: impl Fn(Vec3) -> Vec3,
+  ) {
     let facing: Vec<Vec3> = shape
       .triangles
       .iter()
@@ -73,7 +89,9 @@ impl Mesh {
         let vertex = if let Some(&(_, vertex)) = shared {
           vertex
         } else {
-          self.vertices.push(paint.vertex(point, normal));
+          self
+            .vertices
+            .push(paint.vertex(point, normal, along(point)));
           known.push((normal, index(self.vertices.len() - 1)));
 
           index(self.vertices.len() - 1)
@@ -86,8 +104,10 @@ impl Mesh {
 }
 
 impl Paint {
-  /// One corner at `point`, facing along `normal`, in this paint.
-  fn vertex(&self, point: Vec3, normal: Vec3) -> Vertex {
+  /// One corner at `point`, facing along `normal`, in this paint, on a part that runs
+  /// along `along` there.
+  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3) -> Vertex {
+    let along = along.unit_or(Vec3::ZERO);
     let downward = (1.0 - normal.y) / 2.0;
     let wander = if self.mottle == 0.0 {
       1.0
@@ -102,6 +122,7 @@ impl Paint {
       color: color.map(narrow),
       surface: self.surface,
       wind: narrow(self.wind.weight_at(point)),
+      along: [narrow(along.x), narrow(along.y), narrow(along.z)],
     }
   }
 }

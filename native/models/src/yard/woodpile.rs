@@ -1,173 +1,138 @@
-//! A stack of split firewood, with the chopping block beside it.
+//! A stack of split firewood between two pairs of stakes.
 
-use std::f64::consts::FRAC_PI_2;
-
-use world::rng::Mulberry32;
+use std::f64::consts::TAU;
 
 use crate::detail::Detail;
 use crate::math::{Frame, Vec3};
-use crate::mesh::{Paint, Shading, Surface};
+use crate::mesh::{Paint, Surface};
 use crate::model::{Collider, Model};
-use crate::number::real;
-use crate::shape::cylinder;
+use crate::number::{real, whole};
 
-use crate::landmark::kit::{Kit, ROUND_SIDES, THIN_SIDES};
-use crate::landmark::palette::{DARK_TIMBER, TIMBER};
+use crate::landmark::kit::{Chance, Kit, THIN_SIDES};
+use crate::landmark::palette::{DARK_TIMBER, POST_BROWN};
 
-/// Length of a log, in metres. Same value as in
-/// `renderer/interiors/yard/woodpile.js`: cut to fit a hearth.
-const LOG_LENGTH: f64 = 0.9;
+use super::split_log::split_log;
 
-/// Radius of a log, least and most, in metres. woodpile.js has 0.13 throughout.
-const LOG_RADIUS: (f64, f64) = (0.115, 0.14);
+/// Length, height and depth of the stack, in metres: a quarter of a cord, 8 ft long
+/// and 4 ft high of 18 in billets, a month's burning.
+const STACK: (f64, f64, f64) = (2.4, 1.1, 0.46);
 
-/// How many logs lie in a row.
-const ACROSS: usize = 7;
+/// Radius of the logs the billets were quartered from, in metres: 6 to 9 in trees.
+const LOG: (f64, f64) = (0.08, 0.115);
 
-/// How many rows the stack is high: to waist height.
-const ROWS: usize = 4;
+/// How far apart the billets' middles lie, as a share of the radius of the logs they
+/// were quartered from: a quarter of a log is about 0.8 of that radius across where it
+/// is widest, and they are stacked touching.
+const PACKING: f64 = 0.8;
 
-/// How much of a log's height each row adds to the stack: round logs bedded in the
-/// hollows of the row below rise by sin 60° of their width.
-const NESTLING: f64 = 0.866;
+/// How much darker the stack's top and ends are than its faces, as a factor: bark and
+/// shadowed gaps against split ends.
+const BARK_SIDE: f64 = 0.6;
 
-/// Sides of a log: split wood is angular. Same value as in woodpile.js.
-const LOG_SIDES: usize = 6;
+/// How far a billet is pulled out of the stack's face or pushed into it, at most, in
+/// metres.
+const UNEVEN: f64 = 0.04;
 
-/// Side of the stakes that hold the stack's ends, in metres.
-const STAKE: f64 = 0.07;
+/// How many ways round a billet is turned in turn: the four quarters.
+const QUARTERS: usize = 4;
 
-/// How far from the stack's middle each pair of stakes stands, as a share of a log's
-/// length: at the quarter points.
-const STAKE_ASIDE: f64 = 0.25;
+/// Where in its quarter of the turn a billet lies, before it wanders: the middle, with
+/// its heart to one corner of the stack's face and its split faces slanting.
+const MIDDLE_OF_QUARTER: f64 = 0.5;
 
-/// How much wider the chopping block is at its foot, and narrower at its top, than its
-/// radius, in metres. Same value as in woodpile.js.
-const BLOCK_TAPER: f64 = 0.01;
+/// How far a billet wanders from the middle of its quarter, as a share of a quarter:
+/// a fifth, a hand's tilt either way, so that no two lie alike but the faces turned to
+/// the light are the same mix in every run of four.
+const TURN_WANDER: f64 = 0.2;
 
-/// Radius and height of the chopping block, in metres. Same values as in woodpile.js.
-const BLOCK: (f64, f64) = (0.27, 0.45);
+/// Radius and height of the four stakes that hold the ends, in metres.
+const STAKE: (f64, f64) = (0.03, 1.25);
 
-/// Where the chopping block stands: x and z, in metres. Same values as in woodpile.js.
-const BLOCK_AT: (f64, f64) = (1.5, 0.2);
+/// Side of the two bearers the stack lies on, clear of the ground, in metres.
+const BEARER: f64 = 0.07;
 
-/// Length and thickness of the axe's haft, in metres. From woodpile.js.
-const HAFT: (f64, f64) = (0.7, 0.04);
+/// Seed of the stack. Any fixed number serves.
+const SEED: u32 = 7_601;
 
-/// How far the axe leans from upright, in radians. Same value as in woodpile.js.
-const AXE_LEAN: f64 = 0.5;
-
-/// Size of the axe's head: length, height and thickness, in metres. Same values as in
-/// woodpile.js.
-const HEAD: [f64; 3] = [0.2, 0.14, 0.03];
-
-/// Colours of the logs, row by row in turn. Same values as in woodpile.js.
-const LOGS: [[u8; 3]; 2] = [[0x8a, 0x6a, 0x42], [0x7a, 0x5c, 0x3c]];
-
-/// Colour of the chopping block. Same value as in woodpile.js.
-const BLOCK_COLOR: [u8; 3] = [0x6b, 0x4a, 0x2e];
-
-/// Colour of the axe's head. Same value as in woodpile.js.
-const STEEL: [u8; 3] = [0x9a, 0xa0, 0xa8];
-
-/// Seed of the logs' sizes. Any fixed number serves.
-const SEED: u32 = 7_103;
-
-/// Builds the woodpile, its logs lying north–south.
+/// Builds the woodpile, its length along x, the billets' ends to the south.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
-  let pitch = LOG_RADIUS.1 * 2.0;
-  let (width, height) = (
-    pitch * real(ACROSS),
-    pitch * (1.0 + real(ROWS - 1) * NESTLING),
-  );
-  let lying = Frame::IDENTITY.turned_about(Vec3::X, FRAC_PI_2);
+  let (long, tall, deep) = STACK;
+  let dark = Paint::new(DARK_TIMBER, Surface::Wood);
+  let mut chance = Chance::new(SEED, 0);
 
-  kit.collide(Collider::rect(
-    0.0,
-    0.0,
-    width / 2.0 + STAKE,
-    LOG_LENGTH / 2.0,
-    height,
-  ));
-  kit.collide(Collider::round(BLOCK_AT.0, BLOCK_AT.1, BLOCK.0, BLOCK.1));
-
-  if kit.is_close() {
-    let mut rng = Mulberry32::new(SEED);
-
-    for row in 0..ROWS {
-      // Each row beds into the hollows of the one below: half a log along, and lower
-      // than a full log's height.
-      let nestled = row % 2;
-
-      for log in 0..ACROSS - nestled {
-        let radius = LOG_RADIUS.0 + (LOG_RADIUS.1 - LOG_RADIUS.0) * rng.next_f64();
-        let at = Vec3::new(
-          (real(log) + 0.5 + real(nestled) / 2.0) * pitch - width / 2.0,
-          real(row) * pitch * NESTLING + LOG_RADIUS.1,
-          -LOG_LENGTH / 2.0 + (rng.next_f64() - 0.5) * STAKE,
-        );
-        let shape = cylinder(radius, LOG_LENGTH, LOG_SIDES).placed(&lying.moved(at));
-
-        kit.add(
-          &shape,
-          &Paint::new(LOGS[row % LOGS.len()], Surface::Bark),
-          Shading::Flat,
-        );
-      }
-    }
-  } else {
-    kit.boxed(
-      [width, height, LOG_LENGTH],
-      Vec3::ZERO,
-      &Paint::new(LOGS[0], Surface::Bark),
-    );
-  }
+  kit.collide(Collider::rect(0.0, 0.0, long / 2.0, deep / 2.0, tall));
 
   if kit.is_horizon() {
+    // The stack as one block: bark on its top and ends, where the billets' backs
+    // show, and split ends on its two faces.
+    kit.boxed(
+      [long, tall, deep + UNEVEN - 0.02],
+      Vec3::ZERO,
+      &Paint::new(super::split_log::STACKED, Surface::Bark).toned(BARK_SIDE),
+    );
+
+    for face in [-1.0, 1.0] {
+      kit.boxed(
+        [long - 0.02, tall - 0.02, 0.01],
+        Vec3::Z * (face * (deep + UNEVEN - 0.01) / 2.0),
+        &Paint::new(super::split_log::STACKED, Surface::Wood),
+      );
+    }
+
     return kit.finish();
   }
 
-  let stake = Paint::new(DARK_TIMBER, Surface::Wood);
-
+  // The bearers the stack lies on, long enough to be seen at every level, and the
+  // stakes that hold its ends while a stake is worth drawing.
   for side in [-1.0, 1.0] {
-    for end in [-1.0, 1.0] {
-      let foot = Vec3::new(
-        side * (width / 2.0 + STAKE / 2.0),
-        0.0,
-        end * LOG_LENGTH * STAKE_ASIDE,
-      );
+    kit.timber_at([long, BEARER, BEARER], Vec3::Z * (side * deep / 4.0), &dark);
 
-      kit.boxed([STAKE, height + STAKE, STAKE], foot, &stake);
+    if !kit.shows(STAKE.0 * 2.0) {
+      continue;
+    }
+
+    for end in [-1.0, 1.0] {
+      let foot = Vec3::new(end * (long / 2.0 - STAKE.0), 0.0, side * deep / 3.0);
+
+      kit.rod(
+        (foot, STAKE.0),
+        (foot + Vec3::Y * STAKE.1, STAKE.0 * 0.8),
+        THIN_SIDES,
+        &Paint::new(POST_BROWN, Surface::Wood),
+      );
     }
   }
 
-  let stump = Vec3::new(BLOCK_AT.0, 0.0, BLOCK_AT.1);
+  // Billets are laid in rows, as many at every level but the horizon: the stack's
+  // face is its billets' ends, and a stack of fewer, larger billets shows its split
+  // faces and its bark to the light in another mix. From far off each is drawn with
+  // the fewest faces a quartered log has.
+  let pitch = (LOG.0 + LOG.1) / 2.0 * PACKING;
+  let rows = whole((tall - BEARER) / (pitch * 0.82)).max(1);
+  let across = whole((long - 4.0 * STAKE.0) / pitch).max(1);
 
-  kit.drum(
-    (BLOCK.0 + BLOCK_TAPER, BLOCK.0 - BLOCK_TAPER),
-    BLOCK.1,
-    stump,
-    ROUND_SIDES,
-    &Paint::new(BLOCK_COLOR, Surface::Bark),
-  );
+  for row in 0..rows {
+    let shift = if row % 2 == 1 { pitch / 2.0 } else { 0.0 };
 
-  if kit.shows(HAFT.1 * 2.0) {
-    let bite = stump + Vec3::Y * BLOCK.1;
-    let grip = bite + Vec3::Y.turned_about(Vec3::Z, AXE_LEAN) * HAFT.0;
-    let head = Frame::IDENTITY.turned_about(Vec3::Z, AXE_LEAN).moved(bite);
+    for at in 0..across {
+      let radius = chance.between(LOG.0, LOG.1);
+      let x = (real(at) + 0.5) * pitch - real(across) * pitch / 2.0 + shift - pitch / 4.0;
+      let y = BEARER + (real(row) + 0.5) * (tall - BEARER) / real(rows);
+      // Each lies its own way, but every run of four along a row or up a column
+      // takes one in each quarter of the turn, as a stacker tips the next billet
+      // round: so the faces turned to the light are the same mix in a stack of a few
+      // large billets as in one of many small ones.
+      let quarter = real((row + at) % QUARTERS);
+      let turn = (quarter + MIDDLE_OF_QUARTER + chance.about(TURN_WANDER)) * TAU / real(QUARTERS);
+      // The wedge's heart is set off so that its middle lies at the place in the row.
+      let frame = Frame::IDENTITY
+        .moved(Vec3::new(-radius * 0.42, -radius * 0.42, 0.0))
+        .turned_about(Vec3::Z, turn)
+        .moved(Vec3::new(x, y, chance.about(UNEVEN)));
 
-    kit.rod(
-      (bite, HAFT.1 / 2.0),
-      (grip, HAFT.1 / 2.0),
-      THIN_SIDES,
-      &Paint::new(TIMBER, Surface::Wood),
-    );
-    kit.add(
-      &crate::shape::block(HEAD[0], HEAD[1], HEAD[2]).placed(&head),
-      &Paint::new(STEEL, Surface::Metal),
-      Shading::Flat,
-    );
+      split_log(&mut kit, radius, deep - UNEVEN, &frame, chance.tone(0.15));
+    }
   }
 
   kit.finish()

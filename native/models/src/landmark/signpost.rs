@@ -1,14 +1,14 @@
 //! A signpost: a post with a pointing board for each road that leaves.
 
 use crate::detail::Detail;
-use crate::math::Vec3;
+use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
 use crate::number::real;
 use crate::shape::{cone, prism};
 
-use super::kit::Kit;
-use super::palette::POST_BROWN;
+use super::kit::{Chance, Kit, rock_paint};
+use super::palette::{FIELD_STONE, IRON, POST_BROWN};
 
 /// Height of the post, in metres. Same value as in `renderer/models/signpost.js`: a
 /// fingerpost's boards are read from horseback, above head height.
@@ -56,6 +56,12 @@ const POINT_LENGTH: f64 = BOARD_HEIGHT / 2.0;
 /// Colour of the boards. Same value as in signpost.js.
 const BOARD_PAINT: [u8; 3] = [0xd9, 0xc9, 0xa0];
 
+/// How many stones wedge the post's foot, and the radius of one, in metres.
+const PACKING: (usize, f64) = (4, 0.11);
+
+/// Seed of the packing stones. Any fixed number serves.
+const SEED: u32 = 2_801;
+
 /// Builds a signpost with a board for each of `ways`.
 pub(super) fn build(ways: [Option<f64>; 4], detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
@@ -98,6 +104,37 @@ pub(super) fn build(ways: [Option<f64>; 4], detail: Detail) -> Model {
     );
 
     kit.add(&shape, &board, Shading::Flat);
+  }
+
+  if !kit.is_horizon() {
+    // The stones the post is wedged with, and an iron strap round each board's root.
+    let mut chance = Chance::new(SEED, 0);
+
+    for stone in 0..PACKING.0 {
+      let turn = std::f64::consts::TAU * real(stone) / real(PACKING.0) + chance.about(0.4);
+      let frame = Frame::IDENTITY
+        .scaled(Vec3::new(1.0, 0.6, 0.8))
+        .turned_y(chance.angle())
+        .moved(Vec3::new(turn.cos(), 0.15, turn.sin()) * (POST_FOOT + PACKING.1 * 0.7));
+
+      kit.rock(
+        PACKING.1 * chance.between(0.7, 1.2),
+        2,
+        0.25,
+        chance.seed(),
+        &frame,
+        &rock_paint(FIELD_STONE),
+      );
+    }
+
+    for (at, _) in ways.into_iter().flatten().enumerate() {
+      kit.add(
+        &crate::shape::torus(POST_TOP + 0.012, 0.012, kit.sides(POST_SIDES), 4)
+          .moved(Vec3::Y * (TOP_BOARD - real(at) * BOARD_STEP)),
+        &Paint::new(IRON, Surface::Metal),
+        Shading::Soft,
+      );
+    }
   }
 
   kit.collide(Collider::round(0.0, 0.0, POST_FOOT, POST_HEIGHT));

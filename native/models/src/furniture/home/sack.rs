@@ -5,12 +5,9 @@ use crate::mesh::Shading;
 use crate::shape::{lathe, torus};
 
 use super::super::kit::Kit;
-use super::super::palette::{cloth, plain};
+use super::super::palette::{plain, sacking};
 use super::super::piece::Piece;
 use super::super::piece_extent::{SACK_HEIGHT, SACK_RADIUS};
-
-/// Colour of sacking: unbleached hemp.
-const SACKING: [u8; 3] = [0xb5, 0xa4, 0x7c];
 
 /// Colour of the cord that ties the neck.
 const CORD: [u8; 3] = [0x6b, 0x4a, 0x2e];
@@ -47,7 +44,7 @@ const CORD_RADIUS: f64 = 0.008;
 /// A full sack standing on end, tied at the neck.
 pub(in crate::furniture) fn sack(kit: &mut Kit, piece: &Piece) {
   if kit.is_stand_in() {
-    kit.stand_in(piece, &cloth(SACKING));
+    kit.stand_in(piece, &sacking());
 
     return;
   }
@@ -56,7 +53,7 @@ pub(in crate::furniture) fn sack(kit: &mut Kit, piece: &Piece) {
     .iter()
     .map(|&(out, up)| (out * SACK_RADIUS, up * SACK_HEIGHT))
     .collect();
-  let body = lathe(&profile, kit.detail.sides(SIDES)).bent(|point| {
+  let body = lathe(&profile, kit.round_sides(SIDES, SACK_RADIUS)).bent(|point| {
     let share = point.y / SACK_HEIGHT;
     let angle = point.z.atan2(point.x);
     let creased = 1.0 - CREASE * (1.0 + (angle * CREASES).sin()) / 2.0 * share;
@@ -68,17 +65,18 @@ pub(in crate::furniture) fn sack(kit: &mut Kit, piece: &Piece) {
     )
   });
 
-  kit.solid(
-    body,
-    &cloth(SACKING).mottled(SACKING_MOTTLE),
-    Shading::Round,
-  );
+  kit.solid(body, &sacking(), Shading::Round);
 
   if kit.shows(CORD_RADIUS * CORD_SEEN) {
     let (neck, at) = (OUTLINE[TIED].0 * SACK_RADIUS, OUTLINE[TIED].1 * SACK_HEIGHT);
     let lean = LEAN * (at / SACK_HEIGHT) * (at / SACK_HEIGHT);
-    let cord =
-      torus(neck, CORD_RADIUS, kit.detail.sides(SIDES), CORD_SIDES).moved(Vec3::new(lean, at, 0.0));
+    let cord = torus(
+      neck,
+      CORD_RADIUS,
+      kit.round_sides(SIDES, SACK_RADIUS),
+      CORD_SIDES,
+    )
+    .moved(Vec3::new(lean, at, 0.0));
 
     kit.solid(cord, &plain(CORD), Shading::Soft);
   }
@@ -89,9 +87,6 @@ const TIED: usize = 6;
 
 /// Sides of the cord's cross-section.
 const CORD_SIDES: usize = 4;
-
-/// How far the colour of sacking wanders: a coarse weave.
-const SACKING_MOTTLE: f64 = 0.08;
 
 /// How many of the cord's radii across the tied neck is, for deciding when it is near
 /// enough to be seen: the cord shows as a band its own width, twice its radius, doubled

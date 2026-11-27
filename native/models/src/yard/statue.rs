@@ -1,134 +1,135 @@
-//! A stone statue on a pedestal.
+//! A stone statue: a robed figure with a sword and a book, standing on a moulded
+//! pedestal.
+
+use std::f64::consts::{FRAC_PI_4, SQRT_2};
 
 use crate::detail::Detail;
 use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
-use crate::shape::{ball, lathe, tube};
+use crate::shape::{frustum, lathe};
 
-use crate::landmark::kit::Kit;
-use crate::landmark::palette::{GREY_STONE, STONE_MOTTLE};
+use crate::landmark::kit::{Chance, Kit};
+use crate::landmark::palette::{GREY_STONE, LICHEN, STONE_MOTTLE};
 
-/// Side and height of the step the pedestal stands on, in metres. Same values as in
-/// `renderer/interiors/yard/statue.js`.
-const STEP: (f64, f64) = (1.6, 0.3);
+use super::statue_drapery::drapery;
+use super::statue_figure::{FIGURE_HEIGHT, figure};
 
-/// Side and height of the pedestal's die, in metres. Side from statue.js; its 1.2 m
-/// height is shared between the die and the cornice.
-const DIE: (f64, f64) = (1.1, 1.0);
-
-/// Side and height of the pedestal's cornice, in metres.
-const CORNICE: (f64, f64) = (1.3, 0.2);
-
-/// The robed figure turned on a lathe: (radius, height above the pedestal), in metres.
-/// A hem, the fall of the robe, a waist, shoulders and a neck: 1.6 m to the chin, so
-/// that with the head the figure stands 1.9 m, a little over life size as statues are.
-const ROBE: [(f64, f64); 9] = [
-  (0.36, 0.0),
-  (0.34, 0.08),
-  (0.27, 0.6),
-  (0.2, 1.05),
-  (0.22, 1.25),
-  (0.25, 1.42),
-  (0.2, 1.52),
-  (0.08, 1.56),
-  (0.07, 1.62),
+/// The pedestal's outline from the ground up: (half its side, height) in metres. A
+/// plinth of two steps (the lower 1.6 m square, as in
+/// `renderer/interiors/yard/statue.js`), a base moulding, the die (the plain block
+/// that would carry an inscription), and a cornice of a cove and a fillet under the
+/// slab the figure stands on. The die is 1.1 m square and the whole 1.42 m high, so a
+/// life-size-and-a-bit figure's feet are at a grown man's chin.
+const PEDESTAL: [(f64, f64); 20] = [
+  (0.8, 0.0),
+  (0.8, 0.2),
+  (0.72, 0.22),
+  (0.72, 0.3),
+  (0.66, 0.31),
+  (0.67, 0.34),
+  (0.64, 0.38),
+  (0.58, 0.4),
+  (0.55, 0.44),
+  (0.55, 1.18),
+  (0.565, 1.2),
+  (0.565, 1.23),
+  (0.59, 1.25),
+  (0.64, 1.3),
+  (0.67, 1.31),
+  (0.67, 1.37),
+  (0.62, 1.38),
+  (0.62, 1.42),
+  (0.6, 1.42),
+  (0.0, 1.42),
 ];
 
-/// Which point of [`ROBE`] is the shoulders.
-const SHOULDERS: usize = 5;
+/// Height of the pedestal's top, in metres.
+const TOP: f64 = 1.42;
 
-/// How many times the head's surface is cut finer up close.
-const HEAD_CUTS: u32 = 2;
+/// How much darker the stone's undersides are than its tops, 0 to 1: a century of
+/// rain leaves the sheltered faces dirty.
+const WEATHERED: f64 = 0.35;
 
-/// How much narrower the figure is front to back than across the shoulders.
-const FLATNESS: f64 = 0.72;
+/// How many patches of lichen have taken on the ledges and the shoulders, and the
+/// radius of the largest, in metres.
+const PATCHES: (usize, f64) = (26, 0.09);
 
-/// Radius of the head and the height of its middle above the pedestal, in metres.
-const HEAD: (f64, f64) = (0.13, 1.74);
-
-/// Height of the shoulders above the pedestal, in metres.
-const SHOULDER: f64 = 1.4;
-
-/// How far each side of the middle the shoulders are, in metres.
-const SHOULDER_ASIDE: f64 = 0.24;
-
-/// Radius of an arm at the shoulder and at the wrist, in metres.
-const ARM: (f64, f64) = (0.07, 0.045);
-
-/// The lowered arm, from the shoulder: its elbow and its hand, in metres.
-const LOWERED: [Vec3; 2] = [Vec3::new(-0.34, 1.05, 0.06), Vec3::new(-0.3, 0.78, 0.16)];
-
-/// The raised arm, from the shoulder: its elbow and its hand, in metres. statue.js
-/// raises the figure's right arm the same way.
-const RAISED: [Vec3; 2] = [Vec3::new(0.42, 1.5, 0.08), Vec3::new(0.52, 1.85, 0.12)];
-
-/// How many sides the figure has up close.
-const SIDES: usize = 20;
-
-/// Colour of the figure. Same value as `stone` in statue.js.
-const FIGURE: [u8; 3] = [0xb9, 0xb5, 0xaa];
+/// Seed of the lichen. Any fixed number serves.
+const SEED: u32 = 6_301;
 
 /// Builds the statue, facing south.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
-  let stone = Paint::new(FIGURE, Surface::Stone).mottled(STONE_MOTTLE);
-  let base = Paint::new(GREY_STONE, Surface::Masonry).mottled(STONE_MOTTLE);
-  let top = STEP.1 + DIE.1 + CORNICE.1;
-  let stand = Frame::IDENTITY
-    .scaled(Vec3::new(1.0, 1.0, FLATNESS))
-    .moved(Vec3::Y * top);
+  let stone = Paint::new(GREY_STONE, Surface::Stone)
+    .mottled(STONE_MOTTLE * 1.5)
+    .shaded(WEATHERED);
+  let square = Frame::IDENTITY.turned_y(FRAC_PI_4);
 
-  kit.collide(Collider::rect(
-    0.0,
-    0.0,
-    STEP.0 / 2.0,
-    STEP.0 / 2.0,
-    top + HEAD.1,
-  ));
-  kit.boxed([DIE.0, STEP.1 + DIE.1, DIE.0], Vec3::ZERO, &stone);
+  kit.collide(Collider::rect(0.0, 0.0, PEDESTAL[0].0, PEDESTAL[0].0, TOP));
 
   if kit.is_horizon() {
-    // From the horizon the figure is one tapering block.
-    kit.drum(
-      (ROBE[0].0, ROBE[SHOULDERS].0),
-      HEAD.1,
-      Vec3::Y * top,
-      SIDES,
+    // The plinth's steps as one, then the die and its cornice as one block.
+    let (plinth, step) = PEDESTAL[3];
+    let die = PEDESTAL[PEDESTAL.len() - 2].0;
+
+    kit.boxed([plinth * 2.0, step, plinth * 2.0], Vec3::ZERO, &stone);
+    kit.boxed([die * 2.0, TOP - step, die * 2.0], Vec3::Y * step, &stone);
+    kit.add(
+      &frustum(0.3, 0.12, FIGURE_HEIGHT, 5).moved(Vec3::Y * TOP),
       &stone,
+      Shading::Soft,
     );
 
     return kit.finish();
   }
 
-  kit.add(
-    &lathe(&ROBE, kit.sides(SIDES)).placed(&stand),
-    &stone,
-    Shading::Soft,
-  );
+  // A lathe of four sides is a square; its corners are root two farther out than its
+  // faces. Every moulding is kept at every level but the horizon: four sides make
+  // them cheap, and dropping every other corner of the profile would turn its level
+  // ledges into slopes, lit as no ledge is.
+  let outline: Vec<(f64, f64)> = PEDESTAL
+    .iter()
+    .map(|&(half, up)| (half * SQRT_2, up))
+    .collect();
 
-  kit.boxed([STEP.0, STEP.1, STEP.0], Vec3::ZERO, &base);
-  kit.boxed(
-    [CORNICE.0, CORNICE.1, CORNICE.0],
-    Vec3::Y * (STEP.1 + DIE.1),
-    &stone,
-  );
-  kit.add(
-    &ball(HEAD.0, detail.cuts(HEAD_CUTS)).moved(Vec3::Y * (top + HEAD.1)),
-    &stone,
-    Shading::Round,
-  );
+  kit.place(lathe(&outline, 4), &square, &stone, Shading::Flat);
+  kit.within(Frame::at(Vec3::Y * TOP));
+  figure(&mut kit, &stone);
+  drapery(&mut kit, &stone);
+  kit.outside();
 
-  for (side, [elbow, hand]) in [(-1.0, LOWERED), (1.0, RAISED)] {
-    let lifted = |point: Vec3| point + Vec3::Y * top;
-    let shoulder = lifted(Vec3::new(side * SHOULDER_ASIDE, SHOULDER, 0.0));
-    let path = [
-      (shoulder, ARM.0),
-      (lifted(elbow), (ARM.0 + ARM.1) / 2.0),
-      (lifted(hand), ARM.1),
-    ];
+  if kit.is_near() {
+    // Lichen: flat grey-green crusts where water lies, on the plinth's steps and the
+    // cornice.
+    let mut chance = Chance::new(SEED, 0);
+    let ledges = [(0.76, 0.2), (0.69, 0.3), (0.645, 1.37), (0.3, TOP)];
 
-    kit.add(&tube(&path, kit.sides(SIDES / 2)), &stone, Shading::Soft);
+    for patch in 0..PATCHES.0 {
+      let (half, up) = ledges[patch % ledges.len()];
+      let along = chance.about(half);
+      let side = chance.below(4);
+      let (x, z) = match side {
+        0 => (along, half),
+        1 => (along, -half),
+        2 => (half, along),
+        _ => (-half, along),
+      };
+      let size = PATCHES.1 * chance.between(0.4, 1.0);
+      let frame = Frame::IDENTITY
+        .scaled(Vec3::new(size, 0.006, size * chance.between(0.6, 1.0)))
+        .turned_y(chance.angle())
+        .moved(Vec3::new(x * 0.97, up, z * 0.97));
+
+      kit.rock(
+        1.0,
+        1,
+        0.3,
+        chance.seed(),
+        &frame,
+        &Paint::new(LICHEN, Surface::Stone),
+      );
+    }
   }
 
   kit.finish()

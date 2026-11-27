@@ -80,9 +80,12 @@ pub(in crate::furniture) fn trough(kit: &mut Kit, piece: &Piece) {
     (BOX_FOOT + BOARD, TROUGH_HEIGHT),
     (-out_z + BOARD, out_z - BOARD),
   );
+  // The box's boards run along its longer side.
+  let long_way = if out_x >= out_z { Vec3::X } else { Vec3::Z };
+
   kit.solid(
     boards.skin(Vec3::new).shape_of(|_| true),
-    &wood(),
+    &kit.grained(&wood(), long_way),
     Shading::Flat,
   );
 

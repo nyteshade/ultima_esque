@@ -1,11 +1,12 @@
 //! A trestle table.
 
 use crate::math::{Frame, Vec3};
-use crate::number::{nearest, real};
+use crate::number::{real, whole};
+
+use super::super::across::Across;
 
 use super::super::kit::Kit;
 use super::super::palette::{dark_wood, wood};
-use super::super::piece::Piece;
 use super::super::piece_extent::TABLE_HEIGHT;
 
 /// Thickness of the top's planks, in metres: inch-and-a-half oak boards.
@@ -13,9 +14,6 @@ const TOP_THICKNESS: f64 = 0.04;
 
 /// Width of one plank of the top, in metres: an eight-inch board.
 const PLANK_WIDTH: f64 = 0.2;
-
-/// The gap between planks, in metres: boards shrink a few millimetres as they dry.
-const PLANK_GAP: f64 = 0.004;
 
 /// How far in from each end of the top a trestle stands, in metres: knee room at the
 /// table's end.
@@ -47,27 +45,20 @@ const PEG_LENGTH: f64 = 0.05;
 /// Sides of a peg up close.
 const PEG_SIDES: usize = 6;
 
+/// The farthest a top may span between two trestles, in metres: an inch-and-a-half oak
+/// board carries a leaning elbow over six feet without sagging to the eye.
+const TRESTLE_SPAN: f64 = 1.9;
+
 /// A trestle table `width` by `depth` metres with its top at [`TABLE_HEIGHT`].
-pub(in crate::furniture) fn table(kit: &mut Kit, piece: &Piece, width: f64, depth: f64) {
-  if kit.is_stand_in() {
-    kit.stand_in(piece, &wood());
-
-    return;
-  }
-
+pub(in crate::furniture) fn table(kit: &mut Kit, width: f64, depth: f64) {
   let under = TABLE_HEIGHT - TOP_THICKNESS;
-  let planks = nearest(depth / PLANK_WIDTH).max(1);
-  let plank = depth / real(planks);
-
-  for at in 0..planks {
-    let z = -depth / 2.0 + plank * (real(at) + 0.5);
-
-    kit.worn(
-      &wood(),
-      [width, TOP_THICKNESS, plank - PLANK_GAP],
-      Vec3::new(0.0, under, z),
-    );
-  }
+  kit.planks(
+    &wood(),
+    [width, TOP_THICKNESS, depth],
+    Vec3::Y * under,
+    Across::Z,
+    PLANK_WIDTH,
+  );
 
   // A leaning leg's foot dips by this much at its low corner, so it is lifted by as
   // much to stand on the floor.
@@ -77,8 +68,25 @@ pub(in crate::furniture) fn table(kit: &mut Kit, piece: &Piece, width: f64, dept
   let foot = depth / 2.0 - LEG_SIDE;
   let trestle_x = (width / 2.0 - TRESTLE_INSET).max(LEG_SIDE);
 
-  for end in [-1.0, 1.0] {
-    let x = end * trestle_x;
+  // A trestle near each end, and more between them wherever the top would otherwise
+  // span farther than a board can without sagging.
+  let trestles = (whole(trestle_x * 2.0 / TRESTLE_SPAN) + 1).max(1) + 1;
+
+  for trestle in 0..trestles {
+    let x = trestle_x * (real(trestle) / real(trestles - 1) * 2.0 - 1.0);
+    let end = if x < 0.0 { -1.0 } else { 1.0 };
+
+    if kit.is_stand_in() {
+      // From the horizon a trestle is one post as wide, seen from the end, as its two
+      // legs together.
+      kit.block(
+        &dark_wood(),
+        [LEG_SIDE, under, LEG_SIDE * 2.0],
+        Vec3::new(x, 0.0, 0.0),
+      );
+
+      continue;
+    }
 
     for side in [-1.0, 1.0] {
       // A positive turn about x tips a post's top toward +z; each leg leans inward.
@@ -109,6 +117,10 @@ pub(in crate::furniture) fn table(kit: &mut Kit, piece: &Piece, width: f64, dept
 
       kit.rod(&wood(), from, to, (PEG_RADIUS, PEG_RADIUS), PEG_SIDES);
     }
+  }
+
+  if kit.is_stand_in() {
+    return;
   }
 
   kit.worn(

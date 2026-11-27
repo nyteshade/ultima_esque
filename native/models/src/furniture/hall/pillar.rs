@@ -33,7 +33,14 @@ const TAPER: f64 = 0.08;
 /// capital and a square slab that meets the ceiling.
 pub(in crate::furniture) fn pillar(kit: &mut Kit, height: f64, radius: f64) {
   if kit.is_stand_in() {
-    kit.block(&stone(), [radius * 2.0, height, radius * 2.0], Vec3::ZERO);
+    // A shaft of few sides, not a box: a box's flat face takes the sun as no round
+    // shaft does, and would stand out a sixth too bright.
+    kit.turned(
+      &stone(),
+      &[(radius, 0.0), (radius, height)],
+      STAND_IN_SIDES,
+      Vec3::ZERO,
+    );
 
     return;
   }
@@ -80,3 +87,6 @@ const BASE: [(f64, f64); 3] = [(1.0, 0.35), (0.27, 0.6), (0.4, 0.8)];
 /// The capital's outline, from the shaft up to the slab, in the same shares: a necking
 /// ring, a hollow and the flare out under the slab.
 const CAPITAL: [(f64, f64); 3] = [(0.3, 0.25), (0.12, 0.4), (1.0, 1.0)];
+
+/// Sides of the shaft that stands in for a pillar on the horizon.
+const STAND_IN_SIDES: usize = 8;

@@ -33,22 +33,22 @@ pub(super) fn leaf(
   shape.quad(stalk, right, tip, left);
 }
 
-/// Adds a cluster of `count` leaves to `shape`: rooted within `spread` metres of
-/// `middle`, pointing every way but mostly along `outward`.
+/// Places a cluster of `count` leaves: each rooted within `spread` metres of `middle`,
+/// pointing every way but mostly along `outward`. `place` is given each leaf's root, the
+/// way it points and the way across it (both one metre long), and adds the leaf.
 pub(super) fn cluster(
-  shape: &mut Shape,
   dice: &mut Dice,
   middle: Vec3,
   outward: Vec3,
   count: usize,
   spread: f64,
-  leaf_size: (f64, f64),
+  mut place: impl FnMut(Vec3, Vec3, Vec3),
 ) {
   for _ in 0..count {
     let along = (outward + dice.direction() * SPLAY).unit_or(outward);
     let aside = along.cross(dice.direction()).unit_or(along.any_square());
     let root = middle + dice.direction() * (spread * dice.unit());
 
-    leaf(shape, root, along, aside, leaf_size.0, leaf_size.1);
+    place(root, along, aside);
   }
 }

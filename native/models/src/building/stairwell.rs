@@ -4,14 +4,20 @@ use std::f64::consts::TAU;
 
 use crate::number::real;
 
-use super::building_plan::BuildingPlan;
+use super::building_plan::{BuildingPlan, FLOOR_THICKNESS};
 use super::footprint::Footprint;
-use super::stair::{STAIR_WIDTH, STEP_GOING, STEP_RISE, Stair};
+use super::stair::{Flight, LADDER_GOING, STAIR_WIDTH, STEP_GOING, STEP_RISE, Stair};
+use super::stair_colliders::LANDING;
+use super::standing_room::WALKER_RADIUS;
 use super::wall_side::WallSide;
 
 /// The headroom a stair needs under the floor it climbs through, in metres: 2.0, the
 /// figure building codes settle on, a head above the 1.75 m avatar.
 pub const STAIR_HEADROOM: f64 = 2.0;
+
+/// How far beyond a climber's own radius the floor over a winding stair is cut back, in
+/// metres along the stair: a hand's breadth and a half.
+const HEAD_LEAD: f64 = 0.15;
 
 /// The hole a stair comes up through, in the floor of the storey it arrives at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,7 +35,9 @@ pub enum Stairwell {
     /// South edge.
     south: f64,
   },
-  /// A wedge of a round tower's floor, between two angles in radians.
+  /// The part of a round tower's floor over its winding stair, between two angles in
+  /// radians: the hole is as wide as the stair, from the wall inward; the floor inside
+  /// it is whole.
   Sector {
     /// The storey whose floor has the hole.
     storey: usize,
@@ -61,6 +69,28 @@ pub struct SpiralFlight {
   pub foot_reach: f64,
 }
 
+impl SpiralFlight {
+  /// The angle from an end of the flight to the middle of the landing beside it, in
+  /// radians: a [`LANDING`] along the line the treads are walked on. The ring is level
+  /// for at least twice that between two flights.
+  #[must_use]
+  pub fn landing_angle(&self) -> f64 {
+    LANDING / (self.reach - STAIR_WIDTH / 2.0)
+  }
+
+  /// The radius of the line the treads are walked along, in metres: their middle.
+  #[must_use]
+  pub fn walked(&self) -> f64 {
+    self.reach - STAIR_WIDTH / 2.0
+  }
+
+  /// The angle the flight ends at, in radians.
+  #[must_use]
+  pub fn end(&self) -> f64 {
+    self.start + self.step_angle * real(self.steps)
+  }
+}
+
 impl BuildingPlan {
   /// How many steps climb a storey, and the rise of each: the storey's height shared
   /// among whole steps no taller than [`STEP_RISE`].
@@ -79,7 +109,7 @@ impl BuildingPlan {
   pub fn spiral_flights(&self) -> Vec<SpiralFlight> {
     let Some(mut start) = self.stairs.iter().find_map(|stair| match stair {
       Stair::Spiral { start } => Some(*start),
-      Stair::Straight { .. } => None,
+      Stair::Straight { .. } | Stair::Ladder { .. } => None,
     }) else {
       return Vec::new();
     };
@@ -102,10 +132,76 @@ impl BuildingPlan {
           foot_reach: self.storey_radius(storey) - self.wall_thickness,
         };
 
-        start += flight.step_angle * real(steps);
+        // Between two flights the ring is left level for a landing: a walker steps off
+        // the stair there, or on to the next flight. The next flight starts as far
+        // round as leaves it ending where this one's hole in the floor begins, so all
+        // the floor the stairs leave free on that storey is one piece, the landing; in
+        // a tower too narrow for that, a landing's least length on.
+        let sweep = flight.step_angle * real(steps);
+        let next = self.steps_of(storey + 1).0;
+        let next_walked = self.storey_radius(storey + 2) - self.wall_thickness - STAIR_WIDTH / 2.0;
+        let next_sweep = STEP_GOING / next_walked.max(STAIR_WIDTH / 2.0) * real(next);
+        let free = TAU - self.well_open(&flight) - next_sweep;
+
+        start += sweep + free.max(flight.landing_angle() * 2.0);
         flight
       })
       .collect()
+  }
+
+  /// Every stair and ladder that runs straight along the floor, with how far it runs: a
+  /// stair a going for each step, a ladder its fixed going.
+  pub(super) fn flights(&self) -> Vec<Flight> {
+    self
+      .stairs
+      .iter()
+      .filter_map(|stair| match *stair {
+        Stair::Straight {
+          from_storey,
+          foot_x,
+          foot_z,
+          toward,
+        } => Some(Flight {
+          from_storey,
+          foot_x,
+          foot_z,
+          toward,
+          run: real(self.steps_of(from_storey).0) * STEP_GOING,
+          ladder: false,
+        }),
+        Stair::Ladder {
+          from_storey,
+          foot_x,
+          foot_z,
+          toward,
+        } => Some(Flight {
+          from_storey,
+          foot_x,
+          foot_z,
+          toward,
+          run: LADDER_GOING,
+          ladder: true,
+        }),
+        Stair::Spiral { .. } => None,
+      })
+      .collect()
+  }
+
+  /// How far round a winding flight's hole in the floor above reaches back from the
+  /// flight's end, in radians.
+  fn well_open(&self, flight: &SpiralFlight) -> f64 {
+    let sweep = flight.step_angle * real(flight.steps);
+    // Only the top of the flight, where a climber's head would meet the floor above,
+    // needs the floor cut away: from where the treads come within the headroom of
+    // the floor's underside, and a body's reach before that (a climber's shoulders
+    // lead its feet by its own radius and a hand's breadth, which up the stair is
+    // that many goings' rises). A hole is never more than most of a turn.
+    let lead = (WALKER_RADIUS + HEAD_LEAD) / STEP_GOING * flight.rise;
+    let clear = STAIR_HEADROOM + FLOOR_THICKNESS + lead;
+    let height = self.storeys.get(flight.storey).copied().unwrap_or(clear);
+    let needed = (clear / height).min(1.0) * sweep;
+
+    needed.min(TAU * WIDEST_WELL_SHARE)
   }
 
   /// Every hole a stair comes up through.
@@ -113,41 +209,34 @@ impl BuildingPlan {
   pub fn stairwells(&self) -> Vec<Stairwell> {
     let mut wells = Vec::new();
 
-    for stair in &self.stairs {
-      if let Stair::Straight {
-        from_storey,
+    for flight in self.flights() {
+      let half = STAIR_WIDTH / 2.0;
+      let Flight {
         foot_x,
         foot_z,
-        toward,
-      } = *stair
-      {
-        let (steps, _) = self.steps_of(from_storey);
-        let run = real(steps) * STEP_GOING;
-        let half = STAIR_WIDTH / 2.0;
-        let (west, east, north, south) = match toward {
-          WallSide::South => (foot_x - half, foot_x + half, foot_z, foot_z + run),
-          WallSide::North => (foot_x - half, foot_x + half, foot_z - run, foot_z),
-          WallSide::East => (foot_x, foot_x + run, foot_z - half, foot_z + half),
-          WallSide::West => (foot_x - run, foot_x, foot_z - half, foot_z + half),
-        };
+        run,
+        ..
+      } = flight;
+      let (west, east, north, south) = match flight.toward {
+        WallSide::South => (foot_x - half, foot_x + half, foot_z, foot_z + run),
+        WallSide::North => (foot_x - half, foot_x + half, foot_z - run, foot_z),
+        WallSide::East => (foot_x, foot_x + run, foot_z - half, foot_z + half),
+        WallSide::West => (foot_x - run, foot_x, foot_z - half, foot_z + half),
+      };
 
-        wells.push(Stairwell::Rect {
-          storey: from_storey + 1,
-          west,
-          east,
-          north,
-          south,
-        });
-      }
+      wells.push(Stairwell::Rect {
+        storey: flight.from_storey + 1,
+        west,
+        east,
+        north,
+        south,
+      });
     }
 
     if matches!(self.footprint, Footprint::Round { .. }) {
       for flight in self.spiral_flights() {
         let sweep = flight.step_angle * real(flight.steps);
-        // Only the top of the flight, where a climber's head would meet the floor above,
-        // needs the floor cut away; a hole is never more than most of a turn.
-        let needed = (STAIR_HEADROOM / self.storeys[flight.storey]).min(1.0) * sweep;
-        let open = needed.min(TAU * WIDEST_WELL_SHARE);
+        let open = self.well_open(&flight);
 
         wells.push(Stairwell::Sector {
           storey: flight.storey + 1,

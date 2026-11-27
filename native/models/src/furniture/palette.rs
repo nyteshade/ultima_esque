@@ -110,3 +110,105 @@ pub(super) fn stone_of(color: [u8; 3]) -> Paint {
 pub(super) fn wood_of(color: [u8; 3]) -> Paint {
   Paint::new(color, Surface::Wood).mottled(GRAIN)
 }
+
+/// Colour of pewter and tin: the grey of a tavern's mugs and a chapel's basin.
+const PEWTER: [u8; 3] = [0x8e, 0x90, 0x92];
+
+/// Colour of hemp rope.
+const HEMP: [u8; 3] = [0xb5, 0x9f, 0x72];
+
+/// Colour of unglazed earthenware: the red-brown of a fired clay pot.
+const EARTHENWARE: [u8; 3] = [0xa2, 0x5f, 0x3c];
+
+/// Colour of still water in a pail or a trough, seen from above indoors.
+const WATER: [u8; 3] = [0x3d, 0x55, 0x5c];
+
+/// Colour of pale new-sawn wood: pine, ash, a scrubbed table top.
+const PALE_WOOD: [u8; 3] = [0xa8, 0x8a, 0x5e];
+
+/// Pewter and tin.
+pub(super) fn pewter() -> Paint {
+  Paint::new(PEWTER, Surface::Metal)
+}
+
+/// Hemp rope.
+pub(super) fn rope() -> Paint {
+  Paint::new(HEMP, Surface::Cloth)
+}
+
+/// Unglazed earthenware.
+pub(super) fn earthenware() -> Paint {
+  Paint::new(EARTHENWARE, Surface::Plain).mottled(GRAIN)
+}
+
+/// Still water.
+pub(super) fn water() -> Paint {
+  Paint::new(WATER, Surface::Water)
+}
+
+/// Pale new-sawn or scrubbed wood.
+pub(super) fn pale_wood() -> Paint {
+  Paint::new(PALE_WOOD, Surface::Wood).mottled(GRAIN)
+}
+
+/// Colour of tanned leather: saddles, bellows, straps.
+const LEATHER: [u8; 3] = [0x6b, 0x44, 0x2a];
+
+/// Colour of soot and charcoal.
+const SOOT: [u8; 3] = [0x1c, 0x1a, 0x18];
+
+/// Colour of glowing embers. Same value as the embers in
+/// `renderer/interiors/furniture/hearth.js`.
+const EMBER: [u8; 3] = [0xff, 0x5a, 0x1e];
+
+/// Colour of worked steel. Same value as the spear heads in
+/// `renderer/interiors/furniture/rack.js`.
+const STEEL: [u8; 3] = [0xb9, 0xbc, 0xc2];
+
+/// Tanned leather.
+pub(super) fn leather() -> Paint {
+  Paint::new(LEATHER, Surface::Cloth).mottled(GRAIN)
+}
+
+/// Soot and charcoal.
+pub(super) fn soot() -> Paint {
+  Paint::new(SOOT, Surface::Stone)
+}
+
+/// Glowing embers.
+pub(super) fn ember() -> Paint {
+  Paint::new(EMBER, Surface::Glow)
+}
+
+/// Bright worked steel: a blade, a hammer's face.
+pub(super) fn steel() -> Paint {
+  Paint::new(STEEL, Surface::Metal)
+}
+
+/// Colour of sacking: unbleached hemp.
+const SACKING: [u8; 3] = [0xb5, 0xa4, 0x7c];
+
+/// How far the colour of sacking wanders: a coarse weave.
+const SACKING_MOTTLE: f64 = 0.08;
+
+/// Hemp sacking.
+pub(super) fn sacking() -> Paint {
+  Paint::new(SACKING, Surface::Cloth).mottled(SACKING_MOTTLE)
+}
+
+/// The paint a mixture of two shows as from too far to tell them apart: `share` of
+/// `other` (0–1) and the rest `paint`, mixed in linear light, on `paint`'s surface.
+/// What a coarser level paints the one part that stands for both.
+pub(super) fn mixed(paint: &Paint, other: &Paint, share: f64) -> Paint {
+  let share = share.clamp(0.0, 1.0);
+  let blend = |own: f64, theirs: f64| own + (theirs - own) * share;
+
+  Paint {
+    color: [
+      blend(paint.color[0], other.color[0]),
+      blend(paint.color[1], other.color[1]),
+      blend(paint.color[2], other.color[2]),
+    ],
+    ..*paint
+  }
+}

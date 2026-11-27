@@ -20,8 +20,8 @@ const SIDE: f64 = 12.0;
 /// still leaves a room 8.4 m across.
 const WALL: f64 = 1.8;
 
-/// Height of each storey, floor to floor, in metres: a 4 m guard room under two 3.6 m
-/// chambers.
+/// Height of each storey, floor to floor, in metres: a 4 m store under a guard room and
+/// the lord's chamber, 3.6 m each.
 const STOREYS: [f64; 3] = [4.0, 3.6, 3.6];
 
 /// Where the arrow slits are along each wall, in metres from its middle.
@@ -57,9 +57,9 @@ pub(in super::super) fn keep_tower(style: &BuildingStyle) -> BuildingPlan {
     plan.stairs.push(side_stair(&plan, storey));
   }
 
-  plan.whole_storey(0, RoomUse::GuardRoom);
-  plan.whole_storey(1, RoomUse::Store);
-  plan.whole_storey(2, RoomUse::Bedroom);
+  plan.whole_storey(0, RoomUse::Store);
+  plan.whole_storey(1, RoomUse::GuardRoom);
+  plan.whole_storey(2, RoomUse::Chamber);
 
   for storey in 0..STOREYS.len() {
     for side in WallSide::ALL {

@@ -1,6 +1,9 @@
 //! Every model in the catalog, at every level of detail.
 
-use models::{Lod, catalog, model_names, named_lods};
+use models::{
+  BuildingKind, DungeonKind, Lod, Monument, Piece, PropSpecies, SiteKind, YardItem, catalog,
+  model_names, named_lods,
+};
 
 use crate::support::assert_sound;
 
@@ -27,9 +30,19 @@ fn every_model_at_every_level_is_a_sound_mesh_that_is_not_empty() {
     );
   }
 
-  // 30 props, 30 pieces of furniture, 10 landmarks, 13 yard things, 16 buildings, 2
-  // dungeons and 5 settlements.
-  assert_eq!(names.len(), 106, "models in the catalog");
+  // One of every prop, piece of furniture, landmark, yard thing, building, dungeon and
+  // settlement: counted from each family's own list, so a family that grows is swept
+  // without this number being retyped by whoever adds to it.
+  let listed = PropSpecies::ALL.len()
+    + Piece::SAMPLES.len()
+    + Monument::ALL.len()
+    + YardItem::SAMPLES.len()
+    + BuildingKind::ALL.len()
+    + DungeonKind::ALL.len()
+    + SiteKind::ALL.len();
+
+  assert!(listed >= 110, "only {listed} models listed");
+  assert_eq!(names.len(), listed, "models in the catalog");
   assert_eq!(built, names.len() * 4, "models built");
 }
 
@@ -44,6 +57,14 @@ fn the_catalog_lists_every_model_with_its_cost_at_each_level_and_its_size() {
       entry.triangles[0] > 0 && entry.size.iter().all(|&side| side > 0.0),
       "{}",
       entry.name
+    );
+    // Every rung the renderer walks to as a thing goes farther off costs no more than
+    // the one before it.
+    assert!(
+      entry.rungs.windows(2).all(|pair| pair[1] <= pair[0]),
+      "{}: triangles rise with distance: {:?}",
+      entry.name,
+      entry.rungs
     );
   }
 

@@ -14,6 +14,7 @@ use crate::shape::{cylinder, lathe, torus, tube};
 use super::building_kind::BuildingKind;
 use super::building_plan::BuildingPlan;
 use super::footprint::Footprint;
+use super::shell::LEAST_ROUND_SIDES;
 
 /// Height of a mill's windshaft above the top of its wall, in metres: inside the cap,
 /// under its ridge.
@@ -82,7 +83,9 @@ impl BuildingPlan {
 
         mesh.append_placed(&sails.solid, &frame);
         sheets.append_placed(&sails.sheets, &frame);
-        model.solid.add(&shaft, &made.timber, Shading::Soft);
+        model
+          .solid
+          .add(&shaft, &made.timber.along(Vec3::Z), Shading::Soft);
         model.moving.push(MovingPart {
           mesh,
           sheets,
@@ -91,10 +94,11 @@ impl BuildingPlan {
           motion: Motion::Sails,
         });
       }
-      BuildingKind::Lighthouse if detail.shows(GALLERY_DECK) => {
+      // The gallery is seen as far off as its width is, a dark ring under the lamp room.
+      BuildingKind::Lighthouse if detail.shows(GALLERY_WIDTH) => {
         let floor = self.floor_level(self.storeys.len().saturating_sub(1));
         let (inner, outer) = (top_radius - GALLERY_DECK, top_radius + GALLERY_WIDTH);
-        let sides = detail.sides(GALLERY_SIDES);
+        let sides = detail.sides(GALLERY_SIDES).max(LEAST_ROUND_SIDES);
         let deck = lathe(
           &[
             (inner, floor - GALLERY_DECK),

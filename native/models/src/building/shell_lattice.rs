@@ -10,8 +10,15 @@ use super::building_plan::{
 };
 use super::opening::{Opening, WallRef};
 use super::partition::{Axis, PARTITION_THICKNESS};
+use super::stair::STAIR_WIDTH;
 use super::stairwell::Stairwell;
 use super::wall_side::WallSide;
+
+/// Thickness of the boards of an upper floor of a rectangular building, in metres: the
+/// part of [`FLOOR_THICKNESS`] that is a solid sheet. The joists under them, which make
+/// up the rest, are timbers of their own with air between (see
+/// [`BuildingPlan::floor_joists`]).
+pub(super) const BOARDS_THICKNESS: f64 = 0.03;
 
 /// How much of a building the shell is built with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,11 +40,21 @@ impl BuildingPlan {
   }
 
   /// The height an inside wall on `storey` stands from and to: its floor, and the
-  /// underside of the floor above or the top of the outside walls.
+  /// underside of the boards of the floor above (it stands up between the joists) or
+  /// the top of the outside walls.
   fn partition_rise(&self, storey: usize) -> (f64, f64) {
     let floor = self.floor_level(storey);
 
-    (floor, floor + self.headroom(storey))
+    let over = if storey + 1 < self.storeys.len() {
+      BOARDS_THICKNESS
+    } else {
+      0.0
+    };
+
+    (
+      floor,
+      floor + self.storeys.get(storey).copied().unwrap_or(0.0) - over,
+    )
   }
 
   /// The shell of a rectangular building as a lattice whose axes are east, up and south.
@@ -68,7 +85,7 @@ impl BuildingPlan {
     if whole {
       for storey in 1..self.storeys.len() {
         ys.extend([
-          self.floor_level(storey) - FLOOR_THICKNESS,
+          self.floor_level(storey) - BOARDS_THICKNESS,
           self.floor_level(storey),
         ]);
       }
@@ -130,7 +147,7 @@ impl BuildingPlan {
     if whole {
       for storey in 1..self.storeys.len() {
         let floor = self.floor_level(storey);
-        let slab = (floor - FLOOR_THICKNESS, floor);
+        let slab = (floor - BOARDS_THICKNESS, floor);
 
         lattice.fill(all_x, slab, all_z);
 
@@ -259,7 +276,14 @@ impl BuildingPlan {
       }
     }
 
-    let mut lattice = Lattice::wrapping(&angles, &ys, &[NEWEL_RADIUS, radius - wall, radius], TAU);
+    // A stair's hole in a floor is as wide as the stair, against the wall.
+    let ring = (radius - wall - STAIR_WIDTH, radius - wall);
+    let mut lattice = Lattice::wrapping(
+      &angles,
+      &ys,
+      &[NEWEL_RADIUS, ring.0, radius - wall, radius],
+      TAU,
+    );
     let (round, band, floor) = (
       (-1.0, TAU + 1.0),
       (radius - wall, radius),
@@ -288,7 +312,7 @@ impl BuildingPlan {
             // which the lattice allows.
             let start = from.rem_euclid(TAU);
 
-            lattice.cut((start, start + (to - from)), slab, floor);
+            lattice.cut((start, start + (to - from)), slab, ring);
           }
         }
       }

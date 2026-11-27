@@ -2,7 +2,7 @@
 
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Wind};
-use crate::number::real;
+use crate::number::{real, whole};
 use crate::shape::Shape;
 
 use super::super::kit::Kit;
@@ -40,6 +40,10 @@ const ACROSS: usize = 12;
 
 /// How many strips the cloth is cut into down its length, up close.
 const DOWN: usize = 10;
+
+/// How near two cuts across the cloth may lie, as a share of its width, before they are
+/// one: a millimetre.
+const SAME_CUT: f64 = 1e-3;
 
 /// How much of the wind the cloth feels: indoors there are only draughts.
 const DRAUGHT: f64 = 0.25;
@@ -100,22 +104,41 @@ pub(in crate::furniture) fn banner(kit: &mut Kit, piece: &Piece, color: [u8; 3])
 
     Vec3::new(x, top - length * v, pole_z + fold)
   };
-  // One strip of the cloth, between two shares of its width.
-  let strip = |from: f64, to: f64, columns: usize| {
+  // The shares across the cloth a strip between two of them is cut at: evenly, `columns`
+  // times, and also at the crest and trough of every fold within it, so that the folds
+  // stand out as far at every level, seen edge on, however few the columns.
+  let cuts = |from: f64, to: f64, columns: usize| {
+    let mut cuts: Vec<f64> = (0..=columns)
+      .map(|column| from + (to - from) * real(column) / real(columns))
+      .collect();
+    let extremes = whole(FOLDS * 2.0);
+
+    for extreme in 0..extremes {
+      let u = (real(extreme) + 0.5) / (FOLDS * 2.0);
+
+      if u > from && u < to {
+        cuts.push(u);
+      }
+    }
+
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < SAME_CUT);
+    cuts
+  };
+  // One strip of the cloth, cut across at the shares `cuts`.
+  let strip = |cuts: &[f64]| {
     let mut shape = Shape::new();
 
     for row in 0..=down {
-      for column in 0..=columns {
-        let u = from + (to - from) * real(column) / real(columns);
-
+      for &u in cuts {
         shape.point(point(u, real(row) / real(down)));
       }
     }
 
-    let width = crate::number::index(columns + 1);
+    let width = crate::number::index(cuts.len());
 
     for row in 0..crate::number::index(down) {
-      for column in 0..crate::number::index(columns) {
+      for column in 0..width.saturating_sub(1) {
         let near = row * width + column;
 
         shape.quad(near, near + width, near + width + 1, near + 1);
@@ -127,17 +150,17 @@ pub(in crate::furniture) fn banner(kit: &mut Kit, piece: &Piece, color: [u8; 3])
   let hung = |paint: Paint| paint.blown(Wind::Even(DRAUGHT));
 
   kit.sheet(
-    strip(0.0, BORDER_SHARE, 1),
+    strip(&cuts(0.0, BORDER_SHARE, 1)),
     &hung(gold().on(crate::mesh::Surface::Cloth)),
     Shading::Soft,
   );
   kit.sheet(
-    strip(BORDER_SHARE, 1.0 - BORDER_SHARE, across),
+    strip(&cuts(BORDER_SHARE, 1.0 - BORDER_SHARE, across)),
     &hung(cloth(color)),
     Shading::Soft,
   );
   kit.sheet(
-    strip(1.0 - BORDER_SHARE, 1.0, 1),
+    strip(&cuts(1.0 - BORDER_SHARE, 1.0, 1)),
     &hung(gold().on(crate::mesh::Surface::Cloth)),
     Shading::Soft,
   );

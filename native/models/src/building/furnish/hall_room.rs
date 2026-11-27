@@ -6,80 +6,149 @@ use crate::number::{real, whole};
 use super::super::furnisher::Furnisher;
 use super::super::room::Room;
 use super::super::wall_side::WallSide;
-use super::palette::BLANKETS;
+use std::f64::consts::FRAC_PI_2;
 
-/// Length and width of a hall table, in metres. Same value as the tables in
-/// `renderer/interiors/rooms/hall.js`, with the width brought to a trestle board's.
-const TABLE: (f64, f64) = (2.4, 0.9);
+use super::palette::KEEP_BLUE;
+use super::pieces::{chair, chandelier, hanging, packing_crate};
 
-/// The floor each table is given along the hall, in metres.
-const TABLE_BAY: f64 = 4.5;
+/// Length and width of the speaker's table, in metres: the board the aldermen sit
+/// behind, across the head of the hall.
+const HEAD_TABLE: (f64, f64) = (3.0, 0.9);
 
-/// How far in front of the hearth the tables keep clear, in metres: the rug and the
-/// stools round the fire.
-const HEARTH_APRON: f64 = 3.2;
+/// How far from the end wall the head table's middle stands, in metres: the chairs
+/// behind it and a way past them.
+const HEAD_TABLE_OUT: f64 = 2.3;
 
-/// Size of the rug before the hearth, in metres. Same value as in hall.js.
-const RUG: (f64, f64) = (4.0, 2.6);
+/// How far from the head table the first row of benches is, in metres: the floor
+/// whoever speaks stands on.
+const SPEAKING_FLOOR: f64 = 3.2;
 
-/// Spacing of things stood in a row along a wall, in metres.
-const ROW_SPACING: f64 = 0.95;
+/// Spacing of the rows of benches, in metres: a seat and knee room.
+const ROW_SPACING: f64 = 1.5;
+
+/// Half the width of the way down the middle of the hall between the two blocks of
+/// benches, in metres.
+const AISLE_HALF: f64 = 1.0;
+
+/// How far short of the side walls the benches stop, in metres: a way down each side.
+const SIDE_WAY: f64 = 1.1;
 
 impl Furnisher {
-  /// A common hall: the hearth in the middle of the back wall with a rug and stools
-  /// before it, rows of tables down both sides, barrels in one back corner and crates
-  /// in the other, shelves, sconces.
-  pub(super) fn common_hall(&mut self, room: &Room) {
+  /// A common hall: the speaker's table across the west end with chairs behind it and
+  /// the records chest beside, rows of benches facing it either side of a middle way,
+  /// stools by the hearth, shelves of rolls, a hanging, lights.
+  pub(super) fn common_hall(&mut self, room: &Room, hearth: Option<(WallSide, f64)>) {
     let storey = room.storey;
-    let (middle_x, middle_z) = room.middle();
-    let rug = self.pick(&BLANKETS, BLANKETS[0]);
-    let half = room.width() / 2.0 - HEARTH_APRON / 2.0;
-    let across = whole(half / TABLE_BAY).max(1);
+    let (_, middle_z) = room.middle();
+    let head_x = room.west + HEAD_TABLE_OUT;
+    let table = Piece::Table {
+      width: HEAD_TABLE.1,
+      depth: HEAD_TABLE.0,
+    };
 
-    self.stand(
-      Piece::Rug {
-        width: RUG.0,
-        depth: RUG.1,
-        color: rug,
-      },
-      storey,
-      middle_x,
-      room.north + 2.6,
-      0.0,
-    );
-    self.stand(Piece::Stool, storey, middle_x - 1.8, room.north + 2.0, 0.0);
-    self.stand(Piece::Stool, storey, middle_x + 1.9, room.north + 2.1, 0.0);
+    if self.stand(table, storey, head_x, middle_z, 0.0)
+      && let Some(stood) = self.last()
+    {
+      for along in [-1.0, 0.0, 1.0] {
+        self.stand(
+          chair(),
+          storey,
+          head_x - HEAD_TABLE.1 / 2.0 - 0.35,
+          middle_z + along,
+          FRAC_PI_2,
+        );
+        self.on(&stood, Piece::Tableware, (0.0, along));
+      }
 
-    for side in [-1.0, 1.0] {
-      for column in 0..across {
-        let x = middle_x + side * (HEARTH_APRON / 2.0 + half * (real(column) + 0.5) / real(across));
+      self.on(&stood, Piece::Candle, (0.0, 0.5));
+    }
 
-        for z in [middle_z - room.depth() / 5.0, middle_z + room.depth() / 5.0] {
-          self.table_set(storey, (x, z), TABLE, false);
-        }
+    let bench = Piece::Bench {
+      width: room.depth() / 2.0 - AISLE_HALF - SIDE_WAY,
+    };
+    let run = room.east - SIDE_WAY - (head_x + SPEAKING_FLOOR);
+    let rows = whole(run / ROW_SPACING);
+
+    for row in 0..rows {
+      let x = head_x + SPEAKING_FLOOR + ROW_SPACING * real(row);
+
+      for side in [-1.0, 1.0] {
+        let z = middle_z + side * (AISLE_HALF + bench.extent().half_width);
+
+        self.stand(bench, storey, x, z, FRAC_PI_2);
       }
     }
 
-    for at in 0..3 {
-      self.against(
+    if let Some(hearth) = hearth {
+      self.hearthside(room, hearth, true);
+    }
+
+    self.row(
+      room,
+      WallSide::West,
+      Self::wall_span(room, WallSide::West),
+      &[
+        Piece::RecordsChest,
+        Piece::Shelves,
+        Piece::WritingDesk,
+        Piece::Shelves,
+        Piece::RecordsChest,
+      ],
+    );
+    self.row(
+      room,
+      WallSide::East,
+      Self::wall_span(room, WallSide::East),
+      &[
         Piece::Barrel,
-        room,
-        WallSide::North,
-        room.west + 0.6 + real(at) * ROW_SPACING,
-      );
+        Piece::Barrel,
+        packing_crate(),
+        Piece::Bench { width: 2.0 },
+      ],
+    );
+
+    for along in [
+      room.west + room.width() / 4.0,
+      room.east - room.width() / 4.0,
+    ] {
       self.against(
-        Piece::Crate { side: 0.7 },
+        hanging(KEEP_BLUE, self.plan.headroom(storey)),
         room,
         WallSide::North,
-        room.east - 0.6 - real(at) * ROW_SPACING,
+        along,
       );
     }
 
-    self.against(Piece::Shelves, room, WallSide::East, middle_z);
-    self.against(Piece::Shelves, room, WallSide::West, middle_z);
-
-    for x in [middle_x - room.width() / 3.0, middle_x + room.width() / 3.0] {
-      self.against(Piece::Sconce { lit: true }, room, WallSide::North, x);
+    for share in [0.12, 0.38, 0.62, 0.88] {
+      self.against(
+        hanging(KEEP_BLUE, self.plan.headroom(storey)),
+        room,
+        WallSide::South,
+        room.west + room.width() * share,
+      );
     }
+
+    self.must_have(
+      room,
+      WallSide::South,
+      Piece::CoatPegs {
+        width: 2.0,
+        cloak: KEEP_BLUE,
+      },
+    );
+
+    if let Some((wheel, lift)) = chandelier(self.plan.headroom(storey)) {
+      for share in [0.3, 0.7] {
+        self.stand_lifted(
+          wheel,
+          storey,
+          (room.west + room.width() * share, middle_z),
+          0.0,
+          lift,
+        );
+      }
+    }
+
+    self.sconces(room, 5.0);
   }
 }

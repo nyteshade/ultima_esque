@@ -5,9 +5,11 @@ use super::super::building_plan::BuildingPlan;
 use super::super::building_style::BuildingStyle;
 use super::super::door::DoorSize;
 use super::super::opening::{Fill, Opening, WallRef};
+use super::super::partition::Axis;
 use super::super::roof::{Roof, RoofForm};
 use super::super::room::RoomUse;
 use super::super::wall_side::WallSide;
+use super::divide::HALF_WALL;
 use super::town_house::side_stair;
 
 /// Width and depth of the gatehouse over its walls, in metres: a passage a cart goes
@@ -26,12 +28,17 @@ const STOREYS: [f64; 2] = [4.4, 3.2];
 /// the west side of the passage for the stair.
 const GATE_X: f64 = 1.0;
 
+/// Depth of the portcullis chamber over the gate, in metres from the front wall's
+/// inside face to the middle of the wall behind it: the windlass and room to walk its
+/// bars round.
+const WINDLASS_ROOM: f64 = 3.2;
+
 /// Where the arrow slits of the guard room are along each wall, in metres.
 const SLITS: [f64; 2] = [-2.0, 2.0];
 
 /// A gatehouse: gates in the front wall, an open arch the same size in the back, the
-/// passage between them, and a guard room above reached by a stair against the west
-/// wall, under battlements.
+/// passage between them, and above, reached by a stair against the west wall, a guard
+/// room and before it the chamber the portcullis is wound up from, under battlements.
 #[must_use]
 pub(in super::super) fn gatehouse(style: &BuildingStyle) -> BuildingPlan {
   let roof = Roof {
@@ -56,8 +63,28 @@ pub(in super::super) fn gatehouse(style: &BuildingStyle) -> BuildingPlan {
     ..gate
   });
   plan.stairs.push(side_stair(&plan, 0));
-  plan.whole_storey(0, RoomUse::TowerFloor);
-  plan.whole_storey(1, RoomUse::GuardRoom);
+  plan.whole_storey(0, RoomUse::Corridor);
+
+  let (west, east, north, south) = plan.interior(1);
+  let wall_z = south - WINDLASS_ROOM;
+  let wall = plan.inside_wall(1, Axis::AlongX, wall_z, (west, east));
+
+  plan.try_opening(Opening::door(
+    WallRef::Partition(wall),
+    1,
+    GATE_X,
+    DoorSize::HOUSE,
+  ));
+  plan.room(
+    1,
+    (west, east, north, wall_z - HALF_WALL),
+    RoomUse::GuardRoom,
+  );
+  plan.room(
+    1,
+    (west, east, wall_z + HALF_WALL, south),
+    RoomUse::WindlassRoom,
+  );
 
   for side in WallSide::ALL {
     for along in SLITS {

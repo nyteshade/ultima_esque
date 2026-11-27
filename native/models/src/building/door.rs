@@ -8,6 +8,11 @@ pub const DOOR_FRAME: f64 = 0.08;
 /// metres. Joiners leave 3 mm so a door clears its frame through a wet winter.
 pub const DOOR_CLEARANCE: f64 = 0.003;
 
+/// How far the stop a door shuts against stands out from each jamb and from the head
+/// into the doorway, in metres: a half-inch rebate. It is on the outside of the leaf,
+/// since every door opens inward.
+pub const DOOR_STOP: f64 = 0.012;
+
 /// How high the threshold stands above the floor, in metres: a 40 mm oak sill, low
 /// enough to step over without looking.
 pub const DOOR_THRESHOLD: f64 = 0.04;
@@ -98,12 +103,23 @@ impl DoorSize {
     DOOR_THRESHOLD + DOOR_UNDERCUT + self.leaf_height + DOOR_CLEARANCE + DOOR_FRAME
   }
 
-  /// The width a person has to walk through: the leaves and the gap between them.
+  /// The width between the jambs of the frame: the leaves and the gap between them.
+  /// The stops the leaves shut against narrow the way through a little more; see
+  /// [`DoorSize::passage_width`].
   #[must_use]
   pub fn clear_width(&self) -> f64 {
     let leaves = f64::from(self.leaves.max(1));
 
     self.leaf_width * leaves + DOOR_CLEARANCE * (leaves - 1.0)
+  }
+}
+
+impl DoorSize {
+  /// The width a person has to walk through with the door open: between the stops on
+  /// the two jambs, which is what the building's collision leaves open.
+  #[must_use]
+  pub fn passage_width(&self) -> f64 {
+    self.opening_width() - (DOOR_FRAME + DOOR_STOP) * 2.0
   }
 }
 

@@ -1,4 +1,4 @@
-//! A menhir: one tall leaning stone inside a ring of small ones.
+//! A menhir inside a ring of lesser standing stones.
 
 use std::f64::consts::TAU;
 
@@ -6,193 +6,182 @@ use crate::detail::Detail;
 use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
-use crate::number::real;
-use crate::shape::lump;
+use crate::number::{real, whole};
+use crate::shape::{Shape, tube};
 
-use super::kit::{Kit, rock_paint};
+use super::kit::{Chance, Kit, hewn_cells, rock_paint};
 use super::palette::{FIELD_STONE, GREY_STONE, LICHEN};
 
-/// Height of the great stone above the ground, in metres. Most standing stones are 2 to
-/// 6 m; the browser version's 8 m is among the very largest in the world. 4.5 m is two
-/// and a half times the avatar: plainly raised by many hands, and still usual.
-const HEIGHT: f64 = 4.5;
+/// The great stone: its height above ground, its width and its thickness, in metres.
+/// Standing stones are slabs, two or three times as wide as they are thick; the tall
+/// ones of Brittany and the Hebrides stand 4 to 6 m, with a fifth to a third as much
+/// again in the ground. Same height as `renderer/models/landmarks/menhir.js`.
+const GREAT: [f64; 3] = [1.3, 4.5, 0.85];
 
-/// Width of the stone at its foot, in metres: the browser version's 1.5 m by 8 m slab
-/// kept in proportion to the wider foot a 4.5 m stone needs to stand.
-const WIDTH: f64 = 1.3;
-
-/// Thickness of the stone at its foot, in metres: two thirds of its width, as the
-/// browser version's 1.0 is of 1.5.
-const DEPTH: f64 = 0.85;
-
-/// How far the stone is set into the ground, in metres: so no daylight shows under its
-/// lumpy foot.
+/// How far the stones' feet go below the ground, in metres, so that none shows a gap
+/// on a slope.
 const BURIED: f64 = 0.3;
 
-/// The stone's width at its top as a share of its width at the foot: rough-hewn stones
-/// are "thicker at the foot" (menhir.js).
-const TOP_SHARE: f64 = 0.62;
-
-/// How far the stone leans from upright, in radians. Same value as `rz` in
-/// `renderer/models/landmarks/menhir.js`.
+/// How far the great stone leans, in radians: 4°, as most do after four thousand
+/// years.
 const LEAN: f64 = 0.07;
 
-/// The power the round lump's cross-section is raised to, to square it toward a slab:
-/// 1 leaves it round, 0 would make it a box. 0.55 keeps weathered arrises.
-const SQUARING: f64 = 0.55;
+/// How many stones stand in the ring, and the ring's radius in metres. Same values as
+/// in menhir.js.
+const RING: (usize, f64) = (7, 2.8);
 
-/// The power a ball's radius at each height is raised to, to stand its sides up: 1
-/// leaves the ball's pointed ends, 0 would make a cylinder. 0.3 leaves a blunt,
-/// shouldered head.
-const BLUNTING: f64 = 0.3;
+/// The least and the most a ring stone stands, in metres, and its width and thickness
+/// as shares of its height: waist to chest high, the size a few men raise with levers.
+const RING_STONE: (f64, f64, f64, f64) = (0.8, 1.5, 0.62, 0.36);
 
-/// How deeply the stone's faces are chipped, as a share of its size: rough-hewn, never
-/// dressed.
-const CHIPPING: f64 = 0.035;
+/// How a stone narrows toward its head, as the share of its foot's size left at the
+/// top, and how far its head is rounded off, as a share of its height.
+const TAPER: (f64, f64) = (0.62, 0.12);
 
-/// How far the stone's swellings and hollows push it out of true, as a share.
-const LUMPINESS: f64 = 0.1;
+/// How the stones' faces are weathered: hollows about 15 cm apart and up to 5 cm
+/// deep, the fluting and pitting of rain on granite.
+const WEATHERED: (f64, f64) = (0.15, 0.05);
 
-/// How many times the stone's surface is cut finer up close: 3 gives 1,280 faces.
-const CUTS: u32 = 3;
+/// How many crusts of lichen grow on the great stone up close, and the radius of the
+/// largest, in metres.
+const LICHENS: (usize, f64) = (22, 0.2);
 
-/// Seed of the great stone's shape. Any fixed number serves.
+/// Radius of the three-sided stump that stands for a stone on the horizon, at its
+/// foot and at its head, as shares of the stone's width: a triangle of that radius is
+/// about as wide, seen from any side, as the slab is on average.
+const SPIKE: (f64, f64) = (0.7, 0.46);
+
+/// Seed of the stones. Same value as the first pass's.
 const SEED: u32 = 8_101;
 
-/// How many small stones ring the great one. Same value as in menhir.js.
-const RING_STONES: usize = 7;
+/// A standing stone `size` (width, height above ground, thickness): a hewn block
+/// drawn in toward a rounded head, its foot below the ground.
+fn stone(kit: &Kit, size: [f64; 3], seed: u32) -> Shape {
+  let [wide, tall, thick] = size;
+  let full = tall + BURIED;
+  let grain = kit.grain(WEATHERED.0);
+  let cut = |side: f64| whole((side / grain).ceil()).max(2);
+  let cells = if kit.is_close() {
+    [cut(wide), cut(full), cut(thick)]
+  } else {
+    [1, 3, 1]
+  };
+  let rough = if kit.is_close() {
+    WEATHERED.1 * (tall / GREAT[1]).sqrt()
+  } else {
+    0.0
+  };
 
-/// Radius of the ring, in metres. Same value as in menhir.js.
-const RING_RADIUS: f64 = 2.8;
+  hewn_cells([wide, full, thick], cells, rough, seed)
+    .moved(Vec3::Y * -BURIED)
+    .bent(|point| {
+      let share = ((point.y + BURIED) / full).clamp(0.0, 1.0);
+      // Narrowing steadily, then quickly over the head.
+      let head = ((share - (1.0 - TAPER.1)) / TAPER.1).max(0.0);
+      let keep = (1.0 - (1.0 - TAPER.0) * share) * (1.0 - 0.5 * head * head);
 
-/// Radius of the smallest ring stone, in metres: a kerb stone two men could roll.
-/// (menhir.js has 0.4 to 0.64, boulders a metre and more across.)
-const RING_STONE: f64 = 0.26;
-
-/// How much larger each of the five sizes of ring stone is than the last, in metres.
-/// (menhir.js has 0.06.)
-const RING_STONE_STEP: f64 = 0.045;
-
-/// The ring stones come in this many sizes, taken in the order this stride gives.
-/// Same values as `i * 37 % 5` in menhir.js.
-const RING_SIZES: usize = 5;
-
-/// See [`RING_SIZES`].
-const RING_STRIDE: usize = 37;
-
-/// The ring stones come in this many shapes. Same value as `i % 3` in menhir.js.
-const RING_SHAPES: usize = 3;
-
-/// How squat a ring stone is at its squattest, as height over width. Same value as in
-/// menhir.js.
-const RING_SQUAT: f64 = 0.8;
-
-/// How much taller each of the three shapes of ring stone is than the last. Same value
-/// as in menhir.js.
-const RING_SQUAT_STEP: f64 = 0.25;
-
-/// How high a ring stone's middle sits, as a share of its radius: just under half, so
-/// it beds into the turf. Same value as in menhir.js, near enough (0.55 of a squatter
-/// stone).
-const RING_BEDDING: f64 = 0.45;
-
-/// Where the three patches of lichen sit, as shares of the stone's height.
-const LICHEN_HEIGHTS: [f64; 3] = [0.3, 0.48, 0.66];
-
-/// Radius of a patch of lichen, in metres: a hand-span colony grown together over
-/// centuries.
-const LICHEN_RADIUS: f64 = 0.34;
-
-/// How thin a patch of lichen is, as a share of its radius: a crust.
-const LICHEN_FLATNESS: f64 = 0.07;
-
-/// The stone's half width, half thickness at a share of its height, as a share of those
-/// at the foot.
-fn taper(share: f64) -> f64 {
-  1.0 - (1.0 - TOP_SHARE) * share.clamp(0.0, 1.0)
+      Vec3::new(point.x * keep, point.y, point.z * keep)
+    })
 }
 
-/// Builds the menhir.
+/// Builds the menhir and its ring.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
-  let stone = rock_paint(GREY_STONE);
-  let lean = Frame::IDENTITY.turned_about(Vec3::Z, -LEAN);
+  let granite = rock_paint(GREY_STONE);
+  let mut chance = Chance::new(SEED, 0);
+  let leaning = Frame::IDENTITY.turned_about(Vec3::Z, -LEAN).turned_y(0.3);
 
+  kit.collide(Collider::round(0.0, 0.0, GREAT[0] / 2.0, GREAT[1]));
   if kit.is_horizon() {
-    kit.boxed(
-      [WIDTH * TOP_SHARE, HEIGHT, DEPTH * TOP_SHARE],
-      Vec3::ZERO,
-      &stone,
-    );
-
-    return kit.finish();
-  }
-
-  let great = lump(1.0, detail.cuts(CUTS), LUMPINESS, SEED)
-    .roughened(Vec3::ZERO, CHIPPING, SEED)
-    .bent(|point| {
-      let share = (point.y + 1.0) / 2.0;
-      let girth = taper(share);
-      // A ball pinches to a point at top and bottom; raising its radius at each height
-      // to a small power stands its sides up into a slab with a blunt head.
-      let around = point.x.hypot(point.z).max(f64::MIN_POSITIVE);
-      let stood = around.powf(BLUNTING) / around;
-      let squared = |part: f64| part.signum() * (part.abs() * stood).powf(SQUARING);
-
-      Vec3::new(
-        squared(point.x) * WIDTH / 2.0 * girth,
-        (HEIGHT + BURIED) * share - BURIED,
-        squared(point.z) * DEPTH / 2.0 * girth,
+    kit.add(
+      &tube(
+        &[
+          (Vec3::Y * -BURIED, GREAT[0] * SPIKE.0),
+          (
+            Vec3::new(GREAT[1] * LEAN, GREAT[1], 0.0),
+            GREAT[0] * SPIKE.1,
+          ),
+        ],
+        3,
       )
-    })
-    .placed(&lean);
-
-  kit.add(&great, &stone, Shading::Soft);
-  kit.collide(Collider::round(0.0, 0.0, WIDTH / 2.0, HEIGHT));
-
-  if kit.shows(LICHEN_RADIUS) {
-    let lichen = Paint::new(LICHEN, Surface::Stone);
-
-    for (at, share) in LICHEN_HEIGHTS.into_iter().enumerate() {
-      let aside = (real(at) - 1.0) * LICHEN_RADIUS;
-      let face = Vec3::new(aside, HEIGHT * share, -DEPTH / 2.0 * taper(share));
-      let frame = Frame::IDENTITY
-        .scaled(Vec3::new(
-          1.0,
-          1.0 + real(at) * LICHEN_FLATNESS,
-          LICHEN_FLATNESS,
-        ))
-        .moved(face)
-        .then(&lean);
-
-      kit.rock(LICHEN_RADIUS, 1, LUMPINESS, SEED + 1, &frame, &lichen);
-    }
+      // A slab, not a pillar: thinner from the side than from the front.
+      .bent(|point| Vec3::new(point.x, point.y, point.z * GREAT[2] / GREAT[0])),
+      &granite,
+      Shading::Flat,
+    );
+  } else {
+    kit.place(stone(&kit, GREAT, SEED), &leaning, &granite, Shading::Soft);
   }
 
-  for at in 0..RING_STONES {
-    let turn = TAU * real(at) / real(RING_STONES);
-    // The same odd sequence of sizes as menhir.js: `i * 37 % 5`.
-    let size = RING_STONE + real(at * RING_STRIDE % RING_SIZES) * RING_STONE_STEP;
-    let squat = RING_SQUAT + real(at % RING_SHAPES) * RING_SQUAT_STEP;
-    let place = Vec3::new(
-      turn.cos() * RING_RADIUS,
-      size * RING_BEDDING,
-      turn.sin() * RING_RADIUS,
-    );
-    let frame = Frame::IDENTITY
-      .scaled(Vec3::new(1.0, squat, 1.0))
-      .moved(place);
-    let seed = SEED + 2 + u32::try_from(at).unwrap_or(0);
+  for number in 0..RING.0 {
+    let angle = TAU * (real(number) + 0.3) / real(RING.0) + chance.about(0.12);
+    let place = Vec3::new(angle.cos(), 0.0, angle.sin()) * (RING.1 + chance.about(0.2));
+    let tall = chance.between(RING_STONE.0, RING_STONE.1);
+    let size = [tall * RING_STONE.2, tall, tall * RING_STONE.3];
+    let lean = chance.about(0.12);
+    let turn = -angle + chance.about(0.3);
 
-    kit.rock(
-      size,
-      CUTS - 1,
-      LUMPINESS * 2.0,
-      seed,
+    // A ring stone blocks by its narrowed waist, which also lies inside its lean.
+    kit.collide(Collider::round(place.x, place.z, size[2] / 2.0, tall * 0.8));
+
+    if kit.is_horizon() {
+      // A ring stone on the horizon is a three-sided stump of its own height.
+      kit.add(
+        &tube(
+          &[
+            (place - Vec3::Y * BURIED, size[0] * SPIKE.0),
+            (place + Vec3::Y * tall, size[0] * SPIKE.1),
+          ],
+          3,
+        ),
+        &granite,
+        Shading::Flat,
+      );
+
+      continue;
+    }
+
+    // Each faces the middle with its broad side and leans its own way.
+    let frame = Frame::IDENTITY
+      .turned_about(Vec3::Z, lean)
+      .turned_y(turn + std::f64::consts::FRAC_PI_2)
+      .moved(place);
+
+    kit.place(
+      stone(&kit, size, chance.seed()),
       &frame,
-      &rock_paint(FIELD_STONE),
+      &rock_paint(FIELD_STONE).toned(chance.tone(0.1)),
+      Shading::Soft,
     );
-    kit.collide(Collider::round(place.x, place.z, size, size * squat));
+  }
+
+  if kit.is_near() {
+    // Lichen: flat crusts on the great stone's broad faces.
+    let crust = Paint::new(LICHEN, Surface::Stone);
+
+    for patch in 0..LICHENS.0 {
+      let up = chance.between(0.3, GREAT[1] * 0.9);
+      let keep = 1.0 - (1.0 - TAPER.0) * (up + BURIED) / (GREAT[1] + BURIED);
+      let face = if patch % 2 == 0 { 1.0 } else { -1.0 };
+      let size = LICHENS.1 * chance.between(0.3, 1.0);
+      let frame = Frame::IDENTITY
+        .scaled(Vec3::new(size, size * chance.between(0.6, 1.0), 0.012))
+        .moved(Vec3::new(
+          chance.about(GREAT[0] / 2.0 * keep * 0.8),
+          up,
+          face * GREAT[2] / 2.0 * keep,
+        ))
+        .then(&leaning);
+
+      kit.rock(
+        1.0,
+        1,
+        0.35,
+        chance.seed(),
+        &frame,
+        &crust.toned(chance.tone(0.2)),
+      );
+    }
   }
 
   kit.finish()

@@ -4,57 +4,25 @@ use crate::detail::{Detail, Lod};
 use crate::math::Vec3;
 use crate::mesh::{Mesh, Shading};
 use crate::model::{Motion, MovingPart};
-use crate::number::{nearest, real};
-use crate::shape::{bevel_block, block, cuboid, torus};
+use crate::shape::cuboid;
 
 use super::building_plan::{BuildingPlan, FLOOR_RISE};
-use super::door::{DOOR_FRAME, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD, DoorSize, LeafBox};
+use super::door::{
+  DOOR_CLEARANCE, DOOR_FRAME, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD, DoorSize,
+};
 use super::opening::Opening;
 
 /// How deep a door frame is, front to back, in metres: a 4-inch post.
-const FRAME_DEPTH: f64 = 0.1;
+pub(super) const FRAME_DEPTH: f64 = 0.1;
 
 /// How far a frame is let into the wall beyond the opening's edge, in metres. A frame is
 /// built in as the wall goes up; this also closes the sliver a flat frame leaves against
 /// the curved reveal of a round tower.
 const FRAME_BEDDING: f64 = 0.02;
 
-/// Width of one board of a plank door, in metres: a six-inch board.
-const BOARD_WIDTH: f64 = 0.15;
-
-/// How far the edges of each board are planed off, in metres: the V-joint between boards.
-const BOARD_ARRIS: f64 = 0.006;
-
-/// Height of a ledge (the cross batten that holds the boards), in metres.
-const LEDGE_HEIGHT: f64 = 0.12;
-
-/// Thickness of a ledge, in metres: an inch board on the inside of the door.
-const LEDGE_THICKNESS: f64 = 0.025;
-
-/// How far in from the top and bottom of the leaf the ledges are, in metres.
-const LEDGE_INSET: f64 = 0.2;
-
-/// Height of a strap hinge's strap, in metres.
-const STRAP_HEIGHT: f64 = 0.05;
-
-/// Thickness of a strap hinge, in metres: 5 mm of wrought iron.
-const STRAP_THICKNESS: f64 = 0.005;
-
-/// How far across the leaf a strap hinge reaches, as a share of the leaf's width.
-const STRAP_REACH: f64 = 0.7;
-
-/// Height of the door's ring handle above its foot, in metres: a hand hanging at the
-/// side of someone 1.75 m tall is at about 1.0 m.
-const HANDLE_HEIGHT: f64 = 1.0;
-
-/// Radius of a ring handle, in metres.
-const HANDLE_RADIUS: f64 = 0.05;
-
-/// Thickness of a ring handle's iron, in metres.
-const HANDLE_IRON: f64 = 0.008;
-
-/// How far in from the leaf's free edge the handle is, in metres.
-const HANDLE_INSET: f64 = 0.09;
+/// How deep the stop is that a leaf shuts against, front to back, in metres: the part
+/// of the frame outside the leaf, to the frame's outer face.
+const STOP_DEPTH: f64 = FRAME_DEPTH / 2.0 - DOOR_THICKNESS / 2.0 - DOOR_CLEARANCE;
 
 /// How far the stone step outside a door reaches from the wall, in metres: one tread.
 const STEP_REACH: f64 = 0.4;
@@ -65,9 +33,6 @@ const STEP_SHOULDER: f64 = 0.15;
 /// How far the step is bedded below the ground, in metres, so no gap shows on a slope.
 const STEP_BEDDING: f64 = 0.2;
 
-/// Sides of a ring handle round the ring and round its iron, up close.
-const HANDLE_SIDES: (usize, usize) = (12, 6);
-
 /// One door, built in the frame of its opening (x along the wall, y up, z out).
 pub(super) struct DoorParts {
   /// Frame, threshold and step: what does not move.
@@ -77,94 +42,6 @@ pub(super) struct DoorParts {
 }
 
 impl BuildingPlan {
-  /// One leaf of a door as a closed mesh in its opening's frame: boards, ledges, strap
-  /// hinges and a ring handle up close; a single slab from far off.
-  fn leaf_mesh(&self, leaf: &LeafBox, detail: Detail) -> Mesh {
-    let made = &self.materials;
-    let mut mesh = Mesh::new();
-    let (width, height) = (leaf.right - leaf.left, leaf.top - leaf.bottom);
-    let middle = (leaf.left + leaf.right) / 2.0;
-    let foot = Vec3::new(middle, leaf.bottom, 0.0);
-
-    if !detail.shows(BOARD_WIDTH) {
-      mesh.add(
-        &block(width, height, DOOR_THICKNESS).moved(foot),
-        &made.door,
-        Shading::Flat,
-      );
-
-      return mesh;
-    }
-
-    let boards = nearest(width / BOARD_WIDTH).max(1);
-    let board = width / real(boards);
-
-    for at in 0..boards {
-      let x = leaf.left + board * (real(at) + 0.5);
-      let plank = bevel_block(board, height, DOOR_THICKNESS, BOARD_ARRIS);
-
-      mesh.add(
-        &plank.moved(Vec3::new(x, leaf.bottom, 0.0)),
-        &made.door,
-        Shading::Flat,
-      );
-    }
-
-    if detail.shows(LEDGE_THICKNESS) {
-      let behind = -(DOOR_THICKNESS + LEDGE_THICKNESS) / 2.0;
-      let ahead = (DOOR_THICKNESS + STRAP_THICKNESS) / 2.0;
-      let hinge_edge = if leaf.hinge < 0.0 {
-        leaf.left
-      } else {
-        leaf.right
-      };
-      let free_edge = if leaf.hinge < 0.0 {
-        leaf.right
-      } else {
-        leaf.left
-      };
-
-      for level in [
-        leaf.bottom + LEDGE_INSET,
-        leaf.top - LEDGE_INSET - LEDGE_HEIGHT,
-      ] {
-        let ledge = block(width - BOARD_ARRIS * 2.0, LEDGE_HEIGHT, LEDGE_THICKNESS);
-        let strap = block(width * STRAP_REACH, STRAP_HEIGHT, STRAP_THICKNESS);
-        let strap_middle = hinge_edge - leaf.hinge * width * STRAP_REACH / 2.0;
-        let strap_foot = level + (LEDGE_HEIGHT - STRAP_HEIGHT) / 2.0;
-
-        mesh.add(
-          &ledge.moved(Vec3::new(middle, level, behind)),
-          &made.door.toned(LEDGE_TONE),
-          Shading::Flat,
-        );
-        mesh.add(
-          &strap.moved(Vec3::new(strap_middle, strap_foot, ahead)),
-          &made.iron,
-          Shading::Flat,
-        );
-      }
-
-      // The ring hangs flat against the outside of the leaf, near its free edge.
-      let ring = torus(
-        HANDLE_RADIUS,
-        HANDLE_IRON,
-        detail.sides(HANDLE_SIDES.0),
-        detail.sides(HANDLE_SIDES.1),
-      )
-      .bent(|point| Vec3::new(point.x, point.z, point.y));
-      let at = Vec3::new(
-        free_edge + leaf.hinge * HANDLE_INSET,
-        leaf.bottom + HANDLE_HEIGHT,
-        DOOR_THICKNESS / 2.0 + HANDLE_IRON,
-      );
-
-      mesh.add(&ring.inside_out().moved(at), &made.iron, Shading::Soft);
-    }
-
-    mesh
-  }
-
   /// A door in the frame of its opening: the frame lining the jambs and the head, the
   /// threshold across the foot, a stone step outside an outside door, and each leaf as a
   /// part that swings on its jamb. The horizon level has no openings and so no doors.
@@ -189,7 +66,7 @@ impl BuildingPlan {
           Vec3::new(inner.max(outer), height + FRAME_BEDDING, depth.1),
         );
 
-        fixed.add(&jamb, &made.timber, Shading::Flat);
+        fixed.add(&jamb, &made.timber.along(Vec3::Y), Shading::Flat);
       }
 
       let head = cuboid(
@@ -201,7 +78,32 @@ impl BuildingPlan {
         Vec3::new(half - DOOR_FRAME, DOOR_THRESHOLD, ahead),
       );
 
-      fixed.add(&head, &made.timber, Shading::Flat);
+      fixed.add(&head, &made.timber.along(Vec3::X), Shading::Flat);
+
+      if detail.shows(DOOR_STOP) {
+        // The rebate: a stop on the outside of the leaf, down both jambs and across the
+        // head, that the leaf shuts against.
+        let (near, far) = (depth.1 - STOP_DEPTH, depth.1);
+        let inner = half - DOOR_FRAME - DOOR_STOP;
+
+        for side in [-1.0, 1.0] {
+          let (from, to) = (side * inner, side * (half - DOOR_FRAME));
+          let stop = cuboid(
+            Vec3::new(from.min(to), DOOR_THRESHOLD, near),
+            Vec3::new(from.max(to), height - DOOR_FRAME, far),
+          );
+
+          fixed.add(&stop, &made.timber.along(Vec3::Y), Shading::Flat);
+        }
+
+        let stop = cuboid(
+          Vec3::new(-inner, height - DOOR_FRAME - DOOR_STOP, near),
+          Vec3::new(inner, height - DOOR_FRAME, far),
+        );
+
+        fixed.add(&stop, &made.timber.along(Vec3::X), Shading::Flat);
+      }
+
       fixed.add(&threshold, &made.dressing, Shading::Flat);
     }
 
@@ -232,7 +134,9 @@ impl BuildingPlan {
             0.0,
             0.0,
           ),
-          axis: Vec3::Y,
+          // A leaf hinged on its left jamb turns inward about the upward axis; one
+          // hinged on its right, about the downward one.
+          axis: Vec3::Y * -leaf.hinge,
           motion: Motion::Door { swing: DOOR_SWING },
         });
       }
@@ -241,7 +145,3 @@ impl BuildingPlan {
     DoorParts { fixed, leaves }
   }
 }
-
-/// How much darker the ledges on the back of a door are than its face: they never see
-/// the weather that bleaches the front.
-const LEDGE_TONE: f64 = 0.8;

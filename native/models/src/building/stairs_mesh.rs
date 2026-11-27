@@ -1,19 +1,21 @@
-//! Stairs as meshes: a straight flight of solid steps, and a round tower's stair of
-//! stone treads built into its wall round a central post.
+//! Stairs as meshes: each straight flight and ladder, and a round tower's stair of stone
+//! treads built into its wall round a central post.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Mesh, Shading};
-use crate::number::real;
-use crate::shape::{cuboid, cylinder};
+use crate::number::{nearest, real};
+use crate::shape::{Shape, cuboid, cylinder};
 
 use super::building_plan::{BuildingPlan, FOOTING_DEPTH, NEWEL_RADIUS};
-use super::stair::{STAIR_WIDTH, STEP_GOING, Stair};
-use super::wall_side::WallSide;
+use super::flight_mesh::RAIL_HEIGHT;
+use super::lay::rod;
+use super::stair::STAIR_WIDTH;
+use super::stairwell::{SpiralFlight, Stairwell};
 
 /// Thickness of a stone tread built into a tower wall, in metres: a 4-inch slab, as
 /// cantilevered stairs have.
-const TREAD_THICKNESS: f64 = 0.1;
+pub(super) const TREAD_THICKNESS: f64 = 0.1;
 
 /// How much wider than its hole in the floors a tower's central post is, as a multiple:
 /// enough to cover the hole's flat sides.
@@ -27,42 +29,15 @@ const POST_SIDES: usize = 12;
 const TREAD_PIECES: usize = 2;
 
 impl BuildingPlan {
-  /// Every stair of the building as a closed mesh. A straight flight is a run of solid
-  /// steps, each rising from the floor; a tower's is a tread per step, let into the wall,
+  /// Every stair of the building as a closed mesh. A straight flight is joinery (see
+  /// [`BuildingPlan::flight_mesh`]); a tower's is a tread per step, let into the wall,
   /// with the central post the floors are holed for.
   pub(super) fn stairs_mesh(&self, detail: Detail) -> Mesh {
     let made = &self.materials;
     let mut mesh = Mesh::new();
 
-    for stair in &self.stairs {
-      if let Stair::Straight {
-        from_storey,
-        foot_x,
-        foot_z,
-        toward,
-      } = *stair
-      {
-        let (steps, rise) = self.steps_of(from_storey);
-        let floor = self.floor_level(from_storey);
-        let (on, half) = (toward.outward(), STAIR_WIDTH / 2.0);
-        let across = if matches!(toward, WallSide::South | WallSide::North) {
-          Vec3::X
-        } else {
-          Vec3::Z
-        };
-
-        for step in 0..steps {
-          let near =
-            Vec3::new(foot_x, floor, foot_z) + on * (real(step) * STEP_GOING) - across * half;
-          let far = Vec3::new(foot_x, floor + rise * real(step + 1), foot_z)
-            + on * (real(step + 1) * STEP_GOING)
-            + across * half;
-          let low = Vec3::new(near.x.min(far.x), near.y, near.z.min(far.z));
-          let high = Vec3::new(near.x.max(far.x), far.y, near.z.max(far.z));
-
-          mesh.add(&cuboid(low, high), &made.boards, Shading::Flat);
-        }
-      }
+    for flight in self.flights() {
+      mesh.append(&self.flight_mesh(&flight, detail));
     }
 
     let flights = self.spiral_flights();
@@ -76,7 +51,7 @@ impl BuildingPlan {
 
       mesh.add(
         &post.moved(Vec3::Y * -FOOTING_DEPTH),
-        &made.timber,
+        &made.timber.along(Vec3::Y),
         Shading::Soft,
       );
     }
@@ -104,8 +79,83 @@ impl BuildingPlan {
           mesh.add(&tread, &made.dressing, Shading::Flat);
         }
       }
+
+      if detail.shows(RAIL_IRON) {
+        mesh.add(&self.spiral_rails(&flight), &made.iron, Shading::Flat);
+      }
     }
 
     mesh
   }
+
+  /// The iron rails of one flight of a winding stair: a post on the inner end of every
+  /// tread with a handrail from post to post, and round the hole in the floor above a
+  /// level rail along its inner side and across the end the flight passes under. They
+  /// are what [`BuildingPlan::climbs`] gives as the flight's guards.
+  fn spiral_rails(&self, flight: &SpiralFlight) -> Shape {
+    let mut rails = Shape::new();
+    let floor = self.floor_level(flight.storey);
+    let upper = self.floor_level(flight.storey + 1);
+    let inner = flight.reach - STAIR_WIDTH;
+    let at = |angle: f64, reach: f64, height: f64| {
+      Vec3::new(reach * angle.sin(), height, reach * angle.cos())
+    };
+    let middle_of = |step: usize| flight.start + flight.step_angle * (real(step) + 0.5);
+    let mut before: Option<Vec3> = None;
+
+    for step in 0..flight.steps {
+      let tread = floor + flight.rise * real(step + 1);
+      let top = at(middle_of(step), inner, tread + RAIL_HEIGHT);
+
+      rails.merge(&rod(at(middle_of(step), inner, tread), top, RAIL_IRON));
+
+      if let Some(last) = before {
+        rails.merge(&rod(last, top, RAIL_IRON));
+      }
+
+      before = Some(top);
+    }
+
+    let hole = self.stairwells().into_iter().find_map(|well| match well {
+      Stairwell::Sector { storey, from, to } if storey == flight.storey + 1 => Some((from, to)),
+      _ => None,
+    });
+
+    if let Some((from, to)) = hole {
+      // Posts stand on the floor at the hole's inner edge, a rail's height tall.
+      let posts = nearest((to - from) * inner / GUARD_POSTS_APART).max(1);
+      let mut before: Option<Vec3> = None;
+
+      for post in 0..=posts {
+        let angle = from + (to - from) * real(post) / real(posts);
+        let top = at(angle, inner, upper + RAIL_HEIGHT);
+
+        rails.merge(&rod(at(angle, inner, upper), top, RAIL_IRON));
+
+        if let Some(last) = before {
+          rails.merge(&rod(last, top, RAIL_IRON));
+        }
+
+        before = Some(top);
+      }
+
+      let far = at(from, flight.reach - RAIL_IRON, upper + RAIL_HEIGHT);
+
+      rails.merge(&rod(
+        at(from, flight.reach - RAIL_IRON, upper),
+        far,
+        RAIL_IRON,
+      ));
+      rails.merge(&rod(at(from, inner, upper + RAIL_HEIGHT), far, RAIL_IRON));
+    }
+
+    rails
+  }
 }
+
+/// Thickness of a winding stair's iron rails and posts, in metres: inch-and-a-quarter
+/// bar.
+const RAIL_IRON: f64 = 0.03;
+
+/// How far apart the posts round a winding stair's hole stand, in metres.
+const GUARD_POSTS_APART: f64 = 0.6;

@@ -60,7 +60,7 @@ pub(in crate::furniture) fn stalagmite(kit: &mut Kit) {
     .iter()
     .map(|&(out, up)| (out * STALAGMITE_RADIUS, up * STALAGMITE_HEIGHT))
     .collect();
-  let spire = lathe(&profile, kit.detail.sides(SIDES)).bent(|point| {
+  let spire = lathe(&profile, kit.round_sides(SIDES, STALAGMITE_RADIUS)).bent(|point| {
     let inward = 1.0 - RUNNELS * (1.0 + scatter(Vec3::new(point.x, 0.0, point.z), SEED)) / 2.0;
 
     Vec3::new(point.x * inward, point.y, point.z * inward)

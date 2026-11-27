@@ -1,17 +1,37 @@
 //! The bench a piece of furniture is put together on: a model being built, the level of
 //! detail it is built for, and the few moves every piece is made with.
 
+use std::collections::BTreeMap;
+
 use crate::detail::{Detail, Lod};
 use crate::math::{Frame, Vec3};
-use crate::mesh::{Paint, Shading};
+use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Marker, MarkerKind, Model};
-use crate::shape::{Shape, bevel_block, block, lathe, tube};
+use crate::shape::{Shape, block, lathe, tube};
+
+use super::form::rounded_block;
 
 use super::piece::Piece;
 
 /// How far the edges of sawn timber and dressed stone are worn off, in metres: an eighth
 /// of an inch, the arris a joiner takes off with one pass of a plane.
 pub(super) const WORN_EDGE: f64 = 0.006;
+
+/// How many flat strips a worn edge is rounded in, up close at the stock quality: two,
+/// which with the faces lit round reads as a true radius at arm's length.
+const EDGE_STRIPS: usize = 2;
+
+/// The axis a box `size` (width, height, depth) is longest along: the way a board, a
+/// post or a rail of that size runs, and so the way its grain does.
+fn longest(size: [f64; 3]) -> Vec3 {
+  if size[0] >= size[1] && size[0] >= size[2] {
+    Vec3::X
+  } else if size[1] >= size[2] {
+    Vec3::Y
+  } else {
+    Vec3::Z
+  }
+}
 
 /// A piece of furniture being built.
 pub(super) struct Kit {
@@ -39,8 +59,10 @@ impl Kit {
   }
 
   /// True when a feature `size` metres across is worth building at this level.
+  /// `size` is measured in the placement in force, so a thing built larger or smaller
+  /// than life is judged at the size it ends up.
   pub(super) fn shows(&self, size: f64) -> bool {
-    self.detail.shows(size)
+    self.detail.shows(size * self.frame.y.length())
   }
 
   /// Builds whatever `build` adds inside the placement `frame` (within the one already
@@ -61,6 +83,33 @@ impl Kit {
       .add(&shape.placed(&self.frame), paint, shading);
   }
 
+  /// Adds a closed shape that bends to the solid part, its grain running at each of its
+  /// points the way `along` gives for that point (both before the placement in force):
+  /// a hoop round its circumference, a rocker along its curve.
+  pub(super) fn solid_along(
+    &mut self,
+    shape: Shape,
+    paint: &Paint,
+    shading: Shading,
+    along: impl Fn(Vec3) -> Vec3,
+  ) {
+    let placed = shape.clone().placed(&self.frame);
+    let key = |point: Vec3| [point.x, point.y, point.z].map(f64::to_bits);
+    let ways: BTreeMap<[u64; 3], Vec3> = shape
+      .points
+      .iter()
+      .zip(&placed.points)
+      .map(|(&local, &there)| (key(there), self.frame.direction(along(local))))
+      .collect();
+
+    self
+      .model
+      .solid
+      .add_along(&placed, paint, shading, |point| {
+        ways.get(&key(point)).copied().unwrap_or(Vec3::ZERO)
+      });
+  }
+
   /// Adds an open sheet: cloth, a wisp of straw.
   pub(super) fn sheet(&mut self, shape: Shape, paint: &Paint, shading: Shading) {
     self
@@ -72,34 +121,56 @@ impl Kit {
   /// Adds a plain box `size` (width, height, depth) metres with the middle of its foot
   /// at `at`.
   pub(super) fn block(&mut self, paint: &Paint, size: [f64; 3], at: Vec3) {
+    let paint = self.grained(paint, longest(size));
+
     self.solid(
       block(size[0], size[1], size[2]).moved(at),
-      paint,
+      &paint,
       Shading::Flat,
     );
   }
 
-  /// Adds a box with worn edges where they are near enough to be seen, a plain box
-  /// otherwise: sawn timber and dressed stone.
-  pub(super) fn worn(&mut self, paint: &Paint, size: [f64; 3], at: Vec3) {
+  /// The shape of a box of sawn timber or dressed stone, `size` (width, height, depth)
+  /// metres: its edges worn round where they are near enough to be seen, in as many
+  /// strips as the quality affords, and a plain box otherwise. With how to light it.
+  pub(super) fn worn_shape(&self, size: [f64; 3]) -> (Shape, Shading) {
     if self.shows(WORN_EDGE) {
-      let shape = bevel_block(size[0], size[1], size[2], WORN_EDGE).moved(at);
-
-      self.solid(shape, paint, Shading::Flat);
+      // Lit round: the worn arris shades from one face to the next while the broad
+      // faces stay flat.
+      (
+        rounded_block(size, WORN_EDGE, self.detail.bands(EDGE_STRIPS)),
+        Shading::Round,
+      )
     } else {
-      self.block(paint, size, at);
+      (block(size[0], size[1], size[2]), Shading::Flat)
     }
+  }
+
+  /// `paint` with its grain running along `direction`, given in the placement in force,
+  /// if it is a paint that has a grain (wood or bark); as it is otherwise.
+  pub(super) fn grained(&self, paint: &Paint, direction: Vec3) -> Paint {
+    if matches!(paint.surface, Surface::Wood | Surface::Bark) {
+      paint.along(self.frame.direction(direction).unit_or(Vec3::ZERO))
+    } else {
+      *paint
+    }
+  }
+
+  /// Adds a box with worn edges ([`Kit::worn_shape`]) with the middle of its foot at
+  /// `at`: sawn timber and dressed stone. A timber's grain runs along its longest side.
+  pub(super) fn worn(&mut self, paint: &Paint, size: [f64; 3], at: Vec3) {
+    let (shape, shading) = self.worn_shape(size);
+    let paint = self.grained(paint, longest(size));
+
+    self.solid(shape.moved(at), &paint, shading);
   }
 
   /// Adds a box as [`Kit::worn`], first placed by `frame`: a leg that leans.
   pub(super) fn worn_placed(&mut self, paint: &Paint, size: [f64; 3], frame: &Frame) {
-    let shape = if self.shows(WORN_EDGE) {
-      bevel_block(size[0], size[1], size[2], WORN_EDGE)
-    } else {
-      block(size[0], size[1], size[2])
-    };
+    let (shape, shading) = self.worn_shape(size);
+    let paint = self.grained(paint, frame.direction(longest(size)));
 
-    self.solid(shape.placed(frame), paint, Shading::Flat);
+    self.solid(shape.placed(frame), &paint, shading);
   }
 
   /// Adds something turned on a lathe: `profile` is (radius, height) up its outside,
@@ -111,9 +182,13 @@ impl Kit {
     near_sides: usize,
     at: Vec3,
   ) {
-    let shape = lathe(profile, self.detail.sides(near_sides)).moved(at);
+    let widest = profile
+      .iter()
+      .fold(0.0, |most: f64, point| most.max(point.0));
+    let shape = lathe(profile, self.round_sides(near_sides, widest)).moved(at);
+    let paint = self.grained(paint, Vec3::Y);
 
-    self.solid(shape, paint, Shading::Soft);
+    self.solid(shape, &paint, Shading::Soft);
   }
 
   /// Adds a round rod from `from` to `to`, `foot` metres in radius at the first and
@@ -128,10 +203,11 @@ impl Kit {
   ) {
     let shape = tube(
       &[(from, radii.0), (to, radii.1)],
-      self.detail.sides(near_sides),
+      self.fair_sides(near_sides),
     );
+    let paint = self.grained(paint, to - from);
 
-    self.solid(shape, paint, Shading::Soft);
+    self.solid(shape, &paint, Shading::Soft);
   }
 
   /// Marks a light at `at`, in the placement in force.

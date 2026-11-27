@@ -58,29 +58,41 @@ fn every_landmark_and_yard_item_at_every_level_is_a_sound_mesh_with_something_in
     }
   }
 
-  assert_eq!(subjects.len(), 23, "landmarks and yard items checked");
-  assert_eq!(built, 92, "models built");
+  assert_eq!(
+    subjects.len(),
+    Monument::ALL.len() + YardItem::SAMPLES.len(),
+    "landmarks and yard items checked"
+  );
+  assert!(subjects.len() >= 29, "only {} subjects", subjects.len());
+  assert_eq!(built, subjects.len() * 4, "models built");
 }
 
 #[test]
 fn triangle_counts_do_not_rise_with_distance_and_the_horizon_stand_in_is_small() {
+  let mut found = Vec::new();
+
   for (name, subject) in subjects() {
     let counts = subject.lods(1.0).triangle_counts();
 
-    assert!(
-      counts.windows(2).all(|pair| pair[0] >= pair[1]),
-      "{name}: counts rise with distance: {counts:?}"
-    );
-    assert!(
-      counts[0] > counts[3],
-      "{name}: the horizon level is no smaller: {counts:?}"
-    );
-    assert!(
-      counts[3] <= 64,
-      "{name}: the horizon stand-in has {} triangles",
-      counts[3]
-    );
+    if !counts.windows(2).all(|pair| pair[0] >= pair[1]) {
+      found.push(format!("{name}: counts rise with distance: {counts:?}"));
+    }
+
+    if counts[0] <= counts[3] {
+      found.push(format!(
+        "{name}: the horizon level is no smaller: {counts:?}"
+      ));
+    }
+
+    if counts[3] > 64 {
+      found.push(format!(
+        "{name}: the horizon stand-in has {} triangles",
+        counts[3]
+      ));
+    }
   }
+
+  assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
 #[test]
@@ -236,13 +248,19 @@ fn colliders_lie_inside_the_model_they_belong_to() {
 }
 
 #[test]
-fn paving_is_walked_over_and_everything_else_that_stands_is_walked_round() {
+fn paving_ponds_and_drains_are_walked_over_and_everything_else_that_stands_is_walked_round() {
   for item in YardItem::SAMPLES {
     let solid = !near(&item).colliders.is_empty();
 
     assert_eq!(
       solid,
-      !matches!(item, YardItem::Paving { .. }),
+      !matches!(
+        item,
+        YardItem::Paving { .. }
+          | YardItem::Pond { .. }
+          | YardItem::Kennel { .. }
+          | YardItem::TroddenEarth { .. }
+      ),
       "{}",
       item.name()
     );

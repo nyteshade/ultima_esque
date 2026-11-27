@@ -4,6 +4,7 @@ use crate::math::Vec3;
 use crate::mesh::Shading;
 use crate::shape::prism;
 
+use super::super::bedding::tick;
 use super::super::kit::Kit;
 use super::super::palette::{cloth, gold, stone};
 use super::super::piece_extent::{DAIS_DEPTH, DAIS_WIDTH, THRONE_HEIGHT};
@@ -163,16 +164,94 @@ pub(in crate::furniture) fn throne(kit: &mut Kit, color: [u8; 3]) {
     &dyed,
     Shading::Flat,
   );
-  kit.worn(
+  // The cushion: a stuffed tick, not a board.
+  tick(
+    kit,
     &dyed,
     [
       SEAT_WIDTH - SIDE * 2.0,
-      PADDING,
+      PADDING * CUSHION,
       SEAT_DEPTH - BACK - PADDING,
     ],
     Vec3::new(0.0, seat - PADDING, BACK / 2.0),
+    0.0,
   );
+
+  if !kit.shows(FINIAL_RADIUS) {
+    return;
+  }
+
+  // The carving: a finial on the point of the back, crockets up both its slopes, and a
+  // sunk panel in each side.
+  kit.turned_to(
+    &gold(),
+    &KNOB,
+    (FINIAL_RADIUS, FINIAL),
+    FINIAL_SIDES,
+    Vec3::new(0.0, shoulders + CREST, back_z),
+  );
+
+  for side in [-1.0, 1.0] {
+    for crocket in 1..=CROCKETS {
+      let share = crate::number::real(crocket) / crate::number::real(CROCKETS + 1);
+      let at = Vec3::new(
+        side * half * (1.0 - share),
+        shoulders + CREST * share,
+        back_z,
+      );
+
+      kit.turned_to(
+        &gold(),
+        &KNOB,
+        (FINIAL_RADIUS * CROCKET, FINIAL * CROCKET),
+        FINIAL_SIDES,
+        at,
+      );
+    }
+
+    let out = side * (SEAT_WIDTH / 2.0 + PANEL_PROUD / 2.0 - PANEL_PROUD);
+    let (panel_depth, panel_height) = (SEAT_DEPTH - BACK, SEAT_HEIGHT + ARM_HEIGHT);
+
+    for (y, height) in [
+      (floor, PANEL_INSET),
+      (floor + panel_height - PANEL_INSET, PANEL_INSET),
+    ] {
+      kit.worn(
+        &gold().toned(CARVED_TONE),
+        [PANEL_PROUD * 2.0, height, panel_depth],
+        Vec3::new(out, y, BACK / 2.0),
+      );
+    }
+
+    for z in [-1.0, 1.0] {
+      kit.worn(
+        &gold().toned(CARVED_TONE),
+        [PANEL_PROUD * 2.0, panel_height, PANEL_INSET],
+        Vec3::new(
+          out,
+          floor,
+          BACK / 2.0 + z * (panel_depth - PANEL_INSET) / 2.0,
+        ),
+      );
+    }
+  }
 }
+
+/// How much thicker than the back's cloth the seat's cushion is.
+const CUSHION: f64 = 2.0;
+
+/// How many crockets climb each slope of the back's crest.
+const CROCKETS: usize = 3;
+
+/// How large a crocket is beside a finial.
+const CROCKET: f64 = 0.5;
+
+/// How far the frames of the sides' sunk panels stand proud, in metres.
+const PANEL_PROUD: f64 = 0.012;
+
+/// How much brighter the carved frames are than the flat gilding: their edges catch
+/// the light.
+const CARVED_TONE: f64 = 1.12;
 
 /// How large the knob that ends an arm is beside a finial of the back.
 const ARM_KNOB: f64 = 0.7;

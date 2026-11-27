@@ -6,16 +6,19 @@ use crate::detail::{Detail, Lod};
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
-use crate::number::real;
+use crate::number::{nearest, real};
 use crate::prop::{Prop, PropSize};
-use crate::shape::{Shape, Station, circle_outline, sweep};
+use crate::shape::tube;
 
+use super::cactus_stem::{ribbed, spines, stem};
 use super::dice::Dice;
+use super::mix::mixed;
 use super::parts::Parts;
 
-/// The size of the cactus. A saguaro grows its first arms at about 3 m and reaches 12 m
-/// or more; 4.0 m at the catalog's 0.7–1.4 gives 2.8–5.6 m. (The browser version's was
-/// 3.2 m.)
+/// The size of the cactus: a saguaro (Carnegiea gigantea), a ribbed column that grows
+/// its first arms at 3–5 m and can pass 12 m. 4.0 m at the catalog's 0.7–1.4 gives
+/// 2.8–5.6 m, a saguaro of sixty to a hundred years with its first arms. (The browser
+/// version's was 3.2 m.)
 pub(super) const SIZE: PropSize = PropSize {
   reference_height: 4.0,
   real_range: (2.5, 12.0),
@@ -34,53 +37,69 @@ const TRUNK_RADIUS: f64 = 0.28;
 /// `renderer/models/props/cactus.js`.
 const ARM_SHARE: f64 = 0.62;
 
-/// Ribs round the trunk up close: a saguaro has 12 to 30.
-const RIBS: usize = 14;
+/// Ribs round a stem: a saguaro has 12 to 30, more as it thickens.
+const RIBS: usize = 16;
 
-/// How deep the grooves between ribs are, as a share of the radius.
-const FLUTE: f64 = 0.2;
+/// Points each rib is drawn with up close: crest, flank, groove, flank.
+const RIB_CUT: usize = 4;
 
-/// Sides of the trunk at the middle distance, where the ribs no longer show.
-const MIDDLE_SIDES: usize = 8;
+/// Sides of a stem from far off, where the ribs no longer show, as it would have up
+/// close: a quarter of them are built from far off, an eighth on the horizon.
+const ROUND_SIDES: usize = 32;
 
-/// Sides of the trunk from far off.
-const FAR_SIDES: usize = 5;
+/// Distance between the spine clusters along a rib up close, in metres. A saguaro's
+/// areoles are 2–3 cm apart; these are drawn every 12 cm, a fifth as many, each with
+/// longer spines, to keep the cactus under fifteen thousand triangles.
+const AREOLE_PITCH: f64 = 0.12;
 
-/// Sides of the trunk on the horizon: the fewest that enclose a volume.
-const HORIZON_SIDES: usize = 3;
+/// Spines to a cluster, their length and their width at the root, in metres: a
+/// saguaro's central spines reach 7 cm; 2.5 mm wide so they show.
+const SPINES: (usize, f64, f64) = (4, 0.06, 0.0025);
 
 /// How many steps round off the top of the trunk and of each arm up close.
-const DOME_STEPS: usize = 4;
+const DOME_STEPS: usize = 6;
 
 /// How many steps turn an arm from level to upright up close.
-const ELBOW_STEPS: usize = 5;
+const ELBOW_STEPS: usize = 7;
 
 /// Radius of an arm's elbow, in metres, measured to the arm's middle line.
 const ELBOW_RADIUS: f64 = 0.38;
+
+/// The fewest steps an elbow is turned in short of the horizon.
+const FEWEST_ELBOW: usize = 2;
 
 /// How far an arm runs level before it turns up, beyond the trunk's surface, in metres.
 /// Same reach as the 0.78 m of cactus.js, less the elbow.
 const ARM_REACH: f64 = 0.12;
 
-/// The lowest an arm leaves the trunk, as a share of the cactus's height. Same value as
-/// the lower arm of cactus.js.
-const LOWEST_ARM: f64 = 0.4;
+/// How thin an arm is where it leaves the trunk, as a share of its thickness: a
+/// saguaro's arm is pinched at its joint.
+const NECK: f64 = 0.72;
 
-/// The highest an arm leaves the trunk, as a share of the height. Same value as the
-/// upper arm of cactus.js, rounded up.
-const HIGHEST_ARM: f64 = 0.6;
+/// The lowest and highest an arm leaves the trunk, as shares of the cactus's height.
+/// Same values as the two arms of cactus.js.
+const ARM_FROM: (f64, f64) = (0.4, 0.6);
 
-/// The lowest an arm's top reaches, as a share of the height.
-const SHORTEST_ARM_TOP: f64 = 0.68;
-
-/// The highest an arm's top reaches, as a share of the height: never over the trunk.
-const TALLEST_ARM_TOP: f64 = 0.93;
+/// The lowest and highest an arm's top reaches, as shares of the height: never over the
+/// trunk.
+const ARM_TOP: (f64, f64) = (0.68, 0.93);
 
 /// The most arms a cactus has; the fewest is one.
 const MOST_ARMS: usize = 3;
 
+/// How far an arm's bearing strays from an even spacing round the trunk, in radians.
+const ARM_JITTER: f64 = 0.4;
+
 /// Colour of the cactus. Same value as in cactus.js.
 const GREEN: [u8; 3] = [0x5d, 0x8a, 0x4a];
+
+/// Colour of the spines: the bleached grey of old saguaro spines.
+const SPINE: [u8; 3] = [0xd9, 0xd2, 0xba];
+
+/// The share of spine in the colour of the skin from where the spines are not drawn:
+/// four spines of 6 cm by 2.5 mm to an areole, an areole to each 12 cm of each rib,
+/// 5 cm of skin wide, cover a tenth of it, and more than half of that stands clear of the skin.
+const SPINE_BLUR: f64 = 0.04;
 
 /// How much darker the underside is. Same value as the trunk's `shade` in cactus.js.
 const UNDERSIDE: f64 = 0.3;
@@ -95,76 +114,57 @@ const HEIGHT_SPREAD: f64 = 0.08;
 /// Sets a cactus's draws apart from every other prop's. Any fixed number serves.
 const SALT: i32 = 701;
 
-/// The outline of a ribbed stem of radius one: a star of `ribs` points whose grooves are
-/// [`FLUTE`] deep.
-fn ribbed(ribs: usize) -> Vec<(f64, f64)> {
-  (0..ribs * 2)
-    .map(|at| {
-      let angle = TAU * real(at) / real(ribs * 2);
-      let radius = if at % 2 == 0 { 1.0 } else { 1.0 - FLUTE };
-
-      (radius * angle.cos(), radius * angle.sin())
-    })
-    .collect()
-}
-
-/// A stem along `path`, `radius` metres thick, rounded off over its last `radius` metres
-/// into a dome of `dome` steps. The path's last point is the very top.
-fn stem(outline: &[(f64, f64)], path: &[Vec3], radius: f64, dome: usize, hint: Vec3) -> Shape {
-  let mut stations: Vec<Station> = path
-    .iter()
-    .map(|&at| Station { at, scale: radius })
-    .collect();
-  let (Some(top), Some(below)) = (stations.pop(), stations.last().copied()) else {
-    return Shape::new();
-  };
-  let up = (top.at - below.at).unit_or(Vec3::Y);
-  let base = top.at - up * radius;
-
-  // The straight part stops a radius short of the top; the dome is a quarter circle.
-  stations.push(Station {
-    at: base,
-    scale: radius,
-  });
-
-  for step in 1..dome {
-    let angle = FRAC_PI_2 * real(step) / real(dome);
-
-    stations.push(Station {
-      at: base + up * (radius * angle.sin()),
-      scale: radius * angle.cos(),
-    });
-  }
-
-  stations.push(Station {
-    at: top.at,
-    scale: 0.0,
-  });
-  sweep(outline, &stations, hint, false)
-}
-
-/// A cactus: a ribbed column with one to three arms that leave it level and turn up.
+/// A saguaro: a ribbed column with one to three arms that leave it level, pinched at
+/// the joint, and turn up; a cluster of spines at every areole along each rib.
 pub(super) fn cactus(prop: &Prop, detail: Detail) -> Model {
   let mut dice = Dice::new(prop.seed(), SALT);
   let mut parts = Parts::new();
   let height = SIZE.reference_height * dice.between(1.0 - HEIGHT_SPREAD, 1.0 + HEIGHT_SPREAD);
-  let outline = match detail.lod {
-    Lod::Near => ribbed(detail.sides(RIBS)),
-    Lod::Middle => circle_outline(1.0, MIDDLE_SIDES),
-    Lod::Far => circle_outline(1.0, FAR_SIDES),
-    Lod::Horizon => circle_outline(1.0, HORIZON_SIDES),
+  let fluted = detail.shows(TRUNK_RADIUS * RIB_SHOWS);
+  let (outline, cut) = if fluted {
+    let cut = detail.bands(RIB_CUT).max(2);
+
+    (ribbed(RIBS, cut), cut)
+  } else {
+    (ribbed(detail.sides(ROUND_SIDES), 1), 1)
   };
   let dome = detail.bands(DOME_STEPS);
-  let elbow = detail.bands(ELBOW_STEPS);
-  let paint = Paint::new(GREEN, Surface::Plain).shaded(UNDERSIDE);
-  let trunk = [Vec3::new(0.0, -SUNK, 0.0), Vec3::new(0.0, height, 0.0)];
+  // Short of the horizon an elbow keeps two steps: cut in one, it is a chord across
+  // the bend that takes off an eighth of what an arm covers seen from the side.
+  let elbow = if detail.lod == Lod::Horizon {
+    detail.bands(ELBOW_STEPS)
+  } else {
+    detail.bands(ELBOW_STEPS).max(FEWEST_ELBOW)
+  };
+  // Up close a stem is cut wherever spines stand; farther off only where it bends.
+  let pitch = if detail.lod == Lod::Near {
+    AREOLE_PITCH * (detail.coarsening() / detail.quality).sqrt()
+  } else {
+    f64::INFINITY
+  };
+  let straight = |from: Vec3, to: Vec3, radius: f64, path: &mut Vec<(Vec3, f64)>| {
+    let steps = nearest((to - from).length() / pitch).max(1);
 
-  parts.solid(
-    stem(&outline, &trunk, TRUNK_RADIUS, dome, Vec3::Z),
-    paint,
-    Shading::Soft,
-    false,
+    path.extend((1..=steps).map(|step| (from.lerp(to, real(step) / real(steps)), radius)));
+  };
+  // Beyond the near level the spines are not drawn and the skin takes the colour they
+  // and it blur to.
+  let paint = if detail.lod == Lod::Near {
+    Paint::new(GREEN, Surface::Plain)
+  } else {
+    Paint::linear(mixed(GREEN, SPINE, SPINE_BLUR), Surface::Plain)
+  }
+  .shaded(UNDERSIDE);
+  let mut stems = Vec::new();
+  let mut trunk = vec![(Vec3::new(0.0, -SUNK, 0.0), TRUNK_RADIUS)];
+
+  straight(
+    Vec3::new(0.0, -SUNK, 0.0),
+    Vec3::new(0.0, height, 0.0),
+    TRUNK_RADIUS,
+    &mut trunk,
   );
+  stems.push(stem(&outline, cut, &trunk, dome, Vec3::Z));
 
   let arms = 1 + dice.below(MOST_ARMS);
   let first = dice.angle();
@@ -173,37 +173,56 @@ pub(super) fn cactus(prop: &Prop, detail: Detail) -> Model {
     // Arms leave on roughly opposite sides, as the browser version's two did.
     let turn = first + TAU * real(arm) / real(arms) + dice.between(-ARM_JITTER, ARM_JITTER);
     let out = Vec3::Z.turned_y(turn);
-    let leaves_at = height * dice.between(LOWEST_ARM, HIGHEST_ARM);
-    let top = height * dice.between(SHORTEST_ARM_TOP, TALLEST_ARM_TOP);
+    let leaves_at = height * dice.between(ARM_FROM.0, ARM_FROM.1);
+    let top = height * dice.between(ARM_TOP.0, ARM_TOP.1);
     let radius = TRUNK_RADIUS * ARM_SHARE;
     let start = Vec3::new(0.0, leaves_at, 0.0);
     let turn_from = start + out * (TRUNK_RADIUS + ARM_REACH);
-    // On the horizon an arm is two straight pieces: out to the corner, and up.
-    let mut path = if detail.lod == Lod::Horizon {
-      vec![start]
-    } else {
-      vec![start, turn_from]
-    };
+    // The arm starts inside the trunk, pinched, and swells to its thickness.
+    let mut path = vec![(start, radius * NECK)];
+
+    if detail.lod != Lod::Horizon {
+      path.push((turn_from, radius));
+    }
 
     for step in 1..=elbow {
       let angle = FRAC_PI_2 * real(step) / real(elbow);
 
-      path.push(
+      path.push((
         turn_from
           + out * (ELBOW_RADIUS * angle.sin())
           + Vec3::Y * (ELBOW_RADIUS * (1.0 - angle.cos())),
+        radius,
+      ));
+    }
+
+    let knee = turn_from + out * ELBOW_RADIUS + Vec3::Y * ELBOW_RADIUS;
+    let rise = (top - leaves_at).max(ELBOW_RADIUS + radius * 2.0);
+
+    straight(
+      knee,
+      turn_from + out * ELBOW_RADIUS + Vec3::Y * rise,
+      radius,
+      &mut path,
+    );
+    if detail.lod == Lod::Horizon {
+      // On the horizon an arm is a bare three-sided bar.
+      parts.solid(tube(&path, HORIZON_ARM_SIDES), paint, Shading::Soft, false);
+    } else {
+      stems.push(stem(&outline, cut, &path, dome, Vec3::Y));
+    }
+  }
+
+  for built in stems {
+    if detail.lod == Lod::Near {
+      parts.sheet(
+        spines(&built.areoles, SPINES.0, SPINES.1, SPINES.2),
+        Paint::new(SPINE, Surface::Plain),
+        false,
       );
     }
 
-    path.push(
-      turn_from + out * ELBOW_RADIUS + Vec3::Y * (top - leaves_at).max(ELBOW_RADIUS + radius * 2.0),
-    );
-    parts.solid(
-      stem(&outline, &path, radius, dome, Vec3::Y),
-      paint,
-      Shading::Soft,
-      false,
-    );
+    parts.solid(built.skin, paint, Shading::Soft, false);
   }
 
   let mut model = parts.grown_to(height);
@@ -214,5 +233,9 @@ pub(super) fn cactus(prop: &Prop, detail: Detail) -> Model {
   model
 }
 
-/// How far an arm's bearing strays from an even spacing round the trunk, in radians.
-const ARM_JITTER: f64 = 0.4;
+/// The depth of a stem's grooves as a share of the trunk's radius, which a level must
+/// show for the ribs to be built: the grooves are 0.2 of the radius deep.
+const RIB_SHOWS: f64 = 0.2;
+
+/// Sides of an arm's stand-in on the horizon: the fewest that enclose a volume.
+const HORIZON_ARM_SIDES: usize = 3;

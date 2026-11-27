@@ -66,10 +66,13 @@ impl Mesh {
       let position = frame.point(Vec3::new(x, y, z));
       let turned = cofactors[0] * nx + cofactors[1] * ny + cofactors[2] * nz;
       let normal = if mirrored { -turned } else { turned }.unit_or(Vec3::Y);
+      let [ax, ay, az] = vertex.along.map(f64::from);
+      let along = frame.direction(Vec3::new(ax, ay, az)).unit_or(Vec3::ZERO);
 
       Vertex {
         position: [narrow(position.x), narrow(position.y), narrow(position.z)],
         normal: [narrow(normal.x), narrow(normal.y), narrow(normal.z)],
+        along: [narrow(along.x), narrow(along.y), narrow(along.z)],
         ..*vertex
       }
     }));

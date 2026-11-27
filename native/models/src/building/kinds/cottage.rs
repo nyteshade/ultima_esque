@@ -8,7 +8,9 @@ use super::super::building_style::BuildingStyle;
 use super::super::door::DoorSize;
 use super::super::opening::{Opening, WallRef};
 use super::super::partition::{Axis, Partition};
+use super::super::roof::RoofForm;
 use super::super::room::{Room, RoomUse};
+use super::super::stair::Stair;
 use super::super::wall_side::WallSide;
 
 /// The least and greatest length of a cottage, in metres, over its walls. A
@@ -24,6 +26,15 @@ const DEPTH: (f64, f64) = (5.6, 6.6);
 /// room for a 2 m door and its lintel.
 const STOREY: f64 = 2.5;
 
+/// Height of the loft's side walls, floor to eaves, in metres: 0.9, a knee wall, so
+/// that under thatch at 50 degrees a 1.75 m person stands upright from 0.7 m inside the
+/// wall and the eaves stay within reach of a short ladder (3.55 m).
+const LOFT_WALL: f64 = 0.9;
+
+/// How far from the end of the room the loft ladder's foot stands, in metres: a
+/// landing, a walker's radius and a hand's breadth behind it.
+const LADDER_FROM_END: f64 = 1.3;
+
 /// A cottage longer than this has its far end walled off as a bedchamber, in metres.
 const ROOMY_FROM: f64 = 9.0;
 
@@ -34,8 +45,8 @@ const CHAMBER_WIDTH: f64 = 2.7;
 const DOOR_WANDER: f64 = 0.12;
 
 /// A cottage, varied by `seed`: its length and depth, which gable the hearth is at and
-/// where the door is. One storey under a roof open to the rafters; the longer ones have
-/// a bedchamber walled off at the end away from the hearth.
+/// where the door is. One storey, and under a pitched roof a loft over it reached by a
+/// ladder; the longer ones have a bedchamber walled off at the end away from the hearth.
 #[must_use]
 pub(in super::super) fn cottage(seed: u32, style: &BuildingStyle) -> BuildingPlan {
   let mut rng = Mulberry32::new(seed);
@@ -48,10 +59,18 @@ pub(in super::super) fn cottage(seed: u32, style: &BuildingStyle) -> BuildingPla
   };
   let away = -hearth_side.outward().x;
   let roof = style.roof_over(width, depth);
+  // Under a pitched roof the cottage has a loft; under a flat one there is no roof
+  // space to make one in.
+  let lofted = matches!(roof.form, RoofForm::Gable { .. });
+  let storeys: &[f64] = if lofted {
+    &[STOREY, LOFT_WALL]
+  } else {
+    &[STOREY]
+  };
   let mut plan = BuildingPlan::rect(
     BuildingKind::Cottage,
     (width, depth),
-    &[STOREY],
+    storeys,
     style.house_wall(),
     style,
     roof,
@@ -108,6 +127,24 @@ pub(in super::super) fn cottage(seed: u32, style: &BuildingStyle) -> BuildingPla
     });
   } else {
     plan.whole_storey(0, RoomUse::Living);
+  }
+
+  if lofted {
+    // The ladder stands under the ridge at the end away from the hearth, clear of that
+    // end's wall, and climbs toward the hearth.
+    let end = if width >= ROOMY_FROM {
+      east - CHAMBER_WIDTH
+    } else {
+      east
+    };
+
+    plan.stairs.push(Stair::Ladder {
+      from_storey: 0,
+      foot_x: away * (end - LADDER_FROM_END),
+      foot_z: 0.0,
+      toward: hearth_side,
+    });
+    plan.garret(1, RoomUse::Garret);
   }
 
   for side in WallSide::ALL {

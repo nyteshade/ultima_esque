@@ -7,9 +7,9 @@ use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Surface, Wind};
 use crate::model::{Collider, Model};
 use crate::number::{real, whole};
-use crate::shape::{ribbon, tube};
+use crate::shape::tube;
 
-use crate::landmark::kit::{Kit, THIN_SIDES};
+use crate::landmark::kit::{Kit, ROUND_SIDES, THIN_SIDES};
 use crate::landmark::palette::ROPE;
 
 /// Height of the poles, in metres. Same value as in
@@ -64,6 +64,16 @@ const SPAN_KEY: f64 = 3.0;
 /// How far a piece's hem swings out of the line's plane, at most, in metres.
 const SWING: f64 = 0.08;
 
+/// How many folds a piece hangs in (the narrowest; wider pieces have one more for
+/// each width), and how deep they are at the hem, in metres.
+const FOLDS: (f64, f64) = (1.5, 0.025);
+
+/// How a piece's cloth is cut up close: across and down.
+const CLOTH_CUTS: (usize, usize) = (16, 6);
+
+/// Width and length of a peg, in metres.
+const PEG: (f64, f64) = (0.012, 0.08);
+
 /// Colours of the washing. Same values as `LINEN` in washing.js.
 const WASHING: [[u8; 3]; 7] = [
   [0xe9, 0xe4, 0xd6],
@@ -101,16 +111,17 @@ pub(super) fn build(span: f64, detail: Detail) -> Model {
   kit.collide(Collider::rect(0.0, 0.0, span / 2.0, BLOCKED, POLE));
 
   for side in [-1.0, 1.0] {
-    kit.drum(
-      POLE_RADII,
-      POLE,
-      Vec3::X * (side * (span / 2.0 - POLE_RADII.0)),
-      THIN_SIDES,
-      &pole,
-    );
+    let foot = Vec3::X * (side * (span / 2.0 - POLE_RADII.0));
+
+    if kit.is_horizon() {
+      kit.boxed([POLE_RADII.0 * 2.0, POLE, POLE_RADII.0 * 2.0], foot, &pole);
+    } else {
+      kit.drum(POLE_RADII, POLE, foot, ROUND_SIDES, &pole);
+    }
   }
 
-  if kit.shows(LINE_RADIUS * 2.0) {
+  // The line is drawn at every level: thin as it is, it is as long as the whole.
+  {
     let steps = detail.bands(LINE_PIECES);
     let path: Vec<(Vec3, f64)> = (0..=steps)
       .map(|step| {
@@ -121,7 +132,8 @@ pub(super) fn build(span: f64, detail: Detail) -> Model {
       .collect();
 
     kit.add(
-      &tube(&path, kit.sides(THIN_SIDES)),
+      // Never fewer than five sides: a three-sided line is thinner seen from above.
+      &tube(&path, kit.sides(THIN_SIDES).max(5)),
       &Paint::new(ROPE, Surface::Cloth),
       Shading::Soft,
     );
@@ -142,26 +154,47 @@ pub(super) fn build(span: f64, detail: Detail) -> Model {
       -span / 2.0 + MARGIN + real(piece) * (span - MARGIN * 2.0) / real(pieces.max(2) - 1);
     let top = Vec3::new(along, line_height(along, span), 0.0);
     let swing = (pick(SWING_KINDS) / f64::from(SWING_KINDS - 1) * 2.0 - 1.0) * SWING;
-    let half = Vec3::X * (wide / 2.0);
     let cloth =
       Paint::new(WASHING[whole(pick(LENGTH_KINDS))], Surface::Cloth).blown(Wind::Rising {
         foot: top.y,
         top: top.y - long,
       });
-    // Hung from the line, bellying a little toward its hem.
-    let hang = [
-      (top, half),
-      (top + Vec3::new(0.0, -long / 2.0, swing / 2.0), half),
-      (top + Vec3::new(0.0, -long, swing), half),
-    ];
+    // Hung from the line by its top edge, falling in soft folds that deepen toward the
+    // hem, which the last breeze left swung out of the line's plane.
+    // A coarser sheet is cut in fewer pieces across and can show only half as many
+    // folds as it has pieces: fewer folds of the same depth, which swing as far.
+    let cuts = if kit.is_horizon() { (1, 1) } else { CLOTH_CUTS };
+    let folds = (FOLDS.0 + pick(WIDTH_KINDS)).min(real(kit.bands(cuts.0)) / 2.0);
 
-    kit.sheet(
-      &ribbon(if kit.is_close() { &hang } else { &hang[..1] }),
+    kit.cloth(
+      // On the horizon a piece is one flat sheet.
+      cuts,
+      |across, down| {
+        // Measured from a crest at the sheet's edge, so that a sheet cut in only two
+        // pieces a fold still has its crests and hollows at its cuts and stands out of
+        // the line's plane as far as a finer one: from a trough at the edge, its cuts
+        // would all fall where the folds cross the plane and it would hang flat.
+        let ripple = (std::f64::consts::TAU * folds * across).cos() * FOLDS.1 * down;
+
+        top
+          + Vec3::new(
+            (across - 0.5) * wide,
+            -long * down,
+            swing * down * down + ripple,
+          )
+      },
       &cloth,
     );
 
-    if !kit.is_close() {
-      kit.sheet(&ribbon(&[hang[0], hang[2]]), &cloth);
+    if kit.shows(PEG.1) {
+      // Two split-wood pegs.
+      for side in [-1.0, 1.0] {
+        kit.boxed(
+          [PEG.0, PEG.1, PEG.0 * 2.0],
+          top + Vec3::new(side * wide * 0.4, -PEG.1 * 0.6, -PEG.0),
+          &pole,
+        );
+      }
     }
   }
 

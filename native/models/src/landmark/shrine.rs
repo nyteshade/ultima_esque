@@ -7,10 +7,11 @@ use crate::math::{Frame, Vec3};
 use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
 use crate::number::real;
-use crate::shape::{cone, frustum, lathe};
+use crate::shape::{cone, frustum, quad_sheet, tube};
 
-use super::kit::Kit;
+use super::kit::{Coursing, Kit, Section, loft};
 use super::palette::{DAIS_STONE, PALE_STONE, STONE_MOTTLE};
+use super::shrine_offering::offering;
 
 /// The dais's three steps, lowest first: radius at the foot, radius at the top and the
 /// height of the top above the ground, in metres. The first and last are the two discs
@@ -90,39 +91,76 @@ const OBELISK: [u8; 3] = [0xf1, 0xe9, 0xc9];
 /// Colour of the lowest step. Same value as the lower disc in shrine.js.
 const LOW_STEP: [u8; 3] = [0xa9, 0xa5, 0x99];
 
+/// Depth of each step's ring of stones, in metres: a tread and the bed of the step
+/// above.
+const TREAD: f64 = 0.6;
+
+/// How many flutes a pillar's shaft has, and how deep each is cut, as a share of the
+/// shaft's radius: twenty, as the Doric order has.
+const FLUTES: usize = 20;
+
+/// See [`FLUTES`].
+const FLUTE: f64 = 0.06;
+
+/// How many sides a pillar has for each of the first pass's twenty, so that each flute
+/// is cut by four.
+const FLUTE_SIDES: usize = 4;
+
+/// Sides of the dais and of the ring over the pillars on the horizon, before the
+/// level's own halvings: seven and five there.
+const HORIZON_SIDES: (usize, usize) = (56, 40);
+
+/// How much wider than a pillar's foot the card that stands for it on the horizon is:
+/// it is seen aslant.
+const HORIZON_CARD: f64 = 1.1;
+
+/// Seed of the stones. Any fixed number serves.
+const SEED: u32 = 3_101;
+
 /// Builds the shrine. The way in is from the south, between two pillars.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
   let pale = Paint::new(PALE_STONE, Surface::Stone).mottled(STONE_MOTTLE);
-  let round = kit.sides(ROUND_SIDES);
   let top = STEPS[STEPS.len() - 1].2;
   let mut below = 0.0;
 
-  for (at, (foot, crown, height)) in STEPS.into_iter().enumerate() {
-    let color = if at == 0 { LOW_STEP } else { DAIS_STONE };
-
-    if at == STEPS.len() - 1 || !kit.is_horizon() {
-      kit.add(
-        &frustum(foot, crown, height - below, round).moved(Vec3::Y * below),
-        &Paint::new(color, Surface::Masonry).mottled(STONE_MOTTLE),
-        Shading::Soft,
-      );
-    }
-
-    below = height;
+  if kit.is_horizon() {
+    return horizon(kit, &pale, top);
   }
 
-  if kit.is_horizon() {
-    // From the horizon the colonnade is one pale drum, with the obelisk's point showing
-    // over it.
-    let colonnade = PILLAR_HEIGHT + BEAM.2;
-    let obelisk = PLINTH_HEIGHT + SHAFT_HEIGHT + POINT_HEIGHT;
-    let shaft = frustum(SHAFT.0, SHAFT.1 / 2.0, obelisk, OBELISK_SIDES);
+  for (at, (foot, crown, height)) in STEPS.into_iter().enumerate() {
+    let color = if at == 0 { LOW_STEP } else { DAIS_STONE };
+    let stone = Paint::new(color, Surface::Masonry).mottled(STONE_MOTTLE);
+    let middle = (foot + crown) / 2.0 - TREAD / 2.0;
 
-    kit.drum((RING, RING), colonnade, Vec3::Y * top, PILLAR_SIDES, &pale);
-    kit.add(&shaft.moved(Vec3::Y * top), &pale, Shading::Flat);
-
-    return kit.finish();
+    // Each step: a ring of stones round the body of the dais.
+    kit.coursed(
+      &Coursing {
+        length: TAU * middle,
+        base: below,
+        height: height - below,
+        thickness: TREAD,
+        course: height - below,
+        stone: 0.9,
+        loops: true,
+        segments: ROUND_SIDES,
+      },
+      Coursing::round(middle),
+      &stone,
+      SEED + u32::try_from(at).unwrap_or(0),
+    );
+    kit.add(
+      &kit.turned(
+        &[
+          (middle - TREAD / 2.0 + 0.04, 0.0),
+          (middle - TREAD / 2.0 + 0.04, height - 0.005),
+        ],
+        ROUND_SIDES,
+      ),
+      &stone.toned(0.94),
+      Shading::Soft,
+    );
+    below = height;
   }
 
   for at in 0..PILLARS {
@@ -130,9 +168,33 @@ pub(super) fn build(detail: Detail) -> Model {
     let turn = TAU * (real(at) + 0.5) / real(PILLARS);
     let foot = Vec3::Z.turned_y(turn) * RING + Vec3::Y * top;
 
+    kit.collide(Collider::round(
+      foot.x,
+      foot.z,
+      PILLAR_FOOT,
+      top + PILLAR_HEIGHT,
+    ));
+
     if kit.is_close() {
+      // A fluted shaft between a turned base and capital.
+      let sections: Vec<Section> = PILLAR_PROFILE
+        .iter()
+        .map(|&(radius, up)| Section::level(foot + Vec3::Y * up, radius, radius, 0.0))
+        .collect();
+      let fluted = kit.is_near();
+
       kit.add(
-        &lathe(&PILLAR_PROFILE, kit.sides(PILLAR_SIDES)).moved(foot),
+        &loft(
+          &sections,
+          kit.sides(PILLAR_SIDES * FLUTE_SIDES).max(8),
+          |section, angle| {
+            if fluted && (SHAFT_FOOT..=SHAFT_NECK).contains(&section) {
+              1.0 - FLUTE * (real(FLUTES) * angle / 2.0).sin().abs()
+            } else {
+              1.0
+            }
+          },
+        ),
         &pale,
         Shading::Soft,
       );
@@ -145,36 +207,53 @@ pub(super) fn build(detail: Detail) -> Model {
         &pale,
       );
     }
-
-    kit.collide(Collider::round(
-      foot.x,
-      foot.z,
-      PILLAR_FOOT,
-      top + PILLAR_HEIGHT,
-    ));
   }
 
+  // The architrave: a ring of twelve stones, two to a bay, under a moulded cornice.
   let (inner, outer, height) = BEAM;
   let under = top + PILLAR_HEIGHT;
-  let beam = [
-    (outer, under),
-    (outer, under + height),
-    (inner, under + height),
-    (inner, under),
-    (outer, under),
+  let middle = (inner + outer) / 2.0;
+
+  kit.coursed(
+    &Coursing {
+      length: TAU * middle,
+      base: under,
+      height,
+      thickness: outer - inner,
+      course: height,
+      stone: TAU * middle / real(PILLARS * 2),
+      loops: true,
+      segments: ROUND_SIDES,
+    },
+    Coursing::round(middle),
+    &pale,
+    SEED + 7,
+  );
+
+  let crown = under + height;
+  let cornice = [
+    (outer, crown),
+    (outer + 0.06, crown + 0.05),
+    (outer + 0.1, crown + 0.07),
+    (outer + 0.1, crown + 0.13),
+    (inner - 0.04, crown + 0.13),
+    (inner, crown),
+    (outer, crown),
   ];
 
-  kit.add(&lathe(&beam, round), &pale, Shading::Soft);
+  kit.add(&kit.turned(&cornice, ROUND_SIDES), &pale, Shading::Soft);
 
   let stone = Paint::new(OBELISK, Surface::Stone);
   // A four-sided frustum has its corners on the axes; a quarter of a quarter turn
   // squares its faces to them.
   let squared = |height: f64| Frame::IDENTITY.turned_y(FRAC_PI_4).moved(Vec3::Y * height);
 
-  kit.boxed(
+  kit.hewn_at(
     [PLINTH_SIDE, PLINTH_HEIGHT, PLINTH_SIDE],
     Vec3::Y * top,
+    (0.1, 0.006),
     &pale,
+    SEED + 8,
   );
   kit.add(
     &frustum(SHAFT.0, SHAFT.1, SHAFT_HEIGHT, OBELISK_SIDES).placed(&squared(top + PLINTH_HEIGHT)),
@@ -185,6 +264,86 @@ pub(super) fn build(detail: Detail) -> Model {
     &cone(SHAFT.1, POINT_HEIGHT, OBELISK_SIDES)
       .placed(&squared(top + PLINTH_HEIGHT + SHAFT_HEIGHT)),
     &stone,
+    Shading::Flat,
+  );
+  kit.collide(Collider::rect(
+    0.0,
+    0.0,
+    PLINTH_SIDE / 2.0,
+    PLINTH_SIDE / 2.0,
+    top + SHAFT_HEIGHT,
+  ));
+
+  if kit.is_close() {
+    offering(
+      &mut kit,
+      Vec3::new(0.0, top + PLINTH_HEIGHT, PLINTH_SIDE / 2.0),
+      top,
+      PLINTH_SIDE,
+    );
+  }
+
+  kit.finish()
+}
+
+/// The shrine as it is drawn on the horizon: the dais as one low drum, the ring of
+/// stones over the pillars as another, each pillar as an upright card turned so that
+/// it is never seen edge-on from a compass point, and the obelisk as a spike.
+fn horizon(mut kit: Kit, pale: &Paint, top: f64) -> Model {
+  let under = top + PILLAR_HEIGHT;
+  let dais = Paint::new(DAIS_STONE, Surface::Masonry);
+
+  // The dais as one drum as wide as its lowest step: its side stands for the steps'
+  // risers and its top for their treads, each turned to the light as they are. A cone
+  // from the lowest step's foot to the top would face the sky half way and be lit as
+  // no step is.
+  kit.add(
+    &kit.turned(&[(STEPS[0].0, 0.0), (STEPS[0].0, top)], HORIZON_SIDES.0),
+    &dais,
+    Shading::Soft,
+  );
+  kit.add(
+    &kit.turned(
+      &[(BEAM.1, under), (BEAM.1, under + BEAM.2)],
+      HORIZON_SIDES.1,
+    ),
+    pale,
+    Shading::Soft,
+  );
+
+  for at in 0..PILLARS {
+    let turn = TAU * (real(at) + 0.5) / real(PILLARS);
+    let foot = Vec3::Z.turned_y(turn) * RING + Vec3::Y * top;
+    // Every other card is turned to the other diagonal: a round pillar shows a lit
+    // and a shaded half from every side, and a card turned one way is lit from both
+    // the south and the east, one turned the other way from neither.
+    let diagonal = if at % 2 == 0 { FRAC_PI_4 } else { -FRAC_PI_4 };
+    let half = Vec3::X.turned_y(diagonal) * (PILLAR_FOOT * HORIZON_CARD);
+
+    kit.sheet(
+      &quad_sheet(foot - half, half * 2.0, Vec3::Y * PILLAR_HEIGHT),
+      pale,
+    );
+    kit.collide(Collider::round(
+      foot.x,
+      foot.z,
+      PILLAR_FOOT,
+      top + PILLAR_HEIGHT,
+    ));
+  }
+
+  kit.add(
+    &tube(
+      &[
+        (Vec3::Y * top, SHAFT.0),
+        (
+          Vec3::Y * (top + PLINTH_HEIGHT + SHAFT_HEIGHT + POINT_HEIGHT),
+          0.0,
+        ),
+      ],
+      3,
+    ),
+    pale,
     Shading::Flat,
   );
   kit.collide(Collider::rect(

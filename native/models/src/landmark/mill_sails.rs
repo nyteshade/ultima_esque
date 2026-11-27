@@ -60,6 +60,10 @@ const CLOTH_SETBACK: f64 = 0.03;
 /// How much of the wind the cloth takes, 0–1: it is laced tight to the frame.
 const CLOTH_WIND: f64 = 0.15;
 
+/// The share of the leading side of a sail, which carries no cloth, that its bars
+/// cover.
+const LEADING_COVER: f64 = 0.3;
+
 /// Builds the sails, turning about the origin in the plane facing south.
 pub(super) fn build(detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
@@ -101,9 +105,10 @@ pub(super) fn build(detail: Detail) -> Model {
     if !detail.shows(BAR_SIDE * 2.0) && bars <= 2 {
       // From the horizon a sail is its stock and its cloth.
       let sheet = quad_sheet(
-        Vec3::new(FRAME_START, -LEADING_WIDTH, -CLOTH_SETBACK),
+        // The leading board's side is open bars, which cover a third of it.
+        Vec3::new(FRAME_START, -LEADING_WIDTH * LEADING_COVER, -CLOTH_SETBACK),
         Vec3::X * (MILL_SAIL_LENGTH - FRAME_START),
-        Vec3::Y * (FRAME_WIDTH + LEADING_WIDTH),
+        Vec3::Y * (FRAME_WIDTH + LEADING_WIDTH * LEADING_COVER),
       );
 
       kit.sheet(&sheet.placed(&turned), &cloth);

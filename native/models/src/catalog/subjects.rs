@@ -1,7 +1,7 @@
 //! Every model there is, gathered from each area under one name each.
 
 use crate::building::{BuildingKind, BuildingPlan};
-use crate::detail::{Detail, LodChain, Modelled};
+use crate::detail::{Detail, LodChain, LodLadder, Modelled};
 use crate::dungeon::{DungeonKind, DungeonLevel};
 use crate::furniture::Piece;
 use crate::landmark::Monument;
@@ -111,6 +111,14 @@ pub fn named_lods(name: &str, quality: f64) -> Option<LodChain> {
   Subject::named(name).map(|subject| subject.drawn_up().lods(quality))
 }
 
+/// The model with a catalog name at seven steps of detail, each twice as coarse as the
+/// one before, at `quality` (1 is the stock budget), or `None` if there is no model of
+/// that name.
+#[must_use]
+pub fn named_ladder(name: &str, quality: f64) -> Option<LodLadder> {
+  Subject::named(name).map(|subject| subject.drawn_up().ladder(quality))
+}
+
 /// Every model with its triangle count at each level of detail and its size, built at
 /// `quality` (1 is the stock budget). This is the list to read when deciding where more
 /// detail can be afforded.
@@ -127,6 +135,7 @@ pub fn catalog(quality: f64) -> Vec<CatalogEntry> {
       CatalogEntry {
         name: subject.name(),
         triangles: chain.triangle_counts(),
+        rungs: chain.rung_triangle_counts(),
         size,
       }
     })

@@ -8,15 +8,18 @@ use crate::mesh::{Paint, Shading, Surface};
 use crate::model::{Collider, Model};
 use crate::number::real;
 use crate::prop::{Prop, PropSize};
-use crate::shape::{Shape, cylinder, lathe, scatter};
+use crate::shape::{Shape, cylinder, lathe, scatter, torus, tube};
 
 use super::dice::Dice;
+use super::haystack_straw::{fringe, straw_ends};
 use super::parts::Parts;
 
-/// The size of the haystack. A stack built by hand round a pole stands 2–4.5 m to the
-/// pole's top; 3.0 m at the catalog's 0.8–1.2 gives 2.4–3.6 m. Same proportions as
-/// `haystack_a` in `renderer/models/props/index.js`, which stood 2.76 m on a radius of
-/// 1.15 m.
+/// The size of the haystack: a round rick as a medieval household built it, hay forked
+/// up round a pole on a staddle of logs that keeps it off the wet ground, swelling to a
+/// shoulder so the rain drips clear, and topped with a cap of thatch roped down. Such a
+/// rick stands 2–4.5 m to the pole's top; 3.0 m at the catalog's 0.8–1.2 gives
+/// 2.4–3.6 m. Same proportions as `haystack_a` in `renderer/models/props/index.js`,
+/// which stood 2.76 m on a radius of 1.15 m.
 pub(super) const SIZE: PropSize = PropSize {
   reference_height: 3.0,
   real_range: (2.0, 4.5),
@@ -43,7 +46,7 @@ const FOOT_RADIUS: f64 = 0.98;
 
 /// Radius of the stack under its cap, in metres: it is built to lean out, so rain
 /// dripping from the cap falls clear of the foot.
-const SHOULDER_RADIUS: f64 = 1.12;
+const SHOULDER_RADIUS: f64 = 1.16;
 
 /// Height of the body to the eave, as a share of the stack's height.
 const BODY_SHARE: f64 = 0.42;
@@ -56,7 +59,7 @@ const EAVE: f64 = 0.12;
 const CAP_SHARE: f64 = 0.86;
 
 /// Courses of thatch on the cap up close.
-const COURSES: usize = 9;
+const COURSES: usize = 11;
 
 /// How far each course's lower edge stands out over the one below, in metres: the
 /// thickness of a laid bundle's butt end.
@@ -72,7 +75,7 @@ const BINDING_RADIUS: f64 = 0.07;
 const POLE_RADIUS: f64 = 0.03;
 
 /// Sides round the stack up close.
-const SIDES: usize = 28;
+const SIDES: usize = 48;
 
 /// Sides of the pole up close.
 const POLE_SIDES: usize = 5;
@@ -83,13 +86,7 @@ const POLE_SIDES: usize = 5;
 const RAGGED: f64 = 0.06;
 
 /// Straws hanging from the eave up close.
-const FRINGE: usize = 56;
-
-/// Length of a hanging straw, in metres.
-const STRAW_LENGTH: f64 = 0.16;
-
-/// Width of a hanging wisp of straw, in metres.
-const STRAW_WIDTH: f64 = 0.05;
+const FRINGE: usize = 420;
 
 /// How far the foot goes below the ground, in metres. Twice the 0.05 m every prop was
 /// sunk by in `renderer/chunk-props.js`.
@@ -151,14 +148,22 @@ pub(super) fn haystack(prop: &Prop, detail: Detail) -> Model {
   let seed = prop.seed();
   let phases = [dice.angle(), dice.angle(), dice.angle()];
   let hay = Paint::new(HAY, Surface::Thatch).shaded(UNDERSIDE);
-  let body = lathe(
-    &[
-      (FOOT_RADIUS, -SUNK),
-      (FOOT_RADIUS * (1.0 + lean), eave * 0.5),
-      (SHOULDER_RADIUS, eave),
-    ],
-    sides,
-  );
+  // The body swells from its foot to its shoulder as a barrel does, leaning out.
+  let bands = detail.bands(BODY_BANDS);
+  let waist = FOOT_RADIUS * (1.0 + lean);
+  let mut side = vec![(FOOT_RADIUS * FOOT_TUCK, STADDLE_HEIGHT - SUNK)];
+
+  side.extend((0..=bands).map(|band| {
+    let share = real(band) / real(bands);
+    let bulge = (share * std::f64::consts::FRAC_PI_2).sin();
+
+    (
+      waist + (SHOULDER_RADIUS - waist) * bulge,
+      STADDLE_HEIGHT + (eave - STADDLE_HEIGHT) * share,
+    )
+  }));
+
+  let body = lathe(&side, sides);
   // Each course runs up and in, then its neighbour's lower edge stands out over it.
   let mut profile = vec![(SHOULDER_RADIUS + EAVE, eave - COURSE_DROP)];
   let lip = SHOULDER_RADIUS + EAVE;
@@ -192,26 +197,87 @@ pub(super) fn haystack(prop: &Prop, detail: Detail) -> Model {
   );
 
   // The pole is the stack's top at every distance, so it is always there.
-  parts.solid(pole, Paint::new(POLE, Surface::Wood), Shading::Soft, false);
+  parts.solid(
+    pole,
+    Paint::new(POLE, Surface::Wood).along(Vec3::Y),
+    Shading::Soft,
+    false,
+  );
 
-  if detail.is_near() {
-    let mut fringe = Shape::new();
+  if detail.lod == Lod::Near {
+    let straw = Paint::new(HAY, Surface::Thatch);
 
-    for straw in 0..detail.count(FRINGE) {
-      let turn = TAU * (real(straw) + dice.unit()) / real(FRINGE);
-      let out = Vec3::new(turn.cos(), 0.0, turn.sin());
-      let along = Vec3::new(-turn.sin(), 0.0, turn.cos());
-      let root = out * lip + Vec3::Y * (eave - COURSE_DROP);
-      let a = fringe.point(root - along * (STRAW_WIDTH / 2.0));
-      let b = fringe.point(root + along * (STRAW_WIDTH / 2.0));
-      let tip = fringe.point(
-        root - Vec3::Y * (STRAW_LENGTH * dice.between(SHORTEST_STRAW, 1.0)) + out * STRAW_SPLAY,
+    parts.sheet(
+      fringe(&mut dice, detail.count(FRINGE), lip, eave - COURSE_DROP),
+      straw,
+      false,
+    );
+    parts.sheet(
+      straw_ends(&mut dice, detail.count(STRAW_ENDS), &side),
+      straw.toned(STRAW_END_TONE),
+      false,
+    );
+  }
+
+  if detail.shows(ROPE_RADIUS * 2.0) {
+    // Two ropes of twisted straw round the cap hold the thatch down in a gale.
+    for share in ROPES_AT {
+      let radius = lip + (BINDING_RADIUS - lip) * share + ROPE_RADIUS;
+      let level = eave + (cap_top - eave) * share;
+
+      parts.solid(
+        torus(
+          radius,
+          ROPE_RADIUS,
+          detail.sides(SIDES),
+          detail.sides(ROPE_SIDES),
+        )
+        .moved(Vec3::Y * level),
+        Paint::new(THATCH, Surface::Thatch).toned(ROPE_TONE),
+        Shading::Soft,
+        false,
       );
-
-      fringe.triangle(a, b, tip);
     }
+  }
 
-    parts.sheet(fringe, hay, false);
+  if detail.shows(LOG_RADIUS * 2.0) {
+    // The staddle: logs laid like spokes, their ends showing under the hay.
+    let logs = detail.sides(LOGS);
+
+    for log in 0..logs {
+      let turn = TAU * (real(log) + dice.unit() * LOG_STRAY) / real(logs);
+      let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+      let level = Vec3::Y * (STADDLE_HEIGHT - LOG_RADIUS);
+
+      parts.solid(
+        tube(
+          &[
+            (out * LOG_INNER + level, LOG_RADIUS),
+            (
+              out * (FOOT_RADIUS + LOG_SHOWS * dice.unit()) + level,
+              LOG_RADIUS,
+            ),
+          ],
+          detail.sides(LOG_SIDES),
+        ),
+        Paint::new(POLE, Surface::Bark).along(out),
+        Shading::Soft,
+        false,
+      );
+    }
+  } else if detail.lod != Lod::Horizon {
+    // Farther off the staddle is a dark drum under the hay, its grain running out from
+    // the middle as its logs do (and across it at the very middle).
+    parts.flowing_solid(
+      lathe(
+        &[(FOOT_RADIUS, -SUNK), (FOOT_RADIUS, STADDLE_HEIGHT)],
+        sides,
+      ),
+      Paint::new(POLE, Surface::Bark),
+      Shading::Soft,
+      false,
+      |point| Vec3::new(point.x, 0.0, point.z).unit_or(Vec3::X),
+    );
   }
 
   let mut model = parts.built(height);
@@ -229,8 +295,50 @@ const HORIZON_SIDES: usize = 4;
 /// of its radius: a stack settles unevenly.
 const BODY_LEAN: f64 = 0.03;
 
-/// The shortest hanging straw, as a share of the longest.
-const SHORTEST_STRAW: f64 = 0.5;
+/// Bands the body is cut into from its foot to its shoulder up close.
+const BODY_BANDS: usize = 14;
 
-/// How far a hanging straw's tip stands out from the eave, in metres.
-const STRAW_SPLAY: f64 = 0.02;
+/// How far the hay is tucked in where it sits on the staddle, as a share of the foot's
+/// radius: just inside the logs' ends.
+const FOOT_TUCK: f64 = 0.96;
+
+/// Height of the staddle the hay sits on, in metres: logs a hand through, laid on the
+/// ground.
+const STADDLE_HEIGHT: f64 = 0.14;
+
+/// Radius of a staddle log, in metres.
+const LOG_RADIUS: f64 = 0.06;
+
+/// How many logs the staddle shows round the rick up close, and the sides of each.
+const LOGS: usize = 14;
+
+/// See [`LOGS`].
+const LOG_SIDES: usize = 6;
+
+/// How far from the pole a log's inner end lies, in metres: hidden under the hay.
+const LOG_INNER: f64 = 0.5;
+
+/// The most a log's end shows beyond the foot of the hay, in metres.
+const LOG_SHOWS: f64 = 0.14;
+
+/// How far a log strays from even spacing, as a share of the gap between logs.
+const LOG_STRAY: f64 = 0.6;
+
+/// Radius of a straw rope, in metres: as thick as a wrist.
+const ROPE_RADIUS: f64 = 0.025;
+
+/// Sides round a rope up close.
+const ROPE_SIDES: usize = 5;
+
+/// How far up the cap each rope lies, as shares of the cap's height.
+const ROPES_AT: [f64; 2] = [0.3, 0.62];
+
+/// How bright a rope is against the thatch: twisted tight, it weathers darker.
+const ROPE_TONE: f64 = 0.75;
+
+/// Stray straw ends standing out of the body up close.
+const STRAW_ENDS: usize = 2_600;
+
+/// How bright the straw ends are against the hay: a little darker, as the shaded side
+/// of the stack is, so the stack is one colour with and without them.
+const STRAW_END_TONE: f64 = 0.92;

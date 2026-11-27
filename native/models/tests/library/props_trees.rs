@@ -5,23 +5,29 @@ use models::{Detail, Lod, Modelled, PROP_VARIANTS, Prop, PropSpecies};
 use crate::support::assert_sound;
 
 /// The species the tree area builds, each with the fewest triangles its near level may
-/// have: the floor of the budget it was given (broadleaves 15,000, conifers 10,000, the
-/// palm 6,000, the dead tree 3,000, the log 1,000, the stump 600, toadstools 400).
-const TREES: [(PropSpecies, usize); 13] = [
-  (PropSpecies::ConiferA, 10_000),
-  (PropSpecies::ConiferB, 10_000),
-  (PropSpecies::ConiferSnowA, 10_000),
-  (PropSpecies::BroadleafA, 15_000),
-  (PropSpecies::BroadleafB, 15_000),
-  (PropSpecies::JungleA, 15_000),
-  (PropSpecies::AcaciaA, 15_000),
-  (PropSpecies::PalmA, 6_000),
-  (PropSpecies::DeadTreeA, 3_000),
-  (PropSpecies::LogA, 1_000),
-  (PropSpecies::StumpA, 600),
-  (PropSpecies::ToadstoolA, 400),
-  (PropSpecies::ToadstoolB, 400),
+/// have: the floor of the budget it was given. A big tree is given 80,000 to 200,000,
+/// which is what it takes to close a crown with leaves of their true size; the palm,
+/// whose crown is thirty fronds, 25,000; the dead tree, the log and the stump what
+/// their bark's ridges and cut faces take; the toadstools what their gills take.
+pub(crate) const TREES: [(PropSpecies, usize); 13] = [
+  (PropSpecies::ConiferA, 80_000),
+  (PropSpecies::ConiferB, 80_000),
+  (PropSpecies::ConiferSnowA, 80_000),
+  (PropSpecies::BroadleafA, 80_000),
+  (PropSpecies::BroadleafB, 80_000),
+  (PropSpecies::JungleA, 80_000),
+  (PropSpecies::AcaciaA, 80_000),
+  (PropSpecies::PalmA, 25_000),
+  (PropSpecies::DeadTreeA, 5_000),
+  (PropSpecies::LogA, 5_000),
+  (PropSpecies::StumpA, 3_000),
+  (PropSpecies::ToadstoolA, 1_500),
+  (PropSpecies::ToadstoolB, 1_500),
 ];
+
+/// The most triangles a tree may have up close at stock quality: what the brief gives
+/// the biggest trees, and a tenth over.
+const NEAR_MOST: usize = 220_000;
 
 /// The individuals of each species the tests build: the first, the second and the last.
 const VARIANTS: [u32; 3] = [0, 1, PROP_VARIANTS - 1];
@@ -68,6 +74,11 @@ fn a_tree_has_fewer_triangles_at_each_level_and_a_generous_near_one() {
       assert!(
         counts[0] >= floor,
         "{species:?} #{variant}: only {} triangles up close",
+        counts[0]
+      );
+      assert!(
+        counts[0] <= NEAR_MOST,
+        "{species:?} #{variant}: {} triangles up close",
         counts[0]
       );
       assert!(

@@ -1,11 +1,8 @@
-//! The promises a building's one plan makes: every door fits its doorway, no wall
-//! crosses an opening, a window is one hole seen from both sides, and the inside is the
+//! The promises a building's one plan makes (its doors' are in `building_doors.rs`): no
+//! wall crosses an opening, a window is one hole seen from both sides, and the inside is the
 //! outside less the walls.
 
-use models::{
-  BuildingPlan, DOOR_CLEARANCE, DOOR_FRAME, DOOR_THRESHOLD, DOOR_UNDERCUT, Detail, Fill, Footprint,
-  Frame, Lod, Mesh, Motion, Opening, Vec3, WallRef,
-};
+use models::{BuildingPlan, Detail, Fill, Footprint, Frame, Lod, Mesh, Opening, Vec3, WallRef};
 
 use crate::building_plans::every_plan;
 
@@ -15,7 +12,7 @@ const INSIDE: f64 = 0.01;
 
 /// A point of the building as (along the wall, up, out of the wall) in an opening's own
 /// frame.
-fn local(frame: &Frame, point: Vec3) -> Vec3 {
+pub(crate) fn local(frame: &Frame, point: Vec3) -> Vec3 {
   let from = point - frame.origin;
 
   Vec3::new(from.dot(frame.x), from.dot(frame.y), from.dot(frame.z))
@@ -89,111 +86,6 @@ fn pierced(mesh: &Mesh, from: Vec3, to: Vec3) -> usize {
     .triangles()
     .filter(|&corners| pierces(from, to, corners))
     .count()
-}
-
-#[test]
-fn every_door_leaf_lies_within_its_doorway_with_the_stated_clearance() {
-  let mut leaves = 0;
-
-  for (name, plan) in every_plan() {
-    let fabric = plan.fabric(Detail::stock(Lod::Near));
-    let mut hung = 0;
-
-    for opening in &plan.openings {
-      let Fill::Door(size) = &opening.fill else {
-        continue;
-      };
-      let frame = plan
-        .opening_frame(opening)
-        .expect("a frame for every opening");
-      let (behind, ahead) = plan.opening_reach(opening);
-      // The clear space inside the frame: the doorway less the frame at each jamb and
-      // the head and the threshold at the foot.
-      let side = opening.width / 2.0 - DOOR_FRAME - DOOR_CLEARANCE;
-      let (foot, head) = (
-        DOOR_THRESHOLD + DOOR_UNDERCUT,
-        opening.height - DOOR_FRAME - DOOR_CLEARANCE,
-      );
-
-      // By the plan: each leaf's box.
-      for leaf in size.leaf_boxes() {
-        assert!(
-          leaf.left >= -side - 1e-9 && leaf.right <= side + 1e-9,
-          "{name}: a leaf is too wide"
-        );
-        assert!(
-          leaf.bottom >= foot - 1e-9 && leaf.top <= head + 1e-9,
-          "{name}: a leaf is too tall"
-        );
-        assert!(
-          (leaf.right - leaf.left - size.leaf_width).abs() < 1e-9,
-          "{name}: leaf width"
-        );
-        assert!(
-          (leaf.top - leaf.bottom - size.leaf_height).abs() < 1e-9,
-          "{name}: leaf height"
-        );
-      }
-
-      // By the mesh: every corner of every leaf hung in this doorway. A leaf belongs to
-      // the doorway its hinge line stands in.
-      for part in &fabric.moving {
-        let pivot = local(&frame, part.pivot);
-
-        if pivot.x.abs() > opening.width / 2.0 || pivot.z.abs() > 1e-6 || pivot.y.abs() > 1e-6 {
-          continue;
-        }
-
-        for vertex in &part.mesh.vertices {
-          let [x, y, z] = vertex.position.map(f64::from);
-          let point = local(&frame, Vec3::new(x, y, z));
-
-          // The boards keep the stated clearance; the ring handle and the strap hinges
-          // stand a little proud of the leaf's faces, inside the wall's thickness.
-          assert!(
-            point.x.abs() <= side + 1e-4,
-            "{name}: a leaf reaches {} past its jamb",
-            point.x.abs() - side
-          );
-          assert!(
-            point.y >= foot - 1e-4 && point.y <= head + 1e-4,
-            "{name}: a leaf at height {}",
-            point.y
-          );
-          assert!(
-            point.z > -behind.max(0.1) && point.z < ahead,
-            "{name}: a leaf stands out of its wall"
-          );
-        }
-
-        hung += 1;
-      }
-    }
-
-    let wanted: usize = plan
-      .openings
-      .iter()
-      .map(|opening| match &opening.fill {
-        Fill::Door(size) => usize::from(size.leaves),
-        _ => 0,
-      })
-      .sum();
-
-    assert_eq!(hung, wanted, "{name}: leaves hung in doorways");
-    let doors = fabric
-      .moving
-      .iter()
-      .filter(|part| matches!(part.motion, Motion::Door { .. }))
-      .count();
-
-    assert_eq!(
-      doors, wanted,
-      "{name}: every door leaf is a part that swings"
-    );
-    leaves += hung;
-  }
-
-  assert!(leaves > 1_000, "only {leaves} door leaves were measured");
 }
 
 #[test]
@@ -350,7 +242,8 @@ fn the_inside_of_a_building_is_its_outside_less_the_thickness_of_its_walls() {
     measured += 1;
   }
 
-  assert_eq!(measured, 224, "plans measured");
+  // Every third of the plans of every kind, seed and style.
+  assert_eq!(measured, every_plan().len().div_ceil(3), "plans measured");
 }
 
 #[test]
@@ -372,10 +265,18 @@ fn a_window_seen_from_outside_is_the_same_window_seen_from_inside() {
         .opening_frame(opening)
         .expect("a frame for every opening");
       let (behind, ahead) = plan.opening_reach(opening);
-      // A line through the lower pane, clear of the glazing bars, from inside the room
-      // to outside: glazed, it meets the two faces of one pane of glass and nothing
-      // else; unglazed, nothing at all.
-      let through = Vec3::new(opening.width / 4.0, opening.height / 4.0, 0.0);
+      // A line through the lower pane, clear of the glazing bars and through the middle
+      // of a leaded quarry, from inside the room to outside: glazed, it meets the two
+      // faces of one pane of glass and nothing else. An unglazed slit is looked through
+      // along its middle, since its cheeks splay in to a loop a hand wide at the
+      // outside face (the first pass looked a quarter of the way across, where a real
+      // loop is solid stone): nothing at all.
+      let across = if fill.glazed {
+        opening.width / 4.0
+      } else {
+        0.0
+      };
+      let through = Vec3::new(across, opening.height / 4.0, 0.0);
       let from = frame.point(through - Vec3::Z * (behind + 0.2));
       let to = frame.point(through + Vec3::Z * (ahead + 0.2));
 

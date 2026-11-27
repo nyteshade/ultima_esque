@@ -39,6 +39,13 @@ impl Leaf {
   /// Adds the leaf to `mesh` as two triangles that meet along its midrib: stalk, one
   /// edge, tip, the other edge.
   pub(super) fn add_to(&self, mesh: &mut Mesh) {
+    self.add_lit(mesh, [1.0; 3]);
+  }
+
+  /// As [`Leaf::add_to`], with its colour brighter or darker at its stalk, across its
+  /// middle and at its tip by the three factors of `lit`: a card that stands for
+  /// something lit differently along its length, such as a whole bough of needles.
+  pub(super) fn add_lit(&self, mesh: &mut Mesh, lit: [f64; 3]) {
     let aside = self.along.cross(self.face) * (self.width / 2.0);
     let middle =
       self.base + self.along * (self.length * WIDEST_AT) + self.face * (self.width * self.fold);
@@ -48,21 +55,44 @@ impl Leaf {
       self.base + self.along * self.length,
       middle - aside,
     ];
+
+    self.add_corners(mesh, corners, [lit[0], lit[1], lit[2], lit[1]]);
+  }
+
+  /// Adds a card of the leaf's colour, light and wind with the four `corners` given in
+  /// order round it, each brighter or darker by its factor of `lights`: a card of
+  /// another outline than a leaf's, such as a spray of needles cut to the stretch of
+  /// bough it stands for. Its own `base`, `along`, `face`, `length`, `width` and
+  /// `fold` are not read.
+  pub(super) fn add_corners(&self, mesh: &mut Mesh, corners: [Vec3; 4], lights: [f64; 4]) {
     let first = index(mesh.vertices.len());
 
-    mesh.vertices.extend(corners.map(|corner| Vertex {
-      position: [narrow(corner.x), narrow(corner.y), narrow(corner.z)],
-      normal: [
-        narrow(self.normal.x),
-        narrow(self.normal.y),
-        narrow(self.normal.z),
-      ],
-      color: self.color.map(narrow),
-      surface: Surface::Leaf,
-      wind: narrow(self.wind),
-    }));
-    mesh
-      .indices
-      .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+    mesh.vertices.extend(
+      corners
+        .into_iter()
+        .zip(lights)
+        .map(|(corner, light)| Vertex {
+          position: [narrow(corner.x), narrow(corner.y), narrow(corner.z)],
+          normal: [
+            narrow(self.normal.x),
+            narrow(self.normal.y),
+            narrow(self.normal.z),
+          ],
+          color: self.color.map(|channel| narrow(channel * light)),
+          surface: Surface::Leaf,
+          wind: narrow(self.wind),
+          along: [0.0; 3],
+        }),
+    );
+    // Wound to face the way it is lit: the game lights a leaf by its normal from both
+    // sides, and a card wound against its normal is dark from everywhere.
+    let lies = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+    let wound = if lies.dot(self.normal) >= 0.0 {
+      [0, 1, 2, 0, 2, 3]
+    } else {
+      [0, 2, 1, 0, 3, 2]
+    };
+
+    mesh.indices.extend(wound.map(|corner| first + corner));
   }
 }

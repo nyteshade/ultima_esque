@@ -2,74 +2,18 @@
 
 use models::{Detail, Extent, Lod, MarkerKind, Model, Modelled, Piece, Standing};
 
+use crate::furniture_pieces::{GREEN, SAMPLE_PIECES, SIZED_PIECES, pieces};
 use crate::support::assert_sound;
 
 /// How far outside its room a piece may reach, in metres: a millimetre, which covers
 /// the rounding of a vertex to `f32` and nothing a walker could notice.
 const ROOM_SLACK: f64 = 1e-3;
 
-/// The most triangles the stand-in for the horizon may have.
-const MOST_ON_THE_HORIZON: usize = 40;
-
-/// A colour for the pieces that take one.
-const GREEN: [u8; 3] = [0x4a, 0x6a, 0x4a];
-
-/// Every sample piece, and the parameterised ones again at the sizes rooms ask for.
-fn pieces() -> Vec<Piece> {
-  let mut all = Piece::SAMPLES.to_vec();
-
-  all.extend([
-    Piece::Hearth {
-      width: 2.2,
-      height: 3.0,
-    },
-    Piece::Hearth {
-      width: 1.4,
-      height: 2.4,
-    },
-    Piece::Table {
-      width: 2.6,
-      depth: 1.1,
-    },
-    Piece::Table {
-      width: 1.2,
-      depth: 0.7,
-    },
-    Piece::Table {
-      width: 1.2,
-      depth: 4.5,
-    },
-    Piece::Bench { width: 2.4 },
-    Piece::Bench { width: 0.8 },
-    Piece::Crate { side: 0.8 },
-    Piece::Crate { side: 0.45 },
-    Piece::Counter { width: 5.5 },
-    Piece::Counter { width: 2.0 },
-    Piece::Rug {
-      width: 3.4,
-      depth: 2.0,
-      color: GREEN,
-    },
-    Piece::Rug {
-      width: 3.0,
-      depth: 9.0,
-      color: GREEN,
-    },
-    Piece::Pillar {
-      height: 8.0,
-      radius: 0.5,
-    },
-    Piece::Pillar {
-      height: 5.5,
-      radius: 0.3,
-    },
-    Piece::Sconce { lit: false },
-    Piece::Throne { color: GREEN },
-    Piece::Banner { color: GREEN },
-    Piece::Bed { blanket: GREEN },
-  ]);
-  all
-}
+/// The most triangles the stand-in for the horizon may have: a hundred, the second
+/// pass's budget for a single thing there. (The first pass held every piece to forty,
+/// which a long table's top and a post for each of its trestles cannot keep to without
+/// filling in the open space under it.)
+const MOST_ON_THE_HORIZON: usize = 100;
 
 /// A piece at one level of detail.
 fn built(piece: &Piece, lod: Lod) -> Model {
@@ -98,8 +42,12 @@ fn every_piece_at_every_level_is_a_sound_mesh_with_something_in_it() {
     }
   }
 
-  assert_eq!(Piece::SAMPLES.len(), 30, "sample pieces");
-  assert_eq!(checked, 49 * 4, "models checked");
+  assert_eq!(Piece::SAMPLES.len(), SAMPLE_PIECES, "sample pieces");
+  assert_eq!(
+    checked,
+    (SAMPLE_PIECES + SIZED_PIECES) * 4,
+    "models checked"
+  );
 }
 
 #[test]

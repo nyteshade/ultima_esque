@@ -10,9 +10,13 @@ const SAMPLE_RED: [u8; 3] = [0x8a, 0x3b, 0x34];
 /// `renderer/interiors/rooms/great-hall.js`.
 const SAMPLE_BLUE: [u8; 3] = [0x2f, 0x4f, 0x6a];
 
+/// Colour of a sample hanging's border: old gold thread. Same value as the gilding in
+/// `renderer/interiors/furniture/throne.js`.
+const SAMPLE_GOLD: [u8; 3] = [0xb8, 0x97, 0x3e];
+
 impl Piece {
   /// One of each piece at a usual size, for lists and sweeps.
-  pub const SAMPLES: [Self; 30] = [
+  pub const SAMPLES: [Self; 76] = [
     Self::Hearth {
       width: 1.8,
       height: 2.6,
@@ -58,6 +62,78 @@ impl Piece {
     Self::Trough,
     Self::HayPile,
     Self::Lantern,
+    Self::BarCounter { width: 3.0 },
+    Self::CaskStillage,
+    Self::Settle { width: 1.6 },
+    Self::Chair,
+    Self::Cupboard,
+    Self::Bucket,
+    Self::Ladder { height: 3.0 },
+    Self::Pallet {
+      blanket: SAMPLE_RED,
+    },
+    Self::Dresser,
+    Self::Tapestry {
+      width: 2.4,
+      drop: 1.8,
+      top: 2.6,
+      color: SAMPLE_BLUE,
+      border: SAMPLE_GOLD,
+    },
+    Self::DoubleBed {
+      blanket: SAMPLE_BLUE,
+    },
+    Self::BunkBed {
+      blanket: SAMPLE_RED,
+    },
+    Self::BoxBed {
+      blanket: SAMPLE_RED,
+      curtain: SAMPLE_BLUE,
+    },
+    Self::Cradle {
+      blanket: SAMPLE_BLUE,
+    },
+    Self::Washstand,
+    Self::WritingDesk,
+    Self::LongTable { length: 4.2 },
+    Self::HighTable { width: 3.0 },
+    Self::Pew { width: 2.2 },
+    Self::Lectern,
+    Self::Font,
+    Self::CandleStand,
+    Self::Chandelier { chain: 1.2 },
+    Self::CoatPegs {
+      width: 1.2,
+      cloak: SAMPLE_RED,
+    },
+    Self::WorkTable,
+    Self::SpinningWheel,
+    Self::Loom { weave: SAMPLE_BLUE },
+    Self::WashTub,
+    Self::FireTools,
+    Self::ButterChurn,
+    Self::Firewood,
+    Self::StallPartition { length: 2.8 },
+    Self::HayRack,
+    Self::TackPegs,
+    Self::Anvil,
+    Self::Forge { height: 2.8 },
+    Self::Bellows,
+    Self::QuenchTrough,
+    Self::ToolRack,
+    Self::CookingHearth {
+      width: 2.2,
+      height: 2.6,
+    },
+    Self::RecordsChest,
+    Self::SackStack,
+    Self::GrainBin,
+    Self::Windlass,
+    Self::ArmourStand,
+    Self::Dais {
+      width: 5.0,
+      depth: 2.4,
+    },
   ];
 
   /// A plain name for the piece, for lists and file names.
@@ -94,6 +170,52 @@ impl Piece {
       Self::Trough => "trough",
       Self::HayPile => "hay-pile",
       Self::Lantern => "lantern",
+      Self::BarCounter { .. } => "bar-counter",
+      Self::CaskStillage => "cask-stillage",
+      Self::Settle { .. } => "settle",
+      Self::Chair => "chair",
+      Self::Cupboard => "cupboard",
+      Self::Bucket => "bucket",
+      Self::Ladder { .. } => "ladder",
+      Self::Pallet { .. } => "pallet",
+      Self::Dresser => "dresser",
+      Self::Tapestry { .. } => "tapestry",
+      Self::DoubleBed { .. } => "double-bed",
+      Self::BunkBed { .. } => "bunk-bed",
+      Self::BoxBed { .. } => "box-bed",
+      Self::Cradle { .. } => "cradle",
+      Self::Washstand => "washstand",
+      Self::WritingDesk => "writing-desk",
+      Self::LongTable { .. } => "long-table",
+      Self::HighTable { .. } => "high-table",
+      Self::Pew { .. } => "pew",
+      Self::Lectern => "lectern",
+      Self::Font => "font",
+      Self::CandleStand => "candle-stand",
+      Self::Chandelier { .. } => "chandelier",
+      Self::CoatPegs { .. } => "coat-pegs",
+      Self::WorkTable => "work-table",
+      Self::SpinningWheel => "spinning-wheel",
+      Self::Loom { .. } => "loom",
+      Self::WashTub => "wash-tub",
+      Self::FireTools => "fire-tools",
+      Self::ButterChurn => "butter-churn",
+      Self::Firewood => "firewood",
+      Self::StallPartition { .. } => "stall-partition",
+      Self::HayRack => "hay-rack",
+      Self::TackPegs => "tack-pegs",
+      Self::Anvil => "anvil",
+      Self::Forge { .. } => "forge",
+      Self::Bellows => "bellows",
+      Self::QuenchTrough => "quench-trough",
+      Self::ToolRack => "tool-rack",
+      Self::CookingHearth { .. } => "cooking-hearth",
+      Self::RecordsChest => "records-chest",
+      Self::SackStack => "sack-stack",
+      Self::GrainBin => "grain-bin",
+      Self::Windlass => "windlass",
+      Self::ArmourStand => "armour-stand",
+      Self::Dais { .. } => "dais",
     }
   }
 }

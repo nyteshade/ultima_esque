@@ -2,60 +2,74 @@
 
 use world::rng::{Mulberry32, hash_ints};
 
-use crate::building::{BuildingKind, BuildingPlan, BuildingStyle, DOOR_APPROACH};
-use crate::detail::{Detail, Lod};
-use crate::math::Vec3;
-use crate::model::{Collider, ColliderShape};
+use crate::building::{BuildingKind, BuildingPlan, BuildingStyle};
 use crate::number::{hashable, real, whole};
 use crate::prop::{PROP_VARIANTS, Prop, PropSpecies};
 use crate::yard::YardItem;
 
+use super::apron::Apron;
+use super::boundary::Fencing;
+use super::claim::{Claim, Standing};
 use super::curtain_wall::CurtainWall;
+use super::outline::Outline;
+use super::patch::Patch;
 use super::site::{Site, SitePart, SiteThing};
 use super::site_kind::SiteKind;
+use super::yard_ground;
 
-/// The clear ground kept in front of every building's door, in metres beyond the point
-/// where someone stands before going in: room to walk up to it and for the door to be
-/// seen.
-const DOOR_GROUND: f64 = 1.5;
+/// The least gap between two buildings in a settlement, in metres: a way between them
+/// wide enough for a walker (0.84 m) with a little to spare. Same value as
+/// `WAY_BETWEEN` in the game's `site_fitter.rs`.
+pub(super) const WAY_BETWEEN: f64 = 1.0;
 
-/// The least gap between two things in a settlement, in metres: a way between them wide
-/// enough for a walker (0.84 m) with a little to spare.
-const WAY_BETWEEN: f64 = 1.0;
+/// How far a building's walls keep off a street's paving, in metres: half
+/// [`WAY_BETWEEN`], the same rule as the game's `site_fitter.rs`, which refuses a
+/// building whose outline grown by that much reaches a paved way.
+pub(super) const OFF_STREET: f64 = WAY_BETWEEN / 2.0;
 
 /// How far two outlines may overlap before it counts, in metres.
 const TOUCHING: f64 = 1e-3;
 
-/// What a piece of taken ground is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Ground {
-  /// Under something solid: a building, a well, a tree's trunk.
-  Solid,
-  /// A street or a square: paved, and kept clear of buildings and trees.
-  Street,
-  /// Before a door: kept clear of everything solid.
-  Apron,
-}
-
-/// How wide the ground kept clear before a door is, in metres: the widest gate here
-/// (3 m) and a walker's width each side.
-const DOOR_WIDTH_KEPT: f64 = 4.0;
-
-/// Lays a settlement out. Each thing is given the ground its model covers; a building
-/// also keeps the ground in front of its door. A thing is only kept where its ground is
-/// inside the wall and clear of everything already there, so a laid-out settlement has
-/// no two things in each other and no blocked door.
+/// Lays a settlement out. Each thing is given the ground it covers (a building's from
+/// its plan alone, so no level of detail of any building's mesh can move or drop one); a building also
+/// keeps the ground before each of its doors. A thing is only kept where its ground is
+/// inside the settlement and clear of everything it must be clear of, so a laid-out
+/// settlement has no two things in each other and no blocked door.
+///
+/// The rules, each the same as or stricter than the game's when it fits a layout to
+/// real ground:
+/// - two buildings' walls stand at least [`WAY_BETWEEN`] apart, which also keeps their
+///   roofs apart (the widest eaves here, thatch, overhang 0.45 m), but for the houses
+///   of a row, which share their side walls exactly; a building's walls stand
+///   [`WAY_BETWEEN`] off a wall round the place;
+/// - a building's walls keep [`OFF_STREET`] off paving and off ground kept clear;
+/// - nothing but paving lies on the ground before a door;
+/// - a yard thing stands clear of every building's walls, of every other yard thing
+///   and of the wall, and off the streets unless it belongs on one.
 pub(super) struct SiteBuilder {
   /// The settlement so far.
   pub(super) site: Site,
-  /// The ground each kept thing takes up, and what sort of ground it is.
-  taken: Vec<(Collider, Ground)>,
+  /// The outline over its walls of every building standing, and whether it is a house
+  /// built to share its side walls with its neighbours.
+  pub(super) footings: Vec<(Outline, bool)>,
+  /// The ground under everything else that is solid.
+  solids: Vec<Patch>,
+  /// The streets and squares, and ground kept clear as a way.
+  streets: Vec<Patch>,
+  /// The ground before every door.
+  aprons: Vec<Apron>,
+  /// The ground under the walls round the place.
+  pub(super) walls: Vec<Patch>,
+  /// Worn ground: paved as a street is, but stood on by what a yard holds.
+  pub(super) worn: Vec<Patch>,
   /// The world's generator, for what varies from one settlement to the next.
   rng: Mulberry32,
   /// The settlement's own seed, from which each building's is made.
   seed: u32,
-  /// Thickness of the wall round the settlement, in metres: nothing stands in it.
-  wall: f64,
+  /// How many buildings have been drawn up so far, stood or not.
+  drawn: u32,
+  /// What the settlement fences its plots with.
+  pub(super) fencing: Fencing,
 }
 
 impl SiteBuilder {
@@ -68,10 +82,16 @@ impl SiteBuilder {
         depth,
         parts: Vec::new(),
       },
-      taken: Vec::new(),
+      footings: Vec::new(),
+      solids: Vec::new(),
+      streets: Vec::new(),
+      aprons: Vec::new(),
+      walls: Vec::new(),
+      worn: Vec::new(),
       rng: Mulberry32::new(seed),
       seed,
-      wall: 0.0,
+      drawn: 0,
+      fencing: Fencing::Rails,
     }
   }
 
@@ -85,6 +105,11 @@ impl SiteBuilder {
     (self.roll() - 0.5) * 2.0 * reach
   }
 
+  /// True with a chance of `share`, 0–1.
+  pub(super) fn chance(&mut self, share: f64) -> bool {
+    self.roll() < share
+  }
+
   /// One of `choices`, each as likely as the next. `fallback` if there are none.
   pub(super) fn pick<T: Copy>(&mut self, choices: &[T], fallback: T) -> T {
     let at = whole(self.roll() * real(choices.len()));
@@ -92,144 +117,156 @@ impl SiteBuilder {
     choices.get(at).copied().unwrap_or(fallback)
   }
 
-  /// A seed for the next building: the settlement's own, mixed with how many things
-  /// have been laid out so far.
-  pub(super) fn building_seed(&self) -> u32 {
-    hash_ints(&[
-      hashable(self.seed),
-      hashable(u32::try_from(self.site.parts.len()).unwrap_or(0)),
-    ])
+  /// A seed for the next building: the settlement's own, mixed with how many
+  /// buildings have been drawn up so far.
+  pub(super) fn building_seed(&mut self) -> u32 {
+    self.drawn = self.drawn.wrapping_add(1);
+
+    hash_ints(&[hashable(self.seed), hashable(self.drawn)])
   }
 
-  /// The ground a thing takes up where it stands: the box its model fits in, seen from
-  /// above, turned with it and grown by half the way that must be left between two
-  /// things. A tree takes up only its trunk's ground. With it, for a building, the
-  /// ground in front of its door that must be kept clear.
-  fn ground(thing: &SiteThing, x: f64, z: f64, turn: f64) -> Option<(Collider, Option<Collider>)> {
-    let bounds = thing.model(Detail::stock(Lod::Horizon)).bounds()?;
-    let (low, high) = if matches!(thing, SiteThing::Prop(_)) {
-      (
-        [-TRUNK_GROUND, 0.0, -TRUNK_GROUND],
-        [TRUNK_GROUND, bounds.max[1], TRUNK_GROUND],
-      )
-    } else {
-      (bounds.min, bounds.max)
-    };
-    let boxed = |low: [f64; 3], high: [f64; 3], margin: f64| {
-      let placed = Collider::rect(
-        (low[0] + high[0]) / 2.0,
-        (low[2] + high[2]) / 2.0,
-        (high[0] - low[0]) / 2.0,
-        (high[2] - low[2]) / 2.0,
-        high[1],
-      )
-      .placed(turn, Vec3::new(x, 0.0, z));
-      let (half_x, half_z) = placed.half_extent();
-
-      // Things stand at whole quarter turns or are round, so the box square to the axes
-      // is the ground itself.
-      Collider {
-        shape: ColliderShape::Rect {
-          half_width: half_x + margin,
-          half_depth: half_z + margin,
-        },
-        turn: 0.0,
-        ..placed
-      }
-    };
-    let apron = matches!(thing, SiteThing::Building(_)).then(|| {
-      boxed(
-        [-DOOR_WIDTH_KEPT / 2.0, 0.0, high[2]],
-        [
-          DOOR_WIDTH_KEPT / 2.0,
-          high[1],
-          high[2] + DOOR_APPROACH + DOOR_GROUND,
-        ],
-        0.0,
-      )
-    });
-
-    Some((boxed(low, high, WAY_BETWEEN / 2.0), apron))
+  /// The whole of the settlement's ground.
+  fn bounds(&self) -> Patch {
+    Patch::about(0.0, 0.0, self.site.width / 2.0, self.site.depth / 2.0)
   }
 
-  /// True when ground is clear of everything already laid out that it must be clear
-  /// of. Solid things keep off each other and off the ground before a door; all but
-  /// what belongs on a street (`on_street`) keep off the streets. The ground before a
-  /// door (`apron`) need only be clear of solid things: a street may run up to it.
-  fn clear(&self, ground: &Collider, on_street: bool, apron: bool) -> bool {
-    self.taken.iter().all(|(other, class)| {
-      let matters = match class {
-        Ground::Solid => true,
-        Ground::Street => !on_street && !apron,
-        Ground::Apron => !apron,
-      };
-
-      !matters || !ground.intrudes(other, TOUCHING)
-    })
+  /// True when a building's walls stand on any of `patch`.
+  fn stands_on(&self, patch: &Patch) -> bool {
+    self
+      .footings
+      .iter()
+      .any(|(other, _)| Outline::Rect(*patch).apart(other) < -TOUCHING)
   }
 
-  /// Stands a thing at (`x`, `z`), turned by `turn`, if there is room: inside the
-  /// settlement, clear of everything solid already there and of the ground before
-  /// every door, and off the streets unless it is a stall, a cart, a lamp, a well or a
-  /// fountain. Paving is always laid. Returns whether the thing was kept.
-  pub(super) fn stand(&mut self, thing: SiteThing, x: f64, z: f64, turn: f64) -> bool {
-    let street = matches!(thing, SiteThing::Yard(YardItem::Paving { .. }));
-    let on_street = matches!(
-      thing,
-      SiteThing::Yard(
-        YardItem::Stall { .. }
-          | YardItem::Cart
-          | YardItem::Lamp
-          | YardItem::Fountain
-          | YardItem::Well
-      )
-    );
-    let Some((ground, apron)) = Self::ground(&thing, x, z, turn) else {
-      return false;
-    };
-    let (half_x, half_z) = ground.half_extent();
-    let inside = (ground.x.abs() + half_x) < self.site.width / 2.0 - self.wall - WAY_BETWEEN / 2.0
-      && (ground.z.abs() + half_z) < self.site.depth / 2.0 - self.wall - WAY_BETWEEN / 2.0;
-    let fits = inside
-      && self.clear(&ground, on_street, false)
-      && apron
-        .as_ref()
-        .is_none_or(|apron| self.clear(apron, false, true));
+  /// True when any of `patch` is ground kept clear before a door.
+  fn before_a_door(&self, patch: &Patch) -> bool {
+    self
+      .aprons
+      .iter()
+      .any(|apron| apron.overlaps(patch, TOUCHING))
+  }
 
-    if !street && !fits {
+  /// True when a claim may stand: see the rules on [`SiteBuilder`].
+  fn fits(&self, claim: &Claim) -> bool {
+    let ground = &claim.ground;
+    let hits = |patches: &[Patch], patch: &Patch| {
+      patches.iter().any(|other| patch.overlaps(other, TOUCHING))
+    };
+
+    if claim.standing == Standing::Paving {
+      return true;
+    }
+
+    if !ground.within(&self.bounds()) {
       return false;
     }
 
-    self.taken.push((
-      ground,
-      if street {
-        Ground::Street
-      } else {
-        Ground::Solid
-      },
-    ));
-    self.taken.extend(apron.map(|apron| (apron, Ground::Apron)));
+    match claim.standing {
+      Standing::Paving => true,
+      Standing::Building => {
+        let apart = ground.grown(WAY_BETWEEN);
+        // Two houses of a row may share a wall exactly; anything nearer than a way
+        // between and not touching is a slit nobody can clean or pass.
+        let stands_off = self.footings.iter().all(|(other, adjoins)| {
+          let gap = claim.outline.apart(other);
+
+          (claim.adjoins && *adjoins && gap.abs() <= TOUCHING) || gap >= WAY_BETWEEN - TOUCHING
+        });
+        stands_off
+          && !hits(&self.walls, &apart)
+          && !hits(&self.streets, &ground.grown(OFF_STREET))
+          && !hits(&self.worn, &ground.grown(OFF_STREET))
+          && !hits(&self.solids, ground)
+          && !self.before_a_door(ground)
+          && claim.aprons.iter().all(|apron| {
+            let taken =
+              |patches: &[Patch]| patches.iter().any(|other| apron.overlaps(other, TOUCHING));
+
+            !taken(&self.solids)
+              && !taken(&self.walls)
+              && !self.footings.iter().any(|(other, _)| match other {
+                Outline::Rect(patch) => apron.overlaps(patch, TOUCHING),
+                Outline::Round { x, z, radius } => {
+                  apron.overlaps(&Patch::about(*x, *z, *radius, *radius), TOUCHING)
+                }
+              })
+          })
+      }
+      Standing::StreetThing | Standing::YardThing => {
+        !self.stands_on(ground)
+          && !hits(&self.walls, ground)
+          && !hits(&self.solids, ground)
+          && !self.before_a_door(ground)
+          && (claim.standing == Standing::StreetThing || !hits(&self.streets, ground))
+      }
+    }
+  }
+
+  /// Records a claim's ground as taken and its thing as part of the settlement.
+  fn keep(&mut self, claim: Claim, thing: SiteThing, x: f64, z: f64, turn: f64) {
+    match claim.standing {
+      Standing::Building => {
+        self.footings.push((claim.outline, claim.adjoins));
+        self.aprons.extend(claim.aprons);
+      }
+      Standing::Paving => self.streets.push(claim.ground),
+      Standing::StreetThing | Standing::YardThing => self.solids.push(claim.ground),
+    }
+
     self.site.parts.push(SitePart { thing, x, z, turn });
+  }
+
+  /// Stands a thing at (`x`, `z`), turned by `turn`, if there is room for it by the
+  /// rules on [`SiteBuilder`]. Paving is always laid. Returns whether the thing was
+  /// kept.
+  pub(super) fn stand(&mut self, thing: SiteThing, x: f64, z: f64, turn: f64) -> bool {
+    let Some(claim) = Claim::of(&thing, x, z, turn) else {
+      return false;
+    };
+
+    if !self.fits(&claim) {
+      return false;
+    }
+
+    self.keep(claim, thing, x, z, turn);
     true
   }
 
   /// Stands a thing where it must go whatever is there: a gatehouse in its gateway, a
-  /// tower on a corner of the wall. Its ground is kept clear like any other's.
+  /// tower on the line of the wall. Its ground is kept clear like any other's.
   pub(super) fn fixed(&mut self, thing: SiteThing, x: f64, z: f64, turn: f64) {
-    if let Some((ground, _)) = Self::ground(&thing, x, z, turn) {
-      self.taken.push((ground, Ground::Solid));
+    if let Some(claim) = Claim::of(&thing, x, z, turn) {
+      self.keep(claim, thing, x, z, turn);
     }
-
-    self.site.parts.push(SitePart { thing, x, z, turn });
   }
 
-  /// A furnished building of `kind` in `style`, for [`SiteBuilder::fixed`].
-  pub(super) fn plan(&self, kind: BuildingKind, style: &BuildingStyle) -> SiteThing {
-    SiteThing::Building(Box::new(BuildingPlan::of(
-      kind,
-      self.building_seed(),
-      style,
-    )))
+  /// Keeps a rectangle of ground clear as a way, as a street is kept, without paving
+  /// it: the lane inside a wall, a cart's way into a yard.
+  pub(super) fn keep_clear(&mut self, way: Patch) {
+    self.streets.push(way);
+  }
+
+  /// Paves a rectangle of ground.
+  pub(super) fn pave(&mut self, ground: &Patch, color: [u8; 3]) {
+    let (x, z) = ground.middle();
+
+    self.stand(
+      SiteThing::Yard(YardItem::Paving {
+        width: ground.width(),
+        depth: ground.depth(),
+        color,
+      }),
+      x,
+      z,
+      0.0,
+    );
+  }
+
+  /// A furnished building of `kind` in `style`, not yet stood anywhere.
+  pub(super) fn plan(&mut self, kind: BuildingKind, style: &BuildingStyle) -> SiteThing {
+    let seed = self.building_seed();
+
+    SiteThing::Building(Box::new(BuildingPlan::of(kind, seed, style)))
   }
 
   /// Stands a furnished building of `kind` in `style`, its front turned by `turn`.
@@ -241,9 +278,9 @@ impl SiteBuilder {
     z: f64,
     turn: f64,
   ) -> bool {
-    let plan = BuildingPlan::of(kind, self.building_seed(), style);
+    let plan = self.plan(kind, style);
 
-    self.stand(SiteThing::Building(Box::new(plan)), x, z, turn)
+    self.stand(plan, x, z, turn)
   }
 
   /// Stands a yard thing.
@@ -252,7 +289,9 @@ impl SiteBuilder {
   }
 
   /// Stands a tree of `species`, one of its individuals chosen by the settlement's
-  /// generator.
+  /// generator, if its trunk has room and no bough of it would hang out over the
+  /// settlement's edge: the world makes room for a settlement's own extent and no
+  /// more.
   pub(super) fn tree(&mut self, species: PropSpecies, x: f64, z: f64) -> bool {
     let variant = whole(self.roll() * f64::from(PROP_VARIANTS));
     let prop = Prop {
@@ -260,13 +299,19 @@ impl SiteBuilder {
       variant: u32::try_from(variant).unwrap_or(0) % PROP_VARIANTS,
     };
     let turn = self.roll() * std::f64::consts::TAU;
+    // However it is turned, the tree is inside the circle its furthest bough sweeps.
+    let reach = yard_ground::reach(species);
+
+    if !Patch::about(x, z, reach, reach).within(&self.bounds()) {
+      return false;
+    }
 
     self.stand(SiteThing::Prop(prop), x, z, turn)
   }
 
-  /// Builds the wall round the settlement.
+  /// Builds a wall round the settlement's middle. Nothing stands in it afterwards.
   pub(super) fn wall(&mut self, wall: CurtainWall) {
-    self.wall = wall.thickness;
+    self.walls.extend(wall.colliders().iter().map(Patch::under));
     self.site.parts.push(SitePart {
       thing: SiteThing::Wall(wall),
       x: 0.0,
@@ -275,12 +320,14 @@ impl SiteBuilder {
     });
   }
 
-  /// The laid-out settlement.
-  pub(super) fn finish(self) -> Site {
+  /// The laid-out settlement, its buildings first. The game stands a layout's things
+  /// on real ground in the layout's order and holds each building clear of everything
+  /// already standing, so every building goes before the yard things round it.
+  pub(super) fn finish(mut self) -> Site {
+    self
+      .site
+      .parts
+      .sort_by_key(|part| !matches!(part.thing, SiteThing::Building(_)));
     self.site
   }
 }
-
-/// Half the side of the ground a tree is taken to stand on, in metres: its trunk and
-/// the roots round it.
-const TRUNK_GROUND: f64 = 0.6;

@@ -60,7 +60,7 @@ pub(in crate::furniture) fn hay_pile(kit: &mut Kit, piece: &Piece) {
     .iter()
     .map(|&(out, up)| (out * HAY_RADIUS, up * HAY_HEIGHT))
     .collect();
-  let heap = lathe(&profile, kit.detail.sides(SIDES)).bent(|point| {
+  let heap = lathe(&profile, kit.round_sides(SIDES, HAY_RADIUS)).bent(|point| {
     let inward = 1.0 - TOUSLE * (1.0 + scatter(point, SEED)) / 2.0;
 
     Vec3::new(point.x * inward, point.y, point.z * inward)
