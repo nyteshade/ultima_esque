@@ -80,7 +80,12 @@ function tinyWorld(changes = {}) {
     propChunks: [{ cx: 0, cy: 0, offset: 0, count: 1 }],
     propRecordBytes: PROP_RECORD_BYTES,
     inputs: {
-      mapSha256: sha, tileTableSha256: sha, catalogSha256: sha, configSha256: sha, source: {},
+      mapSha256: sha,
+      tileTableSha256: sha,
+      catalogSha256: sha,
+      configSha256: sha,
+      footprintsSha256: sha,
+      source: {},
     },
     ...changes,
   }
@@ -277,5 +282,61 @@ test('a sampler refuses a world whose grids do not fit its manifest', () => {
   assert.throws(
     () => createWorldSampler({ ...world, manifest }),
     /wrap\.x is undefined, expected true or false/,
+  )
+})
+
+test('a landmark must face one of eight ways, be turned to match, and cover some ground', async () => {
+  const landmark = {
+    kind: 'town',
+    model: 'town',
+    name: 'Testby',
+    x: 1.5,
+    y: 0.5,
+    rotation: Math.PI / 2,
+    facing: 'east',
+    height: 0.2,
+    widthTiles: 12.38,
+    depthTiles: 10.38,
+    footprintTiles: 12.38,
+    riseTiles: 1.714,
+    gate: { x: 2, y: 0.5, widthTiles: 0.3 },
+    collisionRadiusTiles: 0,
+    visibleFromTiles: 96,
+    tiles: 1,
+  }
+  const good = tinyWorld({ landmarks: [landmark] })
+
+  await loadWorld(good.read)
+  assert.deepEqual(await validateDocument('manifest', good.manifest), [])
+
+  for (const [changes, refusal] of /** @type {[object, RegExp][]} */ ([
+    [{ facing: 'up' }, /landmarks\.facing is up, expected one of south, south-east/],
+    [
+      { rotation: 0 },
+      /landmarks\.rotation is 0, expected the turn of its facing, 1\.5707963267948966/,
+    ],
+    [{ widthTiles: 0 }, /landmarks\.widthTiles is 0, expected a number above 0/],
+    [{ depthTiles: undefined }, /landmarks\.depthTiles is undefined, expected a number above 0/],
+    [
+      { facing: 'south-east', rotation: Math.PI / 4 },
+      /landmarks\.facing is south-east, expected south, east, north or west for a place with a/,
+    ],
+  ])) {
+    const bad = tinyWorld({ landmarks: [{ ...landmark, ...changes }] })
+
+    await assert.rejects(loadWorld(bad.read), refusal)
+  }
+
+  // A lone landmark has no gate, and may face any of the eight ways.
+  const lone = Object.fromEntries(Object.entries(landmark).filter(([name]) => name !== 'gate'))
+  const turned = tinyWorld({
+    landmarks: [{ ...lone, facing: 'north-west', rotation: 5 * (Math.PI / 4) }],
+  })
+
+  await loadWorld(turned.read)
+  assert.deepEqual(await validateDocument('manifest', turned.manifest), [])
+  assert.notDeepEqual(
+    await validateDocument('manifest', tinyWorld({ landmarks: [{ ...lone, facing: undefined }] }).manifest),
+    [],
   )
 })

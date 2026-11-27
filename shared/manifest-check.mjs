@@ -3,6 +3,18 @@
 import { PROP_RECORD_BYTES } from './prop-record.mjs'
 
 /**
+ * The eight ways a landmark's front can look, in the order of the turn that carries a
+ * front that looks south round to them. Same list as `FACINGS` in
+ * `tools/sites/facing.mjs` and `Facing::ALL` in `native/world/src/manifest/facing.rs`.
+ */
+export const FACINGS = Object.freeze([
+  'south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west',
+])
+
+/** An eighth of a turn, in radians: the step from one facing to the next. */
+const EIGHTH_TURN = Math.PI / 4
+
+/**
  * Stops with a message naming the entry, what it holds and what was expected.
  *
  * @param {string} name - The manifest entry.
@@ -79,5 +91,30 @@ export function checkManifest(manifest) {
 
   if (manifest.propRecordBytes !== PROP_RECORD_BYTES) {
     refuse('propRecordBytes', manifest.propRecordBytes, String(PROP_RECORD_BYTES))
+  }
+
+  for (const landmark of manifest.landmarks ?? []) {
+    const eighths = FACINGS.indexOf(landmark.facing)
+
+    if (eighths < 0) {
+      refuse('landmarks.facing', landmark.facing, `one of ${FACINGS.join(', ')}`)
+    }
+
+    if (landmark.rotation !== eighths * EIGHTH_TURN) {
+      refuse(
+        'landmarks.rotation', landmark.rotation,
+        `the turn of its facing, ${String(eighths * EIGHTH_TURN)}`,
+      )
+    }
+
+    for (const name of ['widthTiles', 'depthTiles']) {
+      if (!Number.isFinite(landmark[name]) || landmark[name] <= 0) {
+        refuse(`landmarks.${name}`, landmark[name], 'a number above 0')
+      }
+    }
+
+    if (landmark.gate && eighths % 2 !== 0) {
+      refuse('landmarks.facing', landmark.facing, 'south, east, north or west for a place with a gate')
+    }
   }
 }

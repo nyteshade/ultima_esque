@@ -4,10 +4,16 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { classifyGrid, WALK_CLASSES } from './classify.mjs'
 import { loadMapGrid } from './decode.mjs'
+import { FOOTPRINTS_PATH, loadFootprints } from '../sites/footprints.mjs'
+import { CLEARING_METERS, MONUMENT_CLEARING_METERS } from '../sites/ground-rules.mjs'
+import { gradeSites } from './grading.mjs'
 import { buildHeightField } from './heights.mjs'
 import { buildBridges, buildLandmarks } from './landmarks.mjs'
 import { buildTerrainWeights, packTopFour } from './materials.mjs'
 import { placeProps } from './props.mjs'
+import { paveSettlements, wallSettlements } from './settlement-ground.mjs'
+import { inSiteFrame, outsideRect, planSites } from './sites.mjs'
+import { standsOf } from './stands.mjs'
 import { buildWalkability } from './walk.mjs'
 import { buildWarp } from './warp.mjs'
 import { sha256 } from './writer.mjs'
@@ -25,6 +31,8 @@ import { sha256 } from './writer.mjs'
  * @property {any} config - The world config that was used.
  * @property {import('./classify.mjs').Classified} classified - Per-tile data, for tests.
  * @property {any[]} propReport - Prop density per terrain and kind.
+ * @property {import('./sites.mjs').Site[]} sites - Every site, for tests and reports.
+ * @property {import('./grading.mjs').Grade[]} grades - Each site's grade.
  */
 
 /**
@@ -44,7 +52,9 @@ export async function buildWorld(configPath, root) {
   const catalogRaw = await readFile(path.join(root, config.catalog))
   const tileTable = JSON.parse(tileTableRaw.toString('utf8'))
   const catalog = JSON.parse(catalogRaw.toString('utf8'))
-  const { grid, size, map, data, raw } = await loadMapGrid(tileTable, config.map, root)
+  const { grid, size, map, data, raw } = await loadMapGrid(
+    tileTable, config.map, root, config.mapTiles,
+  )
 
   if (size % config.chunkTiles !== 0) {
     throw new Error(`Map size ${size} is not a multiple of chunkTiles ${config.chunkTiles}`)
@@ -53,11 +63,33 @@ export async function buildWorld(configPath, root) {
   const classified = classifyGrid(grid, size, tileTable, catalog)
   const warp = buildWarp(size, config.verticesPerTile, config)
   const weights = buildTerrainWeights(classified, config, warp)
-  const heights = buildHeightField(classified, catalog, config, warp, weights.vertexWeights)
+  const seaLevel = map.seaLevel ?? catalog.seaLevel
+  const heights = buildHeightField(
+    classified, catalog, config, warp, weights.vertexWeights, seaLevel,
+  )
   const walk = buildWalkability(classified, config, warp)
-  const landmarks = buildLandmarks(classified, data, catalog, config, heights)
+  const footprintsRaw = await readFile(path.join(root, FOOTPRINTS_PATH))
+  const footprints = loadFootprints(root)
+  const n = size * config.verticesPerTile
+  const sites = planSites(classified, data, catalog, config, footprints)
+  const grades = gradeSites(heights, n, config.verticesPerTile, sites, config, seaLevel)
+
+  paveSettlements(weights.vertexWeights, classified.terrainIds, sites, config, n)
+  wallSettlements(walk.blocked, sites, config, n)
+
+  const landmarks = buildLandmarks(sites, grades, size, config)
   const bridges = buildBridges(classified, config, heights)
   const terrains = classified.terrainIds.map((id) => catalog.terrains[id])
+  // The world's own trees and rocks keep clear of every site: a crown's width from a
+  // settlement's footprint, a step from a lone landmark's.
+  const cleared = (/** @type {number} */ px, /** @type {number} */ py) =>
+    sites.some((site) => {
+      const own = inSiteFrame(site, size, px, py)
+      const clear = site.ground === 'yard' ? CLEARING_METERS : MONUMENT_CLEARING_METERS
+
+      return outsideRect(own.x, own.z, site.halfWidth, site.halfDepth)
+        < clear / config.tileSizeMeters
+    })
   const packed = packTopFour(
     weights.vertexWeights,
     terrains.map((terrain) => terrain.ground.blendPriority),
@@ -69,8 +101,9 @@ export async function buildWorld(configPath, root) {
     weights,
     heights,
     blocked: walk.blocked,
-    landmarks,
+    cleared,
     bridges,
+    stands: standsOf(classified, catalog, config),
   })
 
   return {
@@ -85,7 +118,7 @@ export async function buildWorld(configPath, root) {
       verticesPerTile: config.verticesPerTile,
       vertexWidth: size * config.verticesPerTile,
       vertexHeight: size * config.verticesPerTile,
-      seaLevel: map.seaLevel ?? catalog.seaLevel,
+      seaLevel,
       wrap: map.wrap,
       chunkTiles: config.chunkTiles,
       terrains: classified.terrainIds.map((id, index) => ({
@@ -105,6 +138,7 @@ export async function buildWorld(configPath, root) {
         tileTableSha256: sha256(tileTableRaw),
         catalogSha256: sha256(catalogRaw),
         configSha256: sha256(configRaw),
+        footprintsSha256: sha256(footprintsRaw),
         source: map.source,
       },
     },
@@ -118,5 +152,7 @@ export async function buildWorld(configPath, root) {
     config,
     classified,
     propReport: props.report,
+    sites,
+    grades,
   }
 }

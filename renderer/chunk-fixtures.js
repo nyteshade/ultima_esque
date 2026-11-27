@@ -20,6 +20,7 @@ import {
 import { model, modelMaterial, part } from './models/paint.js'
 import { outOfDoors, POSTS_UNTIL } from './out-of-doors.js'
 import { outlook } from './weather/outlook.js'
+import { AS_BUILT, fitToGround, stretchedAbout } from './models/landmarks/true-scale.js'
 
 /**
  * Builds the bridge deck every bridge shares: planks, two rails and four posts.
@@ -87,13 +88,22 @@ export function buildChunkFixtures(manifest, landmarkModel, cx, cy, sampler, ran
       mesh.add(new THREE.Mesh(glass, windowGlass))
     }
 
+    // A settlement's one-tile model is stretched over the ground the world now gives it.
+    geometry.boundingBox ?? geometry.computeBoundingBox()
+
+    const fit = geometry.boundingBox
+      ? fitToGround(geometry.boundingBox, landmark, manifest.tileSizeMeters)
+      : AS_BUILT
+
     mesh.position.set(site.place.x, site.place.y, site.place.z)
     mesh.rotation.y = site.turn
+    mesh.scale.set(fit.across, fit.up, fit.deep)
     mesh.name = landmark.name
     mesh.castShadow = true
     mesh.receiveShadow = true
     group.add(mesh)
-    chimneys.push(...site.chimneys)
+    chimneys.push(...site.chimneys.map((/** @type {{ x: number, y: number, z: number }} */ top) =>
+      stretchedAbout(site.place, top, site.turn, fit)))
 
     // A village grinds its own grain: a tower mill stands a little way off, where the
     // ground is open, with its sails turning.

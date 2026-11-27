@@ -21,7 +21,7 @@ const FLY_CLEARANCE = 30
 const FLOAT_DEPTH = 0.55
 
 /** Steepest slope the avatar can climb on foot, as rise over run. About 52 degrees. */
-const MAX_CLIMB = 1.3
+export const MAX_CLIMB = 1.3
 
 /**
  * The share of open-ground speed taken where a speed class gives none: the avatar wades

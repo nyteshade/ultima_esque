@@ -6,9 +6,13 @@
 // same rule in Rust.
 
 import { fbm } from '../../shared/noise.mjs'
+import { repeatFitting } from '../map-repeat.js'
 import { DOWNWIND } from './wind.js'
 
-/** Size of one repeat of the cloud pattern, in meters. */
+/**
+ * Size wanted for one repeat of the cloud pattern, in meters. It is laid over the world
+ * at the nearest size that fits the map a whole number of times each way (`cloudTiles`).
+ */
 export const CLOUD_TILE = 1900
 
 /** Width and height of the painted cloud map, in texels. */
@@ -65,18 +69,32 @@ export function cloudPixel(u, v) {
 }
 
 /**
+ * How large one repeat of the cloud pattern lies over a map: the size nearest
+ * `CLOUD_TILE` that fits it a whole number of times each way, so the cloud over a place is
+ * the same however many times the map has been gone round to reach it.
+ *
+ * @param {number} width - How far the map runs east before it wraps, in meters.
+ * @param {number} depth - How far it runs south, in meters.
+ * @returns {[number, number]} One repeat's size east and south, in meters.
+ */
+export function cloudTiles(width, depth) {
+  return [repeatFitting(CLOUD_TILE, width), repeatFitting(CLOUD_TILE, depth)]
+}
+
+/**
  * Where in the cloud pattern to look for the cloud over a point on the ground. Taking
  * the drift away from the lookup carries the pattern itself downwind.
  *
  * @param {number} x - The point, in meters east.
  * @param {number} z - The point, in meters south.
  * @param {number} seconds - The time that carries the clouds, in seconds.
+ * @param {number[]} tiles - One repeat's size east and south, in meters, from `cloudTiles`.
  * @returns {[number, number]} Across and down the pattern, in repeats: the pattern
  *   repeats at every whole number.
  */
-export function cloudLookup(x, z, seconds) {
+export function cloudLookup(x, z, seconds, tiles) {
   return [
-    x / CLOUD_TILE - seconds * (CLOUD_DRIFT * DOWNWIND.x),
-    z / CLOUD_TILE - seconds * (CLOUD_DRIFT * DOWNWIND.z),
+    x / tiles[0] - seconds * (CLOUD_DRIFT * DOWNWIND.x),
+    z / tiles[1] - seconds * (CLOUD_DRIFT * DOWNWIND.z),
   ]
 }

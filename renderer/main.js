@@ -55,6 +55,9 @@ const ARID = /** @type {Record<string, number>} */ ({ desert: 1, savanna: 0.5, l
 /** Where to look round the avatar for the sea, in tiles, to tell whether it is on a coast. */
 const SEAWARD = [[5, 0], [-5, 0], [0, 5], [0, -5]]
 
+/** How far under the sea, in tiles, ground must be to count as open sea and not shallows. */
+const SEA_DEPTH = 0.3
+
 /**
  * Finds a place to stand near a point by searching outward in a spiral.
  *
@@ -144,6 +147,7 @@ async function start() {
     lightDirection: lighting.sunDirection,
     rig,
     onThunder: (delay) => sound.thunder(delay),
+    map: { width: manifest.widthTiles * ts, depth: manifest.heightTiles * ts },
   })
   const post = createPost(renderer, scene, rig.camera)
   const backend = /** @type {any} */ (renderer.backend).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
@@ -285,7 +289,7 @@ async function start() {
       freezing,
       latitude,
       coast: SEAWARD.some(([dx, dy]) =>
-        sampler.heightAt(avatar.state.x + dx, avatar.state.y + dy) < manifest.seaLevel - 0.3)
+        sampler.heightAt(avatar.state.x + dx, avatar.state.y + dy) < manifest.seaLevel - SEA_DEPTH)
         ? 1
         : 0,
     })

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { facing } from '../../../renderer/facing.js'
+import { facing, stepAcross } from '../../../renderer/facing.js'
 import { createFishSchool, FISH_COLORS, SCHOOL } from '../../../renderer/wildlife/fish-school.js'
 import { mulberry32 } from '../../../shared/rng.mjs'
 import { createWorldSampler } from '../../../shared/world-sampler.mjs'
@@ -22,6 +22,10 @@ const FRAME_LENGTHS = [1 / 120, 1 / 60, 1 / 60, 1 / 30, 0.1, 0, 0.7, 4]
 /** Where the made-up world's sea is deepest, in meters east and south, and the map's side. */
 const DEEPEST = [17.5, 0]
 const MAP_METERS = 240
+const MAP = Object.freeze({ width: MAP_METERS, depth: MAP_METERS })
+
+/** The chance, each frame, that the viewer is handed over a whole map or two away. */
+const HANDED_OVER = 0.04
 
 /** One step in this many of those recorded is kept for the `headings` group. */
 const STEPS_KEPT = 4
@@ -70,7 +74,7 @@ export default {
      *   and had water but less than the least the school spreads through.
      */
     const play = (frames, every) => {
-      const school = createFishSchool()
+      const school = createFishSchool(MAP)
       const recorded = []
       /** @type {number[][]} */
       const steps = []
@@ -84,7 +88,8 @@ export default {
 
         shown.fish.forEach((fish, index) => {
           const [x, z, heading] = before[index]
-          const step = [fish.x - x, fish.z - z]
+          // The step is measured the nearest way round the map, as the rule measures it.
+          const step = [stepAcross(fish.x, x, MAP.width), stepAcross(fish.z, z, MAP.depth)]
 
           // The rule is run again on the step the fish took: a heading that was kept, or
           // taken from another step, shows here.
@@ -112,7 +117,7 @@ export default {
       })
 
       return {
-        args: /** @type {unknown[]} */ (encodeValue([frames, every])),
+        args: /** @type {unknown[]} */ (encodeValue([frames, every, [MAP.width, MAP.depth]])),
         result: encodeValue(recorded),
         steps,
         swimming,
@@ -139,6 +144,13 @@ export default {
 
         x += between(random, -0.3, 0.9)
         z += between(random, -0.6, 0.3)
+
+        // Now and then the same place is handed over a whole map or two away, as a place
+        // that has been wrapped is: nothing turns to face the way across the map.
+        if (random() < HANDED_OVER) {
+          x += [-1, 1, 2][Math.floor(random() * 3)] * MAP.width
+          z += [1, -2, 0][Math.floor(random() * 3)] * MAP.depth
+        }
         under = random() < 0.04 ? !under : under
 
         return [dt, x, z, under]
@@ -156,7 +168,7 @@ export default {
 
     return {
       constants: encodeValue({ SCHOOL, FISH_COLORS: [...FISH_COLORS] }),
-      sizes: encodeValue(createFishSchool().sizes),
+      sizes: encodeValue(createFishSchool(MAP).sizes),
       groups: {
         dives: dives.map(({ args, result }) => ({ args, result })),
         oddDives: [play(ODD_FRAMES, 1)].map(({ args, result }) => ({ args, result })),

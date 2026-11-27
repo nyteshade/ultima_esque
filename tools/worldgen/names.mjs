@@ -18,6 +18,12 @@ const SHRINE_THEMES = [
   'Sand', 'Snow', 'Vines', 'Echoes',
 ]
 
+/**
+ * How many times over, for each name wanted, a name is drawn again when it is taken,
+ * before the kind's names are numbered instead.
+ */
+const MOST_DRAWS_EACH = 50
+
 /** How each kind of place turns a root word into a name. */
 const STYLES = Object.freeze({
   town: [(/** @type {string} */ root) => root],
@@ -49,6 +55,7 @@ const STYLES = Object.freeze({
 export function makePlaceNames(kind, count, rng, used) {
   const pickFrom = (/** @type {any[]} */ list) => list[Math.floor(rng() * list.length)]
   const names = []
+  let draws = 0
 
   while (names.length < count) {
     const name = kind === 'shrine'
@@ -56,7 +63,14 @@ export function makePlaceNames(kind, count, rng, used) {
       : pickFrom(STYLES[/** @type {keyof typeof STYLES} */ (kind)])(
         `${pickFrom(STARTS)}${pickFrom(ENDS)}`,
       )
-    const unique = used.has(name) ? `${name} ${names.length + 2}` : name
+
+    draws++
+
+    // A name taken is drawn again: a village is not called "Calstead 3" for want of a
+    // word. Only a kind that has run through its words is numbered.
+    const unique = used.has(name) && draws > MOST_DRAWS_EACH * count
+      ? `${name} ${names.length + 2}`
+      : name
 
     if (!used.has(unique)) {
       used.add(unique)

@@ -49,6 +49,12 @@ export const cloudEdge = uniform(0.8)
 /** The time, in seconds, which carries the clouds downwind. Set it every frame. */
 export const cloudClock = uniform(0)
 
+/**
+ * How large one repeat of the cloud pattern lies over the world, east and south, in
+ * meters: `cloudTiles` of `cloud-pattern.js` for the map. Set it once the map is known.
+ */
+export const cloudTileSize = new THREE.Vector2(CLOUD_TILE, CLOUD_TILE)
+
 const map = createCloudTexture()
 
 /**
@@ -64,5 +70,5 @@ export function cloudOver(place) {
     cloudClock.mul(CLOUD_DRIFT * DOWNWIND.x), cloudClock.mul(CLOUD_DRIFT * DOWNWIND.z),
   )
 
-  return texture(map, place.div(CLOUD_TILE).sub(drift))
+  return texture(map, place.div(uniform(cloudTileSize)).sub(drift))
 }

@@ -5,11 +5,13 @@ import { nearestWrappedDelta } from '/shared/wrap.mjs'
 import { buildChunkFarProps } from './chunk-far-props.js'
 import { buildChunkFixtures } from './chunk-fixtures.js'
 import { buildChunkProps } from './chunk-props.js'
+import { frameStep } from './frame-step.js'
 import { createLandmarkModels } from './models/landmarks/index.js'
 import { buildPropModels } from './models/props/index.js'
 import { buildChunkGeometry, buildChunkIndex } from './terrain/chunk-geometry.js'
 import { createGroundPalette } from './terrain/ground-color.js'
 import { createGroundMaterial } from './terrain/ground-material.js'
+import { wetnessAfter } from './terrain/wet-ground.js'
 
 /** How far from the focus props are drawn, in tiles. */
 const PROP_RADIUS_TILES = 44
@@ -37,8 +39,8 @@ const PROP_BUILDS_PER_FRAME = 1
  *   props: number } }} `update` takes the focus in tiles, how far the view reaches in
  *   tiles, how hard it is raining, 0–1, and the frame's time in seconds, which whatever
  *   moves in a chunk (sails, smoke, the people at their work) is moved by. Rain darkens
- *   the ground and gives it a sheen, and it dries slowly. The focus may be any real
- *   number; it doesn't need to be wrapped.
+ *   the ground and gives it a sheen, and it dries again, as `wet-ground.js` has it. The
+ *   focus may be any real number; it doesn't need to be wrapped.
  */
 export function createChunks(world, sampler, scene) {
   const { manifest } = world
@@ -51,6 +53,8 @@ export function createChunks(world, sampler, scene) {
   const half = chunkTiles / 2
   const chunks = []
   let firstView = true
+  // The frame's time when the ground's wetness was last brought up to date, in seconds.
+  let wetAt = 0
 
   for (let cy = 0; cy < heightTiles / chunkTiles; cy++) {
     for (let cx = 0; cx < widthTiles / chunkTiles; cx++) {
@@ -77,7 +81,8 @@ export function createChunks(world, sampler, scene) {
       props: chunks.filter((chunk) => chunk.props).length,
     }),
     update: (focusX, focusY, viewTiles, wet = 0, seconds = 0) => {
-      wetness.value += (wet - wetness.value) * 0.01
+      wetness.value = wetnessAfter(wetness.value, wet, frameStep(seconds, wetAt))
+      wetAt = seconds
 
       let groundBudget = firstView ? Infinity : GROUND_BUILDS_PER_FRAME
       let propBudget = firstView ? Infinity : PROP_BUILDS_PER_FRAME

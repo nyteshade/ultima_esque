@@ -1,12 +1,18 @@
 // @ts-check
 
+// Imported by a relative path, so this file loads under Node as well.
+import { groundHalves } from '../shared/landmark-ground.mjs'
+
 /** How far a pier runs out from the shore, in meters. The pier model is built to match. */
 export const PIER_LENGTH = 16
 
 /** Kinds of settlement that build a pier when the sea is close by. */
 const PORTS = new Set(['town', 'village'])
 
-/** Nearest and farthest the shore is looked for, in tiles from the settlement. */
+/**
+ * Nearest and farthest the shore is looked for, in tiles from the edge of the
+ * settlement's footprint: a pier is built outside the walls.
+ */
 const NEAREST_REACH = 1.2
 const FARTHEST_REACH = 6
 
@@ -56,17 +62,24 @@ const LIGHTHOUSE_DRY = 0.03
  * @param {number} x - The settlement's x, in tiles.
  * @param {number} y - The settlement's y, in tiles.
  * @param {number} pier - How far the pier runs out, in tiles.
+ * @param {{ halfX: number, halfY: number }} ground - Half the settlement's footprint
+ *   along the map's x and y, in tiles.
  * @returns {{ x: number, y: number, turn: number } | null} Where the pier meets the shore,
  *   in tiles, and which way it runs out, or `null` if the sea is too far.
  */
-function findShore(heightAt, x, y, pier) {
-  for (let ring = 0; ring < RINGS; ring++) {
-    const reach = NEAREST_REACH + ring * REACH_STEP
+function findShore(heightAt, x, y, pier, ground) {
+  const covers = ground.halfX > 0 && ground.halfY > 0
 
+  for (let ring = 0; ring < RINGS; ring++) {
     for (let step = 0; step < COMPASS_POINTS; step++) {
       const turn = step / COMPASS_POINTS * Math.PI * 2
       const dx = Math.sin(turn)
       const dy = Math.cos(turn)
+      // How far the footprint's edge is from its middle, looking this way.
+      const wall = covers
+        ? Math.min(ground.halfX / Math.abs(dx), ground.halfY / Math.abs(dy))
+        : 0
+      const reach = wall + (NEAREST_REACH + ring * REACH_STEP)
       const end = reach + pier
       const edge = reach + REACH_STEP
 
@@ -95,7 +108,10 @@ function findShore(heightAt, x, y, pier) {
  */
 export function harbourShore(manifest, sampler, landmark) {
   return PORTS.has(landmark.kind)
-    ? findShore(sampler.heightAt, landmark.x, landmark.y, PIER_LENGTH / manifest.tileSizeMeters)
+    ? findShore(
+      sampler.heightAt, landmark.x, landmark.y, PIER_LENGTH / manifest.tileSizeMeters,
+      groundHalves(landmark),
+    )
     : null
 }
 

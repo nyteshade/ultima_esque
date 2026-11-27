@@ -14,7 +14,7 @@ import { millSite } from '../renderer/mill-site.js'
 import { seaIceAt } from '../renderer/sea-ice.js'
 import { TIDE_REACH, tideAt } from '../renderer/tide-height.js'
 import { createWeather, WEATHER } from '../renderer/weather/weather.js'
-import { whereabouts } from '../renderer/whereabouts.js'
+import { SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, whereabouts } from '../renderer/whereabouts.js'
 
 /**
  * Steps the weather to a kind and lets it settle.
@@ -318,13 +318,18 @@ test('it snows in cold country, near the poles and above the snow line, and nowh
   assert.equal(whereabouts(world, land(0), 100, 256, 5).freezing, false)
   assert.equal(whereabouts(world, land(0), 100, 256, 5).latitude, 0)
   assert.equal(whereabouts(world, land(1), 100, 256, 5).freezing, true, 'tundra is cold')
-  assert.equal(whereabouts(world, land(0), 100, 256, 95).freezing, true, 'above the snow line')
-  assert.equal(whereabouts(world, land(0), 100, 256, 80).freezing, false, 'below the snow line')
+  assert.equal(whereabouts(world, land(0), 100, 256, SNOW_LINE_AT_EQUATOR + 3).freezing, true,
+    'above the snow line')
+  assert.equal(whereabouts(world, land(0), 100, 256, SNOW_LINE_AT_EQUATOR - 12).freezing, false,
+    'below the snow line')
   assert.equal(whereabouts(world, land(0), 100, 500, 5).freezing, true, 'near the pole')
 
-  // The snow line is lower at high latitude: 60 m is under it at the equator, over it
-  // three quarters of the way to the pole.
-  assert.equal(whereabouts(world, land(0), 100, 256 + 192, 60).freezing, true)
+  // The snow line is lower at high latitude: a height a little under it at the equator
+  // is over it three quarters of the way to the pole.
+  const underAtEquator = SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP / 2
+
+  assert.equal(whereabouts(world, land(0), 100, 256, underAtEquator).freezing, false)
+  assert.equal(whereabouts(world, land(0), 100, 256 + 192, underAtEquator).freezing, true)
 
   // Open sea at the equator is water; frozen sea at the pole is snow underfoot.
   assert.equal(whereabouts(world, sea, 100, 256, -1).terrain, 'grass')

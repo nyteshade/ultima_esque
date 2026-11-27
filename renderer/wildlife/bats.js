@@ -9,11 +9,13 @@ import { BAT_COLOR, BAT_COUNT, createBatColony } from './bat-colony.js'
  * comes from the rule in `bat-colony.js`; this draws them.
  *
  * @param {THREE.Scene} scene - Scene to add the bats to.
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {(dt: number, x: number, y: number, z: number, out: number) => void} Call each
  *   frame with the frame time, a point in meters to hunt round (the avatar's head) and
  *   how much the bats are out, 0–1: nothing by day, everything in the dark.
  */
-export function createBats(scene) {
+export function createBats(scene, map) {
   const skin = new THREE.MeshBasicMaterial({ color: BAT_COLOR, side: THREE.DoubleSide })
   const wing = new THREE.BufferGeometry()
 
@@ -23,7 +25,7 @@ export function createBats(scene) {
     0, 0, 0.06, 0.1, 0, -0.07, 0, 0, -0.05,
   ], 3))
 
-  const colony = createBatColony()
+  const colony = createBatColony(map)
   const bats = Array.from({ length: BAT_COUNT }, () => {
     const group = new THREE.Group()
     const wings = [-1, 1].map((side) => {

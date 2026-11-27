@@ -56,7 +56,7 @@
             0.15
           ],
           "scale": [
-            1.0,
+            1,
             1.6
           ],
           "tint": [
@@ -352,6 +352,30 @@
           "maxSlopeDeg": 40
         },
         {
+          "kind": "tree",
+          "models": [
+            "broadleaf_a",
+            "broadleaf_b",
+            "conifer_a"
+          ],
+          "densityPer100m2": [
+            0.3,
+            0.6
+          ],
+          "scale": [
+            0.8,
+            1.4
+          ],
+          "tint": [
+            0.85,
+            1.15
+          ],
+          "edgeFalloffTiles": 0.5,
+          "maxSlopeDeg": 35,
+          "stand": "fringe",
+          "basis": "Scattered trees on the meadow along a forest edge, 30 to 60 a hectare at the edge itself and thinning to none a few tiles out (tools/precompute/stands.mjs)."
+        },
+        {
           "kind": "rock",
           "models": [
             "rock_a",
@@ -444,7 +468,7 @@
           ],
           "densityPer100m2": [
             0,
-            1
+            0.3
           ],
           "scale": [
             0.5,
@@ -455,7 +479,8 @@
             1.15
           ],
           "edgeFalloffTiles": 0.4,
-          "maxSlopeDeg": 35
+          "maxSlopeDeg": 35,
+          "basis": "Heath is open ground with a thorn or birch here and there: up to 30 trees a hectare, 15 on average."
         },
         {
           "kind": "driftwood",
@@ -510,8 +535,8 @@
             "broadleaf_b"
           ],
           "densityPer100m2": [
-            3,
-            5
+            1.2,
+            2.2
           ],
           "scale": [
             0.8,
@@ -522,7 +547,9 @@
             1.15
           ],
           "edgeFalloffTiles": 0.5,
-          "maxSlopeDeg": 35
+          "maxSlopeDeg": 35,
+          "stand": "forest",
+          "basis": "A closed canopy, crowns 7 to 13 m across (the models at their scales), covering the ground once to once and two thirds over: 10,000 m² times that cover over a crown of about 10 m (79 m²) is 120 to 220 mature trees a hectare, as in a managed temperate high forest."
         },
         {
           "kind": "shrub",
@@ -531,8 +558,8 @@
             "shrub_b"
           ],
           "densityPer100m2": [
-            1,
-            2
+            2.5,
+            5
           ],
           "scale": [
             0.6,
@@ -543,7 +570,29 @@
             1.1
           ],
           "edgeFalloffTiles": 0.7,
-          "maxSlopeDeg": 40
+          "maxSlopeDeg": 40,
+          "basis": "The understorey under a high forest: holly, hazel and bramble, a bush every 2 to 4 m where the canopy lets light through."
+        },
+        {
+          "kind": "fern",
+          "models": [
+            "fern_a"
+          ],
+          "densityPer100m2": [
+            1.5,
+            3
+          ],
+          "scale": [
+            0.7,
+            1.3
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.7,
+          "maxSlopeDeg": 40,
+          "basis": "Bracken and other ferns of the forest floor, a clump every 2 to 3 m."
         },
         {
           "kind": "deadwood",
@@ -617,7 +666,8 @@
     },
     "hills": {
       "height": {
-        "base": 1.3,
+        "base": 0.4,
+        "relief": "upland",
         "min": 0.1,
         "noise": {
           "amplitude": 0.75,
@@ -679,6 +729,7 @@
     "mountains": {
       "height": {
         "base": 5.2,
+        "relief": "upland",
         "min": 0.5,
         "noise": {
           "amplitude": 4.4,
@@ -719,6 +770,7 @@
     "lava": {
       "height": {
         "base": 0.5,
+        "relief": "upland",
         "min": 0.1,
         "noise": {
           "amplitude": 0.15,
@@ -991,8 +1043,8 @@
             "broadleaf_a"
           ],
           "densityPer100m2": [
-            3.5,
-            5.5
+            1.6,
+            2.6
           ],
           "scale": [
             0.8,
@@ -1003,7 +1055,9 @@
             1.15
           ],
           "edgeFalloffTiles": 0.5,
-          "maxSlopeDeg": 35
+          "maxSlopeDeg": 35,
+          "stand": "forest",
+          "basis": "A tropical forest carries more stems than a temperate one, 160 to 260 a hectare of trees with crowns of 7 to 13 m; the tallest of the models, the jungle tree, spreads to 22 m, and the palms fill between."
         },
         {
           "kind": "fern",
@@ -1120,8 +1174,8 @@
             "conifer_a"
           ],
           "densityPer100m2": [
-            3,
-            5
+            1.2,
+            2.2
           ],
           "scale": [
             0.8,
@@ -1132,7 +1186,30 @@
             1.1
           ],
           "edgeFalloffTiles": 0.5,
-          "maxSlopeDeg": 35
+          "maxSlopeDeg": 35,
+          "stand": "forest",
+          "basis": "A closed canopy, crowns 7 to 13 m across (the models at their scales), covering the ground once to once and two thirds over: 10,000 m² times that cover over a crown of about 10 m (79 m²) is 120 to 220 mature trees a hectare, as in a managed temperate high forest."
+        },
+        {
+          "kind": "fern",
+          "models": [
+            "fern_a"
+          ],
+          "densityPer100m2": [
+            1.5,
+            3
+          ],
+          "scale": [
+            0.6,
+            1.1
+          ],
+          "tint": [
+            0.85,
+            1.1
+          ],
+          "edgeFalloffTiles": 0.7,
+          "maxSlopeDeg": 40,
+          "basis": "Bracken and other ferns of the forest floor, a clump every 2 to 3 m."
         },
         {
           "kind": "rock",
@@ -1367,6 +1444,7 @@
     "road": {
       "height": {
         "base": 0.2,
+        "relief": "follows",
         "min": 0.06,
         "noise": {
           "amplitude": 0.02,
@@ -1384,6 +1462,7 @@
     "river": {
       "height": {
         "base": -0.7,
+        "channel": true,
         "max": -0.14,
         "noise": {
           "amplitude": 0,
@@ -1485,69 +1564,73 @@
           "maxSlopeDeg": 30
         }
       ]
+    },
+    "yard": {
+      "height": {
+        "base": 0.15,
+        "min": 0.05,
+        "noise": {
+          "amplitude": 0,
+          "wavelengthTiles": 6,
+          "octaves": 1,
+          "style": "flat"
+        }
+      },
+      "ground": {
+        "material": "dirt",
+        "color": "#9b8a6c",
+        "blendPriority": 7
+      }
     }
   },
   "landmarks": {
     "town": {
       "model": "town",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.4,
-      "visibleFromTiles": 96,
-      "collisionRadiusTiles": 0.42
+      "ground": "yard",
+      "visibleFromTiles": 96
     },
     "village": {
       "model": "village",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.3,
-      "visibleFromTiles": 80,
-      "collisionRadiusTiles": 0.38
+      "ground": "yard",
+      "visibleFromTiles": 80
     },
     "castle": {
       "model": "keep",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.4,
-      "visibleFromTiles": 110,
-      "collisionRadiusTiles": 0.42
+      "ground": "yard",
+      "visibleFromTiles": 110
     },
     "shrine": {
       "model": "shrine",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.1,
+      "ground": "natural",
       "visibleFromTiles": 70,
       "collisionRadiusTiles": 0.3
     },
     "cave": {
       "model": "cave",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 0.8,
+      "ground": "natural",
       "visibleFromTiles": 60,
       "collisionRadiusTiles": 0.32
     },
     "ruins": {
       "model": "ruins",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.2,
+      "ground": "natural",
       "visibleFromTiles": 70,
       "collisionRadiusTiles": 0.3
     },
     "menhir": {
       "model": "menhir",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 1.0,
+      "ground": "natural",
       "visibleFromTiles": 90,
       "collisionRadiusTiles": 0.15
     },
     "citadel": {
       "model": "citadel",
-      "footprintTiles": 3,
-      "flattenRadiusTiles": 2.6,
-      "visibleFromTiles": 120,
-      "collisionRadiusTiles": 1.3
+      "ground": "yard",
+      "visibleFromTiles": 120
     },
     "waystone": {
       "model": "waystone",
-      "footprintTiles": 1,
-      "flattenRadiusTiles": 0.9,
+      "ground": "natural",
       "visibleFromTiles": 70,
       "collisionRadiusTiles": 0.12
     }

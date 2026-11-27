@@ -17,6 +17,7 @@ import {
   causticSpans, DAMP, FOAM_BREAKS, FOAM_COLOR, FOAM_EDGE, FOAM_HEIGHTS, FOAM_SHOWS, FOAM_STRENGTH,
   LAP, lapWave,
 } from './shore.js'
+import { WET_DARKER, WET_SMOOTHER } from './wet-ground.js'
 
 /**
  * How rough the dry ground is to light, 0–1: nearly matt. three.js still takes the little
@@ -24,9 +25,6 @@ import {
  * native ground's shader does too (`native/render/src/scene/glossy.wgsl`).
  */
 export const GROUND_ROUGHNESS = 0.95
-
-/** How much smoother soaking rain makes the ground, as the roughness it takes off. */
-const WET_SMOOTHER = 0.55
 
 /**
  * Creates the material every terrain chunk is drawn with.
@@ -104,7 +102,7 @@ export function createGroundMaterial(manifest) {
     positionWorld,
     normalWorld,
   ).r
-  const ground = attribute('color', 'vec3').mul(wetness.mul(-0.28).add(1)).mul(
+  const ground = attribute('color', 'vec3').mul(wetness.mul(-WET_DARKER).add(1)).mul(
     texture(detail, uv()).r.mul(grass)
       .add(rockFace.mul(made.x))
       .add(texture(createSandTexture(), uv()).r.mul(made.y))

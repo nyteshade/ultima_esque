@@ -20,15 +20,13 @@
           "source": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["path", "key", "encoding", "width", "height", "layout"],
+            "required": ["path", "key", "encoding", "layout"],
             "properties": {
               "repo": { "type": "string" },
               "commit": { "type": "string" },
               "path": { "type": "string", "minLength": 1 },
               "key": { "type": "string", "minLength": 1 },
               "encoding": { "const": "base64" },
-              "width": { "type": "integer", "minimum": 1 },
-              "height": { "type": "integer", "minimum": 1 },
               "layout": { "const": "rowMajor" }
             }
           },

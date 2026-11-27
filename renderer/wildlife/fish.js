@@ -9,11 +9,13 @@ import { createFishSchool, FISH_COLORS } from './fish-school.js'
  * Each fish is a slim body with a tail that wags. Where each fish is comes from the rule
  * in `fish-school.js`; this draws them.
  *
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {{ group: THREE.Group, update: (dt: number, camera: THREE.Camera,
  *   underwater: boolean, floorAt: (x: number, z: number) => number) => void }} The
  *   school. `floorAt` gives the height of the seabed in meters, so fish stay above it.
  */
-export function createFish() {
+export function createFish(map) {
   const group = new THREE.Group()
   const body = new THREE.SphereGeometry(0.12, 8, 6)
   const tail = new THREE.ConeGeometry(0.09, 0.16, 4)
@@ -22,7 +24,7 @@ export function createFish() {
   tail.rotateX(-Math.PI / 2)
   tail.scale(0.3, 1, 1)
 
-  const rule = createFishSchool()
+  const rule = createFishSchool(map)
   const school = rule.sizes.map((size, index) => {
     const material = new THREE.MeshStandardMaterial({
       color: FISH_COLORS[index % FISH_COLORS.length],

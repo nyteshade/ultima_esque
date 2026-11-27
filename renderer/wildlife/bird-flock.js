@@ -5,7 +5,7 @@
 // by a relative path, so that this file loads under Node and the rule can be tested
 // there. `native/rules/src/wildlife/birds.rs` is the same rule in Rust.
 import { mulberry32 } from '../../shared/rng.mjs'
-import { facing } from '../facing.js'
+import { facing, stepAcross } from '../facing.js'
 import { frameLength } from '../frame-step.js'
 
 /** How many birds fly in the flock. */
@@ -100,12 +100,14 @@ const MOVED = 1e-8
  * its own place in the flock, so they never fly in formation. They come out by day in
  * fair weather.
  *
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {(dt: number, cx: number, cy: number, cz: number, out: number,
  *   coast?: number) => ShownFlock} Call each frame with the frame time, where the camera
  *   is, in meters, how much of the flock is flying, 0–1, and 1 by the sea, where the birds
  *   are gulls. Gives the flock as it now shows.
  */
-export function createBirdFlock() {
+export function createBirdFlock(map) {
   const rng = mulberry32(SEED)
   const birds = Array.from({ length: FLOCK }, () => ({
     slotX: (rng() - 0.5) * FLOCK_WIDTH,
@@ -150,9 +152,9 @@ export function createBirdFlock() {
       const x = centerX + slotX + Math.cos(spin) * WEAVE
       const y = centerY + slotY + Math.sin(spin * BOB_PACE) * BOB
       const z = centerZ + slotZ + Math.sin(spin) * WEAVE
-      const aheadX = x - bird.x
+      const aheadX = stepAcross(x, bird.x, map.width)
       const aheadY = y - bird.y
-      const aheadZ = z - bird.z
+      const aheadZ = stepAcross(z, bird.z, map.depth)
 
       bird.visible = index < FLOCK * out
       bird.x = x

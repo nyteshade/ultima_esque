@@ -2,13 +2,26 @@
 
 import { gaussianBlurWrapped } from '../../shared/grid.mjs'
 import { fbm } from '../../shared/noise.mjs'
+import { wrapIndex } from '../../shared/wrap.mjs'
+import { reliefField } from '../relief/relief.mjs'
+import { channelHeights, cutChannel, riverAbove } from './channels.mjs'
 import { upsampleTileField } from './warp.mjs'
+
+/** The terrain a river is bridged by: part of the river's channel, at its own height. */
+const BRIDGE = 'bridge'
 
 /**
  * Looks up, blurs and clamps the base height of every tile.
  *
+ * Three rules shape the base before the blur. A river's channel deepens from a brook's
+ * at its source to the full river's with the length of river above it
+ * (`channels.mjs`). Ground that follows the land round it, a road, takes the mean base
+ * of the tiles about it that do not, so a road on the hills is not sunk to the plain's
+ * height. And the upland is raised by its relief (`tools/relief/relief.mjs`): by how far
+ * into the hills a tile lies.
+ *
  * The clamp keeps water depths in order after the blur: each water type stays at or below
- * its `height.max` and each land type at or above its `height.min`.
+ * its `height.max` and each land type at or above its `height.min`, the relief added.
  *
  * @param {import('./classify.mjs').Classified} classified - Per-tile terrain.
  * @param {any} catalog - The parsed terrain catalog.
@@ -18,10 +31,47 @@ import { upsampleTileField } from './warp.mjs'
 export function buildTileHeights(classified, catalog, config) {
   const { size, terrainIds, terrainIndex } = classified
   const specs = terrainIds.map((id) => catalog.terrains[id].height)
+  const channel = specs.map((spec) => spec.channel === true)
+  const above = riverAbove(classified, (t) => channel[t] || terrainIds[t] === BRIDGE)
+  const follows = (/** @type {number} */ i) => specs[terrainIndex[i]].relief === 'follows'
+  const relief = reliefField(
+    (i) => specs[terrainIndex[i]].relief === 'upland',
+    follows,
+    size,
+  )
   const base = new Float32Array(size * size)
+  const max = new Float32Array(size * size)
 
   for (let i = 0; i < base.length; i++) {
-    base[i] = specs[terrainIndex[i]].base
+    const spec = specs[terrainIndex[i]]
+    const own = channel[terrainIndex[i]] ? channelHeights(spec, above[i]) : null
+
+    base[i] = own ? own.base : spec.base
+    max[i] = own ? own.max : (spec.max ?? Infinity)
+  }
+
+  for (let i = 0; i < base.length; i++) {
+    if (follows(i)) {
+      const x = i % size
+      const y = (i - x) / size
+      let sum = 0
+      let count = 0
+
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = wrapIndex(y + dy, size) * size + wrapIndex(x + dx, size)
+
+          if (!follows(j)) {
+            sum += base[j]
+            count++
+          }
+        }
+      }
+
+      base[i] = count > 0 ? Math.max(sum / count, specs[terrainIndex[i]].min ?? -Infinity) : base[i]
+    }
+
+    base[i] += relief[i]
   }
 
   const blurred = gaussianBlurWrapped(base, size, config.blurRadiusTiles / 2)
@@ -29,12 +79,12 @@ export function buildTileHeights(classified, catalog, config) {
   for (let i = 0; i < blurred.length; i++) {
     const spec = specs[terrainIndex[i]]
 
-    if (spec.min !== undefined && blurred[i] < spec.min) {
-      blurred[i] = spec.min
+    if (spec.min !== undefined && blurred[i] < spec.min + relief[i]) {
+      blurred[i] = spec.min + relief[i]
     }
 
-    if (spec.max !== undefined && blurred[i] > spec.max) {
-      blurred[i] = spec.max
+    if (blurred[i] > max[i]) {
+      blurred[i] = max[i]
     }
   }
 
@@ -73,9 +123,10 @@ function shapeNoise(style, raw) {
  * @param {{ seed: number, verticesPerTile: number, blurRadiusTiles: number }} config
  * @param {import('./warp.mjs').Warp} warp - Shared sample offsets.
  * @param {(Float32Array | null)[]} vertexWeights - Weight per terrain per vertex.
+ * @param {number} seaLevel - The sea's height, in tiles: a river's bed is cut below it.
  * @returns {Float32Array} Height per vertex, in tiles above sea level.
  */
-export function buildHeightField(classified, catalog, config, warp, vertexWeights) {
+export function buildHeightField(classified, catalog, config, warp, vertexWeights, seaLevel) {
   const { size, terrainIds } = classified
   const vpt = config.verticesPerTile
   const n = size * vpt
@@ -83,6 +134,18 @@ export function buildHeightField(classified, catalog, config, warp, vertexWeight
   const heights = gaussianBlurWrapped(upsampleTileField(tileHeights, size, vpt, warp), n, 1.2)
 
   const smooth = Float32Array.from(heights)
+  // The ground's roughness is not laid over a river's channel, so the hills' bumps do not
+  // fill a brook running down between them.
+  const channels = terrainIds
+    .map((id, t) => (catalog.terrains[id].height.channel || id === BRIDGE
+      ? vertexWeights[t]
+      : null))
+    .filter((weights) => weights !== null)
+  const channelShare = (/** @type {number} */ i) =>
+    Math.min(1, channels.reduce(
+      (sum, weights) => sum + /** @type {Float32Array} */ (weights)[i], 0,
+    ))
+  const open = (/** @type {number} */ i) => 1 - channelShare(i)
 
   for (let t = 0; t < terrainIds.length; t++) {
     const weights = vertexWeights[t]
@@ -113,9 +176,14 @@ export function buildHeightField(classified, catalog, config, warp, vertexWeight
             : 1
 
           heights[i] += weights[i] * noise.amplitude * massif * shapeNoise(noise.style, raw)
+            * open(i)
         }
       }
     }
+  }
+
+  for (let i = 0; i < heights.length; i++) {
+    heights[i] = cutChannel(heights[i], channelShare(i), seaLevel)
   }
 
   return heights

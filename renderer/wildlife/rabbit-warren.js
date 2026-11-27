@@ -8,6 +8,7 @@ import { nearestCopy } from '../../shared/wrap.mjs'
 import { isDryGround } from '../dry-ground.js'
 import { facing } from '../facing.js'
 import { frameLength } from '../frame-step.js'
+import { waveNumberFitting } from '../map-repeat.js'
 import { terrainIdAt } from '../terrain-id-at.js'
 
 /** How many rabbits are kept near the avatar. */
@@ -90,6 +91,13 @@ const EARS_FLAT = -1.2
 const EARS_UP = -0.25
 const EAR_TWITCH = 0.08
 const EAR_PACE = 2
+
+/**
+ * Rabbits a meter apart, east to west, twitch their ears this far out of step, in
+ * radians, so that no two twitch together. `waveNumberFitting` fits it to the map, so
+ * that a rabbit's ears keep their rhythm whichever copy of the map it is in.
+ */
+const EARS_APART = 1
 
 /**
  * One rabbit: where it is, what it is doing and how it shows.
@@ -278,7 +286,9 @@ export function stepRabbit(rabbit, length, x, z, out, land, random) {
   // Ears go flat along the back at a run and stand up to listen at rest.
   rabbit.ears = running
     ? EARS_FLAT
-    : EARS_UP + Math.sin(rabbit.rest * EAR_PACE + rabbit.x) * EAR_TWITCH
+    : EARS_UP + Math.sin(
+      rabbit.rest * EAR_PACE + rabbit.x * waveNumberFitting(EARS_APART, land.width),
+    ) * EAR_TWITCH
 }
 
 /**

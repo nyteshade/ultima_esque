@@ -11,12 +11,14 @@ import { createInsectSwarm, GLOW_COLOR, SWARM, WING_COLORS } from './insect-swar
  * @param {THREE.Scene} scene - Scene to add the insects to.
  * @param {(x: number, z: number) => number} groundAt - Ground height at a point, all in
  *   meters.
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {(dt: number, camera: THREE.Camera, x: number, z: number, terrain: string,
  *   day: number, calm: number) => void} Call each frame with the avatar's position in
  *   meters, the terrain underfoot, how much daylight there is and how calm and dry the
  *   air is, each 0–1.
  */
-export function createInsects(scene, groundAt) {
+export function createInsects(scene, groundAt, map) {
   const material = new THREE.MeshBasicMaterial({
     side: THREE.DoubleSide,
     transparent: true,
@@ -31,7 +33,7 @@ export function createInsects(scene, groundAt) {
   ], 3))
 
   const mesh = new THREE.InstancedMesh(wings, material, SWARM)
-  const swarm = createInsectSwarm()
+  const swarm = createInsectSwarm(map)
   const colors = Array.from({ length: SWARM }, (_, index) =>
     new THREE.Color(WING_COLORS[index % WING_COLORS.length]))
   const matrix = new THREE.Matrix4()

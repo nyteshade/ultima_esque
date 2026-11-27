@@ -3,3 +3,5 @@ build/
 .DS_Store
 native/target/
 target/
+# The renderer's own source folder of what a scene is drawn into is named target too.
+!native/render/src/target/

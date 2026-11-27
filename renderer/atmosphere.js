@@ -7,8 +7,11 @@ import { createSky, OVERCAST_COLOR } from './sky.js'
 import { auroraStrength } from './weather/aurora-curtains.js'
 import { createAurora } from './weather/aurora.js'
 import { createBolt } from './weather/bolt.js'
-import { cloudShadeOffset, cloudShadeStrength } from './weather/cloud-shade.js'
-import { cloudShadowOffset, cloudShadowStrength } from './weather/cloud-shadow.js'
+import { cloudLayerHeight } from './weather/cloud-look.js'
+import { cloudShadeLayer, cloudShadeReach, cloudShadeStrength } from './weather/cloud-shade.js'
+import { cloudShadowReach, cloudShadowStrength } from './weather/cloud-shadow.js'
+import { cloudTileSize } from './weather/cloud-map.js'
+import { cloudTiles } from './weather/cloud-pattern.js'
 import { createClouds } from './weather/clouds.js'
 import { createLightning } from './weather/lightning.js'
 import { createMeteors } from './weather/meteors.js'
@@ -65,6 +68,9 @@ const DUST_COLOR = '#cdb98c'
  * @param {import('./camera.js').CameraRig} parts.rig - The camera.
  * @param {(delay: number) => void} parts.onThunder - Called at each lightning strike with
  *   the delay before its thunder should be heard, in seconds.
+ * @param {{ width: number, depth: number }} parts.map - How far the map runs before it
+ *   repeats, east and south, in meters: the birds follow a camera that may be handed
+ *   over a whole map from where it last was.
  * @returns {{ air: Air, weather: ReturnType<typeof createWeather>,
  *   daylight: ReturnType<typeof createDaylight>,
  *   advance: (dt: number, now: number, dry?: number) => Air,
@@ -72,11 +78,16 @@ const DUST_COLOR = '#cdb98c'
  *   `dry` is how arid the country here is, 0–1. `dress` then sets the sky, clouds,
  *   precipitation and birds in the scene being drawn.
  */
-export function createAtmosphere({ lightDirection, rig, onThunder }) {
+export function createAtmosphere({ lightDirection, rig, onThunder, map }) {
   const sky = createSky()
+
+  // The cloud pattern fits the map a whole number of times, so it does not jump where the
+  // map wraps.
+  cloudTileSize.fromArray(cloudTiles(map.width, map.depth))
+
   const clouds = createClouds()
   const precipitation = createPrecipitation()
-  const birds = createBirds()
+  const birds = createBirds(map)
   const aurora = createAurora()
   const rainbow = createRainbow()
   const meteors = createMeteors()
@@ -116,8 +127,8 @@ export function createAtmosphere({ lightDirection, rig, onThunder }) {
       air.flash = lightning(dt, conditions.storm)
       air.sunLevel = light.lightLevel * conditions.sun
       cloudShadeStrength.value = cloudShadowStrength(light.day, conditions.gray)
-      cloudShadeOffset.fromArray(
-        cloudShadowOffset(lightDirection.x, lightDirection.y, lightDirection.z),
+      cloudShadeReach.fromArray(
+        cloudShadowReach(lightDirection.x, lightDirection.y, lightDirection.z),
       )
       air.skyLevel = light.ambient * conditions.ambient + air.flash * 3
       dullSky.set(OVERCAST_COLOR).multiplyScalar(air.dim)
@@ -183,6 +194,8 @@ export function createAtmosphere({ lightDirection, rig, onThunder }) {
       sky.group.visible = !hidden
       sky.update(rig.camera, light, conditions.gray, air.haze)
       clouds.mesh.visible = !hidden
+      // The shadows are thrown from the layer of the scene being drawn.
+      cloudShadeLayer.value = cloudLayerHeight(seaHeight)
       clouds.update(
         rig.camera, seaHeight, now / 1000, conditions.cover, conditions.gray, air.dim,
       )

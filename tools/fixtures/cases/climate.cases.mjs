@@ -21,6 +21,11 @@ const LONGEST = 12
 const STEP = 1
 const DRAWN_PLACES = 96
 
+/** Where `climateAround` first looks, in tiles. Mirrors `RING` in climate.js. */
+const RING_TILES = [
+  [3, 0], [-3, 0], [0, 3], [0, -3], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5],
+]
+
 /** Every climate the rule can answer. Temperate has no regional style. */
 const CLIMATES = ['temperate', 'arid', 'boreal', 'cold', 'tropic']
 
@@ -80,6 +85,36 @@ export default {
             [8, (/** @type {any} */ found) => found === `str:${climate}`],
           ])),
           'there is no terrain to read': [4, (found) => found.throws === 'str:RangeError'],
+        }),
+        // A settlement's own ground is looked past. The made-up world has no yard, so
+        // each of its terrains in turn is called one: wherever the ring falls on it, the
+        // look goes on along the same line.
+        climateAroundYard: covering('climateAroundYard', table(
+          catching((yard, x, y) => climateAround(
+            {
+              ...manifest,
+              terrains: manifest.terrains.map(
+                (/** @type {any} */ terrain, /** @type {number} */ at) =>
+                  (at === yard ? { ...terrain, id: 'yard' } : terrain),
+              ),
+            },
+            sampler, x, y,
+          )),
+          manifest.terrains.flatMap((/** @type {any} */ _terrain, /** @type {number} */ yard) =>
+            placesOver(manifest.widthTiles, STEP * 3, SEED_PLACES + 1 + yard, 24)
+              .map(([x, y]) => [yard, x, y])),
+        ), {
+          'looking past its own ground gives another climate than not looking would': [
+            20, (found, [yard, x, y]) => typeof found === 'string' && found !== `str:${
+              climateOf(RING_TILES.map(([dx, dy]) => {
+                const id = manifest.terrains[sampler.terrainAt(x + dx, y + dy) ?? 0].id
+
+                return manifest.terrains[yard].id === id ? 'yard' : id
+              }))}`],
+          ...Object.fromEntries(CLIMATES.map((climate) => [
+            `the country is ${climate}`,
+            [8, (/** @type {any} */ found) => found === `str:${climate}`],
+          ])),
         }),
         regional: table((climate) => REGIONAL[climate], CLIMATES.map((climate) => [climate])),
       },

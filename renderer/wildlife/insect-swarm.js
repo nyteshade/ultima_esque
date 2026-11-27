@@ -7,6 +7,7 @@
 // same rule in Rust.
 import { mulberry32 } from '../../shared/rng.mjs'
 import { frameLength } from '../frame-step.js'
+import { repeatFitting } from '../map-repeat.js'
 
 /** Most insects in the air around the avatar at once. */
 export const SWARM = 40
@@ -110,10 +111,11 @@ const BUTTERFLY_HEIGHT = 0.07
  * Brings a distance from the avatar into the square the insects are kept in.
  *
  * @param {number} value - How far an insect's own place is from the avatar, in meters.
- * @returns {number} The same less whole squares, from `-SWARM_RANGE` up to `SWARM_RANGE`.
+ * @param {number} span - How far the square runs along this axis, in meters.
+ * @returns {number} The same less whole squares, from minus half the span up to half.
  */
-function wrap(value) {
-  return ((value % (SWARM_RANGE * 2)) + SWARM_RANGE * 2) % (SWARM_RANGE * 2) - SWARM_RANGE
+function wrap(value, span) {
+  return ((value % span) + span) % span - span / 2
 }
 
 /**
@@ -138,19 +140,26 @@ export function insectsWanted(terrain, day, calm) {
  * fireflies blinking in the dark.
  *
  * The insects belong to the ground, not to the avatar: each keeps its place as the
- * avatar walks past, and one left behind turns up again ahead.
+ * avatar walks past, and one left behind turns up again ahead. The square they are kept
+ * in is as near twice `SWARM_RANGE` on a side as fits the map a whole number of times
+ * each way, by the one rule of `map-repeat.js`, so the insects are in the same places a
+ * whole map east or south, on a map of any size.
  *
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {(dt: number, x: number, z: number, terrain: string, day: number, calm: number,
  *   groundAt: (x: number, z: number) => number) => ShownSwarm} Call each frame with the
  *   frame time, the avatar's position in meters, the terrain underfoot, how much daylight
  *   there is and how calm and dry the air is, each 0–1, and `groundAt`, the ground's
  *   height at a point, all in meters. Gives the swarm as it now shows.
  */
-export function createInsectSwarm() {
+export function createInsectSwarm(map) {
   const rng = mulberry32(SEED)
+  const across = repeatFitting(SWARM_RANGE * 2, map.width)
+  const down = repeatFitting(SWARM_RANGE * 2, map.depth)
   const insects = Array.from({ length: SWARM }, () => ({
-    x: rng() * SWARM_RANGE * 2,
-    z: rng() * SWARM_RANGE * 2,
+    x: rng() * across,
+    z: rng() * down,
     height: LOWEST + rng() * HEIGHT_RANGE,
     phase: rng() * PHASE_RANGE,
     pace: SLOWEST + rng() * PACE_RANGE,
@@ -175,9 +184,9 @@ export function createInsectSwarm() {
 
     insects.forEach((insect, index) => {
       const t = seconds * insect.pace + insect.phase
-      const px = x + wrap(insect.x - x)
+      const px = x + wrap(insect.x - x, across)
         + Math.sin(t * WIDE_LOOP[1]) * WIDE_LOOP[0] + Math.sin(t * QUICK_LOOP[1]) * QUICK_LOOP[0]
-      const pz = z + wrap(insect.z - z)
+      const pz = z + wrap(insect.z - z, down)
         + Math.cos(t * WIDE_LOOP[2]) * WIDE_LOOP[0] + Math.cos(t * QUICK_LOOP[2]) * QUICK_LOOP[0]
       const out = index < share * SWARM
       const blink = Math.max(0, Math.sin(t * BLINK_PACE)) ** BLINK_SHARPNESS

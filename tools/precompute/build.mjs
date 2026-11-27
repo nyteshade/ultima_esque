@@ -8,16 +8,21 @@ import { validateDocument } from './validate.mjs'
 import { writeWorld } from './writer.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const USAGE = 'usage: node tools/precompute/build.mjs <world config path> [--out <folder>]'
 const configPath = process.argv[2]
+// `--out` writes the world somewhere other than the config's `output`, so a new world can
+// be built and checked beside the one in use and then swapped in by one rename.
+const outAt = process.argv.indexOf('--out')
+const outOption = outAt < 0 ? null : process.argv[outAt + 1]
 
-if (!configPath) {
-  console.error('usage: node tools/precompute/build.mjs <world config path>')
+if (!configPath || configPath.startsWith('--') || (outAt >= 0 && !outOption)) {
+  console.error(USAGE)
   process.exit(1)
 }
 
 const started = performance.now()
 const built = await buildWorld(configPath, ROOT)
-const outDir = path.join(ROOT, built.config.output)
+const outDir = path.resolve(ROOT, outOption ?? built.config.output)
 const manifest = await writeWorld(outDir, built)
 const problems = await validateDocument('manifest', manifest)
 
@@ -26,7 +31,9 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
-const previewDir = path.join(ROOT, 'build/previews', built.config.game)
+// Previews are kept by the world folder's name, so those of a world built beside the
+// one in use do not overwrite its previews.
+const previewDir = path.join(ROOT, 'build/previews', path.basename(outDir))
 const previews = await writePreviews(previewDir, built)
 const totalProps = built.propReport.reduce((sum, row) => sum + row.placed, 0)
 

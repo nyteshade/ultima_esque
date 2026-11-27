@@ -1,15 +1,25 @@
 // @ts-check
 
 import {
-  CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloudLookup, cloudPixel,
+  CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloudLookup, cloudPixel, cloudTiles,
 } from '../../../renderer/weather/cloud-pattern.js'
 import { covering } from '../coverage.mjs'
 import { cross, integerBetween, seeded } from '../inputs.mjs'
 import { table } from '../table.mjs'
 
-/** Seeds of the drawn texels and the drawn lookups. */
+/** Seeds of the drawn texels, the drawn lookups and the drawn maps. */
 const SEED_TEXELS = 1411
 const SEED_LOOKUPS = 1412
+const SEED_TILES = 1413
+
+/**
+ * Sizes of maps, in meters: smaller than one repeat, a hair either side of a half way
+ * between whole numbers of repeats, Meridian's old and new sides, and very large.
+ */
+const MAPS = [1, 950, 1900, 2849.999, 2850, 2850.001, 5120, 10240, 1e6]
+
+/** Repeats' sizes, in meters: the one wanted, and those Meridian's sides fit. */
+const TILES = [[CLOUD_TILE, CLOUD_TILE], [2048, 2048], [5120 / 3, 2048]]
 
 /** Texels at the map's corners, its seams and its middle. */
 const EDGE_TEXELS = [0, 1, 255, 256, 511]
@@ -74,12 +84,17 @@ export default {
           'the cloud is at its whitest': [5, (pixel) => pixel[0] === 255 && pixel[2] === 255],
           'the cloud is at its grayest': [1, (pixel) => pixel[0] === 232],
         }),
+        cloudTiles: table(cloudTiles, [
+          ...cross(MAPS, MAPS),
+          ...seeded(SEED_TILES, 100, (random) => [random() * 3e4 + 1, random() * 3e4 + 1]),
+        ]),
         cloudLookup: table(cloudLookup, [
-          ...cross(PLACES, [0, 950.5, -1e7], TIMES),
-          ...cross([0], PLACES, [0, 60]),
-          ...cross([NaN, Infinity, 12], [NaN, -Infinity, 12], [NaN, Infinity, 12]),
+          ...cross(PLACES, [0, 950.5, -1e7], TIMES, [TILES[0]]),
+          ...cross([0], PLACES, [0, 60], TILES),
+          ...cross([NaN, Infinity, 12], [NaN, -Infinity, 12], [NaN, Infinity, 12], [TILES[1]]),
           ...seeded(SEED_LOOKUPS, 200, (random) =>
-            [random() * 2e4 - 1e4, random() * 2e4 - 1e4, random() * 1e5]),
+            [random() * 2e4 - 1e4, random() * 2e4 - 1e4, random() * 1e5,
+              cloudTiles(random() * 3e4 + 1, random() * 3e4 + 1)]),
         ]),
       },
     }

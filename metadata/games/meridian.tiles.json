@@ -7,8 +7,6 @@
         "path": "data/worlds/meridian.json",
         "key": "world",
         "encoding": "base64",
-        "width": 512,
-        "height": 512,
         "layout": "rowMajor"
       },
       "wrap": {

@@ -2,6 +2,17 @@
 
 import { fbm } from '../../shared/noise.mjs'
 import { wrapIndex } from '../../shared/wrap.mjs'
+import { groundCycles, layoutCycles } from './map-scale.mjs'
+
+/**
+ * The noises that bend the climate. The wander of the belts, which bends the lines of
+ * latitude where ice, taiga and desert begin, is a feature of the layout: six cycles
+ * across the map. Regional rainfall is too: twelve cycles. Warm and cold patches are
+ * ground at its real size, about 28 tiles across. Each with the weight it has.
+ */
+const BELT_WANDER = Object.freeze({ weight: 0.07, cycles: 6, octaves: 3 })
+const RAIN_PATCHES = Object.freeze({ weight: 0.22, cycles: 12, octaves: 4 })
+const WARM_PATCHES = Object.freeze({ weight: 0.05, cycles: 18, octaves: 3 })
 
 /**
  * Measures how far every tile is from the sea, walking in four directions over the
@@ -82,22 +93,26 @@ export function buildClimate(size, seed, land, altitude) {
   const warmth = new Float32Array(size * size)
   const moisture = new Float32Array(size * size)
   const toSea = distanceToSea(land, size)
-  const scale = size / 256
+  const wanderCycles = layoutCycles(BELT_WANDER.cycles)
+  const rainCycles = layoutCycles(RAIN_PATCHES.cycles)
+  const warmCycles = groundCycles(WARM_PATCHES.cycles, size)
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x
       const u = x / size
       const v = y / size
-      const wander = 0.07 * fbm(u, v, 3 * scale, 3, seed + 5000)
+      const wander = BELT_WANDER.weight * fbm(u, v, wanderCycles, BELT_WANDER.octaves, seed + 5000)
       const latitude = Math.min(1, Math.max(0, Math.abs(v - 0.5) * 2 + wander))
       const coastal = Math.exp(-toSea[i] / 6)
 
       warmth[i] = Math.min(1, Math.max(0,
-        1 - latitude - 0.22 * altitude[i] + 0.05 * fbm(u, v, 9 * scale, 3, seed + 5100)))
+        1 - latitude - 0.22 * altitude[i]
+        + WARM_PATCHES.weight * fbm(u, v, warmCycles, WARM_PATCHES.octaves, seed + 5100)))
       moisture[i] = Math.min(1, Math.max(0,
         0.62 * rainBand(latitude) + 0.16 * coastal
-        + 0.22 * (0.5 + 0.9 * fbm(u, v, 6 * scale, 4, seed + 2000))))
+        + RAIN_PATCHES.weight
+          * (0.5 + 0.9 * fbm(u, v, rainCycles, RAIN_PATCHES.octaves, seed + 2000))))
     }
   }
 

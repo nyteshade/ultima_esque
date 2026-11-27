@@ -3,7 +3,7 @@
 import {
   createBirdFlock, FLOCK, GULL_COLOR, INLAND_COLOR,
 } from '../../../renderer/wildlife/bird-flock.js'
-import { facing } from '../../../renderer/facing.js'
+import { facing, stepAcross } from '../../../renderer/facing.js'
 import { mulberry32 } from '../../../shared/rng.mjs'
 import { encodeValue } from '../encode.mjs'
 import { between } from '../inputs.mjs'
@@ -13,7 +13,7 @@ import { table } from '../table.mjs'
 const SEEDS = [1601, 1602, 1603]
 
 /** Frames in each scripted day, and how often the flock is recorded, to keep the file small. */
-const FRAMES = 240
+const FRAMES = 320
 const RECORD_EVERY = 4
 
 /**
@@ -49,6 +49,15 @@ const ODD_FRAMES = [
 ]
 
 /**
+ * How far the map of this fixture runs before it repeats, east and south, in meters: two
+ * sizes, so that an axis taken for the other shows.
+ */
+const MAP = Object.freeze({ width: 640, depth: 480 })
+
+/** The chance, each frame, that the viewer is handed over a whole map or two away. */
+const HANDED_OVER = 0.04
+
+/**
  * Plays frames to the flock and records it after one frame in `every`.
  *
  * @param {number[][]} frames - `[dt, cx, cy, cz, out, coast]` for each frame.
@@ -63,7 +72,7 @@ const ODD_FRAMES = [
  *   the camera and by its own ceiling.
  */
 function play(frames, every) {
-  const flock = createBirdFlock()
+  const flock = createBirdFlock(MAP)
   const recorded = []
   /** @type {number[][]} */
   const steps = []
@@ -76,7 +85,10 @@ function play(frames, every) {
     const shown = flock(dt, cx, cy, cz, out, coast)
     const turned = shown.birds.map((bird, index) => {
       const [x, y, z, heading] = before[index]
-      const step = [bird.x - x, bird.y - y, bird.z - z]
+      // The step is measured the nearest way round the map, as the rule measures it.
+      const step = [
+        stepAcross(bird.x, x, MAP.width), bird.y - y, stepAcross(bird.z, z, MAP.depth),
+      ]
       const moved = step[0] * step[0] + step[1] * step[1] + step[2] * step[2] > MOVED
 
       // The rule is run again on the step the bird took: a heading that was kept when
@@ -105,7 +117,7 @@ function play(frames, every) {
   })
 
   return {
-    args: /** @type {unknown[]} */ (encodeValue([frames, every])),
+    args: /** @type {unknown[]} */ (encodeValue([frames, every, [MAP.width, MAP.depth]])),
     result: encodeValue(recorded),
     steps,
     kept,
@@ -138,6 +150,13 @@ function day(seed) {
 
     x += between(random, -0.5, 0.5) * moved
     z += between(random, -0.5, 0.5) * moved
+
+    // Now and then the same place is handed over a whole map or two away, as a place
+    // that has been wrapped is: nothing turns to face the way across the map.
+    if (random() < HANDED_OVER) {
+      x += [-1, 1, 2][Math.floor(random() * 3)] * MAP.width
+      z += [1, -2, 0][Math.floor(random() * 3)] * MAP.depth
+    }
     y = random() < 0.03 * moved ? [5, 12, 44, 300][Math.floor(random() * 4)] : y
     out = random() < 0.08 ? OUT[Math.floor(random() * OUT.length)] : out
     coast = random() < 0.05 ? COAST[Math.floor(random() * COAST.length)] : coast

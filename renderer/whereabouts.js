@@ -12,9 +12,16 @@ const FREEZING = new Set(['snow', 'tundra', 'taiga'])
  * Height of the snow line above the sea at the equator, in meters, and how far it has
  * come down by the pole. The ground's coloring (`terrain/ground-color.js`) takes the same
  * two figures from here to decide where snow lies.
+ *
+ * Set by the world's vertical scale (`tools/relief/relief.mjs`), where massifs rise
+ * 300 m and their crags to about 350: at the equator only the highest crags carry snow
+ * (300 m); half way to the pole it lies above 180 m, on the tops of the ranges; by the
+ * pole it comes down to 60 m, where the polar snowfields begin at the sea. On Earth the
+ * line falls from about 5000 m at the equator to the sea near the poles; the world's
+ * hills are lower, and its line is drawn to the same shape against them.
  */
-export const SNOW_LINE_AT_EQUATOR = 92
-export const SNOW_LINE_DROP = 68
+export const SNOW_LINE_AT_EQUATOR = 300
+export const SNOW_LINE_DROP = 240
 
 /**
  * Says how high the snow line is.

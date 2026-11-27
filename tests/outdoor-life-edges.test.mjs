@@ -23,7 +23,7 @@ import { stepAnimal } from '../renderer/wildlife/herd-animal.js'
 import {
   createHerdRange, HERD_RANGE, herdSquares, settleHerd,
 } from '../renderer/wildlife/herd-range.js'
-import { createInsectSwarm } from '../renderer/wildlife/insect-swarm.js'
+import { createInsectSwarm, SWARM_RANGE } from '../renderer/wildlife/insect-swarm.js'
 import { createRabbitWarren, newRabbit, stepRabbit } from '../renderer/wildlife/rabbit-warren.js'
 import { mulberry32 } from '../shared/rng.mjs'
 import { createWorldSampler } from '../shared/world-sampler.mjs'
@@ -41,6 +41,9 @@ const WORLD = createRulesWorld()
 const SAMPLER = createWorldSampler(WORLD)
 const TILE = WORLD.manifest.tileSizeMeters
 const SIDE = WORLD.manifest.widthTiles
+
+/** How far the made-up world runs before it repeats, east and south, in meters. */
+const MAP = { width: SIDE * TILE, depth: SIDE * TILE }
 
 /** Legs of a grazer, as `grazer.js` hinges them. */
 const [FRONT_LEFT, FRONT_RIGHT, HIND_LEFT, HIND_RIGHT] = [0, 1, 2, 3]
@@ -118,22 +121,22 @@ test('nothing abroad sticks at a frame whose length is not a number', () => {
     return (length) => warren(length, 120, 120, 1)
   })
   holdsThroughABadFrame('bats', () => {
-    const colony = createBatColony()
+    const colony = createBatColony(MAP)
 
     return (length) => colony(length, 3, 2, 4, 1)
   })
   holdsThroughABadFrame('birds', () => {
-    const flock = createBirdFlock()
+    const flock = createBirdFlock(MAP)
 
     return (length) => flock(length, 3, 5, 4, 1, 1)
   })
   holdsThroughABadFrame('fish', () => {
-    const school = createFishSchool()
+    const school = createFishSchool(MAP)
 
     return (length) => school.update(length, 3, 4, true, () => -6)
   })
   holdsThroughABadFrame('insects', () => {
-    const swarm = createInsectSwarm()
+    const swarm = createInsectSwarm(MAP)
 
     return (length) => swarm(length, 3, 4, 'grass', 0, 1, () => 2)
   })
@@ -438,6 +441,9 @@ test('herds and rabbits are kept, not lost, when the avatar is given a whole map
     if (rabbit.visible) {
       assert.ok(Math.abs(rabbit.x - found[index].x - side) < 1e-6)
       assert.ok(Math.abs(rabbit.z - found[index].z + side) < 1e-6)
+      // Its ears twitch on as they were: their rhythm does not hang on which copy of
+      // the map the rabbit is in.
+      assert.ok(Math.abs(rabbit.ears - found[index].ears) < 1e-6, `rabbit ${index}'s ears jump`)
     }
   })
 })
@@ -451,5 +457,74 @@ test('rain leaves no more rings in a frame than there are rings, whatever it is 
     // The hardest rain there is leaves six drops in the longest frame, and no rain none.
     assert.equal(rings.length, fall > 0 ? 6 : 0, `a fall of ${fall}`)
     assert.ok(rain(FRAME, 0, 0, 1, false, () => -1, 0).length <= 2, 'drops were owed from before')
+  }
+})
+
+test('bats, birds and fish face the way they go when the viewer is handed over wrapped', () => {
+  // Meridian's size, and the size of the fixtures' own world.
+  for (const side of [5120, 240]) {
+    const map = { width: side, depth: side }
+    const rules = [
+      () => {
+        const colony = createBatColony(map)
+
+        return (/** @type {number} */ x, /** @type {number} */ z) => colony(FRAME, x, 2, z, 1)
+      },
+      () => {
+        const flock = createBirdFlock(map)
+
+        return (/** @type {number} */ x, /** @type {number} */ z) =>
+          flock(FRAME, x, 5, z, 1, 0).birds
+      },
+      () => {
+        const school = createFishSchool(map)
+
+        return (/** @type {number} */ x, /** @type {number} */ z) =>
+          school.update(FRAME, x, z, true, () => -6).fish
+      },
+    ]
+
+    for (const make of rules) {
+      const [straight, wrapped] = [make(), make()]
+
+      // North-west over the map's corner: the wrapped viewer jumps a whole map south at
+      // one frame and a whole map east at another.
+      for (let frame = 0; frame < 240; frame++) {
+        const [x, z] = [3 - frame * 0.05, 4 - frame * 0.07]
+        const ours = straight(x, z).map((/** @type {any} */ flier) => ({ ...flier }))
+        const theirs = wrapped(wrapCoord(x, side), wrapCoord(z, side))
+
+        ours.forEach((/** @type {any} */ flier, /** @type {number} */ index) => {
+          const twin = /** @type {any} */ (theirs[index])
+          const turned = Math.abs(Math.atan2(
+            Math.sin(twin.heading - flier.heading), Math.cos(twin.heading - flier.heading),
+          ))
+
+          assert.ok(turned < 1e-6, `flier ${index} turns ${turned} at the seam, frame ${frame}`)
+        })
+      }
+    }
+  }
+})
+
+test('the insects are the same a whole map east and south, on a map of any size', () => {
+  // Meridian's size, and two the swarm's square of 32 m does not divide.
+  for (const side of [5120, 240, 250]) {
+    const map = { width: side, depth: side }
+    const [here, there] = [createInsectSwarm(map), createInsectSwarm(map)]
+
+    for (let frame = 0; frame < 120; frame++) {
+      const [x, z] = [3 + frame * 0.11, 4 - frame * 0.07]
+      const near = here(FRAME, x, z, 'grass', 0, 1, () => 2).insects
+      const far = there(FRAME, x + side, z - 2 * side, 'grass', 0, 1, () => 2).insects
+
+      near.forEach((insect, index) => {
+        assert.ok(Math.abs(far[index].x - side - insect.x) < 1e-6
+          && Math.abs(far[index].z + 2 * side - insect.z) < 1e-6,
+        `insect ${index} is elsewhere a map away on a map ${side} m across, frame ${frame}`)
+        // Round the avatar, never further off than half the square it is kept in.
+        assert.ok(Math.abs(insect.x - x) < SWARM_RANGE * 1.25 + 2)
+      })
+    }
   }
 })

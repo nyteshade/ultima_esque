@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { LONGEST_STEP } from '../renderer/frame-step.js'
+import { SOAK_SECONDS, wetnessAfter } from '../renderer/terrain/wet-ground.js'
 import {
   AURORA_FROM_LATITUDE, AURORA_FULL_FROM_LATITUDE, auroraStrength, CURTAINS, curtainFold,
   curtainGlow, curtainPlace, rayGlows, RAYS,
@@ -16,10 +17,10 @@ import {
   cloudTint, cloudUnderside,
 } from '../renderer/weather/cloud-look.js'
 import {
-  CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloudLookup, cloudPixel,
+  CLOUD_DRIFT, CLOUD_TEXELS, CLOUD_TILE, cloudLookup, cloudPixel, cloudTiles,
 } from '../renderer/weather/cloud-pattern.js'
 import {
-  cloudShadowLight, cloudShadowOffset, cloudShadowStrength,
+  cloudShadowLight, cloudShadowOffset, cloudShadowReach, cloudShadowStrength,
 } from '../renderer/weather/cloud-shadow.js'
 import {
   createLightning, FIRST_WAIT, FLASH_LIFE, STRIKE_WAIT, THUNDER_DELAY,
@@ -135,8 +136,9 @@ test('weather that would bring rain reaches parched country as a dry wind', () =
 test('the wind is a unit vector, near enough, and carries the clouds its own way', () => {
   assert.ok(Math.abs(Math.hypot(DOWNWIND.x, DOWNWIND.z) - 1) < 1e-3)
 
-  const [u0, v0] = cloudLookup(100, 200, 0)
-  const [u1, v1] = cloudLookup(100, 200, 10)
+  const tiles = [CLOUD_TILE, CLOUD_TILE]
+  const [u0, v0] = cloudLookup(100, 200, 0, tiles)
+  const [u1, v1] = cloudLookup(100, 200, 10, tiles)
 
   assert.deepEqual([u0, v0], [100 / CLOUD_TILE, 200 / CLOUD_TILE])
   // A lookup that moves upwind is a pattern that moves downwind.
@@ -184,10 +186,15 @@ test('a cloud shadow is lost under overcast and is not thrown past the horizon',
   assert.equal(cloudShadowStrength(1, 0), 0.5)
   assert.equal(cloudShadowStrength(0, 0), 0)
   assert.ok(Math.abs(cloudShadowStrength(1, 1) - 0.075) < 1e-12)
-  assert.deepEqual(cloudShadowOffset(0, 1, 0), [0, 0])
+  assert.deepEqual(cloudShadowOffset(0, 1, 0, 520), [0, 0])
   // A sun on the horizon throws no farther than one standing at 0.3.
-  assert.deepEqual(cloudShadowOffset(1, 0, 0), cloudShadowOffset(1, 0.3, 0))
-  assert.deepEqual(cloudShadowOffset(1, -1, 0), cloudShadowOffset(1, 0.3, 0))
+  assert.deepEqual(cloudShadowOffset(1, 0, 0, 520), cloudShadowOffset(1, 0.3, 0, 520))
+  assert.deepEqual(cloudShadowOffset(1, -1, 0, 520), cloudShadowOffset(1, 0.3, 0, 520))
+  // Three quarters of a meter along for each meter of height, under a light 37 degrees
+  // up; a point halfway up to the layer is shaded from half as far along the light.
+  assert.ok(Math.abs(cloudShadowReach(0.6, 0.8, 0)[0] - 0.75) < 1e-12)
+  assert.ok(Math.abs(cloudShadowOffset(0.6, 0.8, 0, 520)[0] - 390) < 1e-9)
+  assert.ok(Math.abs(cloudShadowOffset(0.6, 0.8, 0, 260)[0] - 195) < 1e-9)
   assert.equal(cloudShadowLight(0.5, 0.4, 0.5), 1)
   assert.equal(cloudShadowLight(0.5, 0.58, 0.5), 0.5)
 })
@@ -538,4 +545,53 @@ test('the cloud layer hangs its height above the sea, wherever the sea stands', 
   assert.equal(cloudLayerHeight(0), CLOUD_HEIGHT)
   assert.equal(cloudLayerHeight(30), CLOUD_HEIGHT + 30, 'a world whose sea stands 30 m up')
   assert.equal(cloudLayerHeight(-12.5), CLOUD_HEIGHT - 12.5)
+})
+
+test('the ground soaks and dries at the same pace at thirty, sixty and a hundred and twenty frames a second', () => {
+  /**
+   * @param {number} rate - Frames a second.
+   * @param {number} rain - How hard it rains, 0–1.
+   * @param {number} start - How wet the ground starts, 0–1.
+   * @returns {number} How wet it is after two seconds.
+   */
+  const after = (rate, rain, start) => {
+    let wetness = start
+
+    for (let frame = 0; frame < 2 * rate; frame++) {
+      wetness = wetnessAfter(wetness, rain, 1 / rate)
+    }
+
+    return wetness
+  }
+
+  for (const [rain, start] of [[1, 0], [0, 1], [0.7, 0.2]]) {
+    for (const rate of [30, 120]) {
+      assert.ok(Math.abs(after(rate, rain, start) - after(60, rain, start)) < 1e-9)
+    }
+  }
+
+  // After one soaking time the ground has closed all but e to the minus one of the gap.
+  assert.ok(Math.abs(wetnessAfter(0, 1, SOAK_SECONDS / 20) - (1 - Math.exp(-1 / 20))) < 1e-12)
+  assert.equal(wetnessAfter(0.4, 1, 0), 0.4, 'a frame of no length changes nothing')
+  assert.equal(wetnessAfter(0.4, 1, NaN), 0.4, 'nor one of no finite length')
+})
+
+test('the cloud pattern fits the map a whole number of times, so it does not jump where the map wraps', () => {
+  for (const [width, depth] of [[5120, 5120], [10240, 10240], [10240, 3000], [1000, 800]]) {
+    const tiles = cloudTiles(width, depth)
+
+    assert.ok(Number.isInteger(Math.round(width / tiles[0] * 1e9) / 1e9))
+    assert.ok(Math.abs(width / tiles[0] - Math.round(width / tiles[0])) < 1e-9)
+    assert.ok(Math.abs(depth / tiles[1] - Math.round(depth / tiles[1])) < 1e-9)
+
+    // A whole map further on, the same place in the pattern.
+    const [u0, v0] = cloudLookup(123.5, 456.25, 77, tiles)
+    const [u1, v1] = cloudLookup(123.5 + width, 456.25 + depth, 77, tiles)
+
+    assert.ok(Math.abs((u1 - u0) - Math.round(u1 - u0)) < 1e-9)
+    assert.ok(Math.abs((v1 - v0) - Math.round(v1 - v0)) < 1e-9)
+  }
+
+  // Meridian, 10.24 km across: five repeats of 2048 m, the nearest to 1900 m.
+  assert.deepEqual(cloudTiles(10240, 10240), [2048, 2048])
 })

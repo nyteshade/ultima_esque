@@ -2,7 +2,8 @@
 
 import { createWorldSampler } from '../../../shared/world-sampler.mjs'
 import { ICE_FROM, seaIceAt } from '../../../renderer/sea-ice.js'
-import { whereabouts } from '../../../renderer/whereabouts.js'
+// The snow line the fixture asks just under, on and just over is the rule's own.
+import { SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, whereabouts } from '../../../renderer/whereabouts.js'
 import { covering } from '../coverage.mjs'
 import { between, cross, seeded } from '../inputs.mjs'
 import { ODD_PLACES, placesOver } from '../rules-places.mjs'
@@ -21,13 +22,6 @@ const DRAWN_POLAR = 100
 
 /** Drawn polar places lie within this many tiles of the map's top and bottom edges. */
 const POLAR_TILES = 2.4
-
-/**
- * The snow line the rule draws, in meters: 92 at the equator, 68 lower at a pole. The
- * fixture asks just under, on and just over it. Mirrors whereabouts.js.
- */
-const SNOW_LINE_AT_EQUATOR = 92
-const SNOW_LINE_DROP = 68
 
 /**
  * The polar sea is searched in steps of this, in tiles, for the edges of floes: places

@@ -1,7 +1,7 @@
 // @ts-check
 
 import { BAT_COLOR, BAT_COUNT, createBatColony } from '../../../renderer/wildlife/bat-colony.js'
-import { facing } from '../../../renderer/facing.js'
+import { facing, stepAcross } from '../../../renderer/facing.js'
 import { mulberry32 } from '../../../shared/rng.mjs'
 import { encodeValue } from '../encode.mjs'
 import { between } from '../inputs.mjs'
@@ -37,6 +37,15 @@ const ODD_FRAMES = [
 ]
 
 /**
+ * How far the map of this fixture runs before it repeats, east and south, in meters: two
+ * sizes, so that an axis taken for the other shows.
+ */
+const MAP = Object.freeze({ width: 640, depth: 480 })
+
+/** The chance, each frame, that the viewer is handed over a whole map or two away. */
+const HANDED_OVER = 0.04
+
+/**
  * Plays frames to the colony and records every bat after each.
  *
  * @param {number[][]} frames - `[dt, x, y, z, out]` for each frame.
@@ -47,7 +56,7 @@ const ODD_FRAMES = [
  *   frames the bats were out and in how many not.
  */
 function play(frames) {
-  const colony = createBatColony()
+  const colony = createBatColony(MAP)
   /** @type {number[][]} */
   const steps = []
   let before = Array.from({ length: BAT_COUNT }, () => [0, 0, 0])
@@ -55,7 +64,11 @@ function play(frames) {
     const bats = colony(dt, x, y, z, out)
 
     bats.forEach((bat, index) => {
-      const step = [bat.x - before[index][0], bat.z - before[index][1]]
+      // The step is measured the nearest way round the map, as the rule measures it.
+      const step = [
+        stepAcross(bat.x, before[index][0], MAP.width),
+        stepAcross(bat.z, before[index][1], MAP.depth),
+      ]
 
       // The rule is run again on the step it took: a heading that was kept, or taken
       // from another step, shows here.
@@ -73,7 +86,7 @@ function play(frames) {
   })
 
   return {
-    args: /** @type {unknown[]} */ (encodeValue([frames])),
+    args: /** @type {unknown[]} */ (encodeValue([frames, [MAP.width, MAP.depth]])),
     result: encodeValue(recorded),
     steps,
     shown: recorded.filter((bats) => bats[0][0]).length,
@@ -98,6 +111,13 @@ function evening(seed) {
 
     x += between(random, -0.3, 0.3)
     z += between(random, -0.3, 0.3)
+
+    // Now and then the same place is handed over a whole map or two away, as a place
+    // that has been wrapped is: nothing turns to face the way across the map.
+    if (random() < HANDED_OVER) {
+      x += [-1, 1, 2][Math.floor(random() * 3)] * MAP.width
+      z += [1, -2, 0][Math.floor(random() * 3)] * MAP.depth
+    }
     out = random() < 0.1 ? OUT[Math.floor(random() * OUT.length)] : out
 
     return [dt, x, between(random, 1.5, 3), z, out]

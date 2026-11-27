@@ -5,7 +5,6 @@
 // `native/rules/src/weather/cloud_shadow.rs` is the same rule in Rust.
 
 import { smoothstep } from '../../shared/noise.mjs'
-import { CLOUD_HEIGHT } from './cloud-look.js'
 
 /** A cloud's shadow goes from none to full over this much thickness above the cloud's edge. */
 export const SHADOW_SOFT_EDGE = 0.08
@@ -38,18 +37,39 @@ export function cloudShadowStrength(day, gray) {
 }
 
 /**
- * How far a cloud's shadow falls from the point right under it.
+ * How far a cloud's shadow falls from the point right under the cloud, for each meter the
+ * cloud stands above the point it shades: the line from the point toward the light meets
+ * the cloud layer that far across the ground. A point on a hill is nearer the layer than
+ * one on the shore, so the shadow on it lies nearer under its cloud.
  *
  * @param {number} x - The unit direction toward the light: its part east.
  * @param {number} y - Its part upward.
  * @param {number} z - Its part south.
- * @returns {[number, number]} What to add to a point on the ground, in meters east and
- *   south, to find the point under the cloud that shades it.
+ * @returns {[number, number]} Meters east and south, for each meter of height.
  */
-export function cloudShadowOffset(x, y, z) {
-  const reach = CLOUD_HEIGHT / Math.max(SHADOW_LOWEST_LIGHT, y)
+export function cloudShadowReach(x, y, z) {
+  const lowest = Math.max(SHADOW_LOWEST_LIGHT, y)
 
-  return [x * reach, z * reach]
+  return [x / lowest, z / lowest]
+}
+
+/**
+ * How far a cloud's shadow falls from the point right under it. Runs on the GPU in
+ * `cloud-shade.js`, from the reach of `cloudShadowReach` and the point's own height; this
+ * is the same figures in plain arithmetic.
+ *
+ * @param {number} x - The unit direction toward the light: its part east.
+ * @param {number} y - Its part upward.
+ * @param {number} z - Its part south.
+ * @param {number} above - How far the cloud layer stands above the point, in meters. A
+ *   point at or above the layer has no cloud over it, and nothing shades it.
+ * @returns {[number, number]} What to add to the point, in meters east and south, to find
+ *   the point under the cloud that shades it.
+ */
+export function cloudShadowOffset(x, y, z, above) {
+  const [east, south] = cloudShadowReach(x, y, z)
+
+  return [east * above, south * above]
 }
 
 /**

@@ -2,10 +2,9 @@
 
 import { bilinearWrapped } from '../../shared/grid.mjs'
 import { smoothstep } from '../../shared/noise.mjs'
-import { own } from '../../shared/own.mjs'
-import { hashInts } from '../../shared/rng.mjs'
-import { nearestWrappedDelta, wrapCoord, wrapIndex } from '../../shared/wrap.mjs'
+import { wrapIndex } from '../../shared/wrap.mjs'
 import { BLOCKED, SWIM } from './classify.mjs'
+import { gateOf } from './settlement-ground.mjs'
 
 /**
  * @typedef {object} Landmark
@@ -14,56 +13,31 @@ import { BLOCKED, SWIM } from './classify.mjs'
  * @property {string} name - Display name.
  * @property {number} x - Center x, in tiles.
  * @property {number} y - Center y, in tiles.
- * @property {number} rotation - Rotation about the vertical axis, in radians.
- * @property {number} height - Ground height under the model, in tiles.
- * @property {number} footprintTiles - Width of the model's footprint, in tiles.
+ * @property {number} rotation - Rotation about the vertical axis, in radians: how far a
+ *   front that looks south is turned toward the east.
+ * @property {string} facing - Which way its front looks, as a compass word. A
+ *   settlement's gate is in its front; its walls stand square to the map.
+ * @property {number} height - Height of its ground at its middle, in tiles.
+ * @property {number} widthTiles - The ground it covers across its front, in tiles.
+ * @property {number} depthTiles - The ground it covers from front to back, in tiles.
+ * @property {number} footprintTiles - The greater of the two: the side of the square
+ *   that holds it.
+ * @property {number} riseTiles - How high its tallest part stands above its ground, in
+ *   tiles.
+ * @property {import('./settlement-ground.mjs').Gate} [gate] - For a walled settlement:
+ *   where its gateway is.
  * @property {number} collisionRadiusTiles - Radius the avatar can't enter, in tiles.
  * @property {number} visibleFromTiles - Distance the model is meant to be seen from.
  * @property {number} tiles - How many map tiles this landmark covers. 0 for list entries.
  */
 
 /**
- * Groups landmark tiles so adjacent parts of a multi-tile landmark become one entry.
- *
- * @param {import('./classify.mjs').Classified} classified - Per-tile landmark data.
- * @returns {{ kind: string, tiles: { x: number, y: number }[] }[]} One group per landmark.
+ * A bridge's abutment: the ground at each end of its deck is raised to this share of
+ * the deck's height, if it is lower, over this radius in tiles, so the deck lands on dry
+ * ground.
  */
-function groupLandmarkTiles(classified) {
-  const { size, landmarkTiles } = classified
-  const groups = []
-  const claimed = new Set()
-
-  for (const tile of landmarkTiles) {
-    const key = tile.y * size + tile.x
-
-    if (claimed.has(key)) {
-      continue
-    }
-
-    const group = { kind: tile.kind, tiles: [{ x: tile.x, y: tile.y }] }
-
-    claimed.add(key)
-
-    for (let cursor = 0; tile.part && cursor < group.tiles.length; cursor++) {
-      const from = group.tiles[cursor]
-
-      for (const other of landmarkTiles) {
-        const otherKey = other.y * size + other.x
-        const dx = Math.abs(nearestWrappedDelta(other.x, from.x, size))
-        const dy = Math.abs(nearestWrappedDelta(other.y, from.y, size))
-
-        if (!claimed.has(otherKey) && other.part && other.kind === tile.kind && dx + dy === 1) {
-          claimed.add(otherKey)
-          group.tiles.push({ x: other.x, y: other.y })
-        }
-      }
-    }
-
-    groups.push(group)
-  }
-
-  return groups
-}
+const ABUTMENT_SHARE = 0.8
+const ABUTMENT_RADIUS = 0.9
 
 /**
  * Flattens the ground around a point, blending back to the terrain at the radius.
@@ -93,79 +67,37 @@ function flatten(heights, n, vpt, cx, cy, radius, target) {
 }
 
 /**
- * Places every landmark, flattens the ground under it and records where it stands.
+ * Writes every site as the manifest's landmark: where it stands, which way it faces, the
+ * ground it covers and, for a walled settlement, where its gate is.
  *
- * @param {import('./classify.mjs').Classified} classified - Per-tile landmark data.
- * @param {any} mapData - The parsed map document, for `places` and `gates`.
- * @param {any} catalog - The parsed terrain catalog.
- * @param {{ seed: number, verticesPerTile: number, gateLandmark: string }} config
- * @param {Float32Array} heights - Vertex heights, flattened in place.
- * @returns {Landmark[]} Landmarks sorted by kind, then position.
+ * @param {import('./sites.mjs').Site[]} sites - Every site, from `planSites`.
+ * @param {import('./grading.mjs').Grade[]} grades - Each site's grade, in the same order.
+ * @param {number} size - Map width and height, in tiles.
+ * @param {{ tileSizeMeters: number }} config - World config.
+ * @returns {Landmark[]} The landmarks, in the sites' order.
  */
-export function buildLandmarks(classified, mapData, catalog, config, heights) {
-  const { size } = classified
-  const vpt = config.verticesPerTile
-  const n = size * vpt
-  const sites = groupLandmarkTiles(classified).map((group) => {
-    const [first] = group.tiles
-    let sx = 0
-    let sy = 0
-
-    for (const tile of group.tiles) {
-      sx += nearestWrappedDelta(tile.x, first.x, size)
-      sy += nearestWrappedDelta(tile.y, first.y, size)
-    }
-
-    const place = (mapData.places ?? []).find((/** @type {any} */ candidate) =>
-      group.tiles.some((tile) => tile.x === candidate.x && tile.y === candidate.y))
-
-    return {
-      kind: group.kind,
-      name: place?.name ?? group.kind,
-      x: wrapCoord(first.x + sx / group.tiles.length + 0.5, size),
-      y: wrapCoord(first.y + sy / group.tiles.length + 0.5, size),
-      tiles: group.tiles.length,
-      turns: group.tiles.length === 1,
-    }
-  })
-
-  ;(mapData.gates ?? []).forEach((/** @type {number[]} */ [x, y], /** @type {number} */ index) => {
-    sites.push({
-      kind: config.gateLandmark,
-      name: `Waystone ${index + 1}`,
-      x: x + 0.5,
-      y: y + 0.5,
-      tiles: 0,
-      turns: true,
-    })
-  })
-
-  sites.sort((a, b) => a.kind.localeCompare(b.kind) || a.y - b.y || a.x - b.x)
-
-  return sites.map((site) => {
-    const spec = own(catalog.landmarks, site.kind)
-
-    if (!spec) {
-      throw new Error(`Landmark kind "${site.kind}" is missing from the catalog`)
-    }
-
-    const ground = bilinearWrapped(heights, n, site.x * vpt, site.y * vpt)
-    const height = Math.max(0.08, ground)
-    const quarterTurns = hashInts(config.seed, Math.floor(site.x), Math.floor(site.y), 77) % 8
-
-    flatten(heights, n, vpt, site.x, site.y, spec.flattenRadiusTiles, height)
+export function buildLandmarks(sites, grades, size, config) {
+  return sites.map((site, at) => {
+    const ts = config.tileSizeMeters
+    const gate = gateOf(site, size, ts)
 
     return {
       kind: site.kind,
-      model: spec.model,
+      model: site.model,
       name: site.name,
       x: site.x,
       y: site.y,
-      rotation: site.turns ? quarterTurns * Math.PI / 4 : 0,
-      height,
-      footprintTiles: spec.footprintTiles,
-      collisionRadiusTiles: spec.collisionRadiusTiles ?? 0,
-      visibleFromTiles: spec.visibleFromTiles,
+      rotation: site.turn,
+      facing: site.facing,
+      height: grades[at].height,
+      widthTiles: 2 * site.footprint.halfWidth / ts,
+      depthTiles: 2 * site.footprint.halfDepth / ts,
+      footprintTiles: 2 * Math.max(site.footprint.halfWidth, site.footprint.halfDepth) / ts,
+      riseTiles: site.footprint.rise / ts,
+      ...(gate ? { gate } : {}),
+      // A walled settlement is closed by its wall, which is in the walk grid.
+      collisionRadiusTiles: site.spec.collisionRadiusTiles ?? 0,
+      visibleFromTiles: site.spec.visibleFromTiles,
       tiles: site.tiles,
     }
   })
@@ -191,15 +123,26 @@ export function buildBridges(classified, config, heights) {
     return walk !== BLOCKED && walk !== SWIM
   }
 
+  const bridged = new Set(bridgeTiles.map(({ x, y }) =>
+    wrapIndex(y, size) * size + wrapIndex(x, size)))
+  // Ground an abutment may be raised on: dry land that is not itself under a bridge. Where
+  // a road crosses a river on the slant, a bridge's end can be the river or the next
+  // bridge, and raising it would dam the river.
+  const bank = (/** @type {number} */ x, /** @type {number} */ y) =>
+    open(x, y) && !bridged.has(wrapIndex(y, size) * size + wrapIndex(x, size))
+
   return bridgeTiles.map(({ x, y }) => {
     const eastWest = open(x - 1, y) && open(x + 1, y)
 
     for (const end of [-1, 1]) {
-      const bx = x + 0.5 + (eastWest ? end : 0)
-      const by = y + 0.5 + (eastWest ? 0 : end)
-      const ground = bilinearWrapped(heights, n, bx * vpt, by * vpt)
+      const ex = x + (eastWest ? end : 0)
+      const ey = y + (eastWest ? 0 : end)
+      const ground = bilinearWrapped(heights, n, (ex + 0.5) * vpt, (ey + 0.5) * vpt)
 
-      flatten(heights, n, vpt, bx, by, 0.9, Math.max(ground, deckHeight * 0.8))
+      if (bank(ex, ey)) {
+        flatten(heights, n, vpt, ex + 0.5, ey + 0.5, ABUTMENT_RADIUS,
+          Math.max(ground, deckHeight * ABUTMENT_SHARE))
+      }
     }
 
     return {

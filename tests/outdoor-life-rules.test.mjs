@@ -50,6 +50,9 @@ const WORLD = createRulesWorld()
 const SAMPLER = createWorldSampler(WORLD)
 const TILE = WORLD.manifest.tileSizeMeters
 
+/** How far the made-up world runs before it repeats, east and south, in meters. */
+const MAP = { width: WORLD.manifest.widthTiles * TILE, depth: WORLD.manifest.heightTiles * TILE }
+
 /** The made-up world given another side, in tiles, and another height of sea, in tiles. */
 const worldOf = (/** @type {number} */ side, seaLevel = 0) =>
   ({ ...WORLD.manifest, widthTiles: side, heightTiles: side, seaLevel })
@@ -89,7 +92,7 @@ test('breath shows only in the cold, a puff at a time, and each puff thins away'
 })
 
 test('bats are out only in the dark and keep the place they were last seen in', () => {
-  const colony = createBatColony()
+  const colony = createBatColony(MAP)
 
   assert.ok(colony(FRAME, 0, 2, 0, 0.2).every((bat) => !bat.visible), 'bats out on the line')
 
@@ -104,7 +107,7 @@ test('bats are out only in the dark and keep the place they were last seen in', 
 })
 
 test('as much of the flock flies as is out, and by the sea it turns to gulls', () => {
-  const flock = createBirdFlock()
+  const flock = createBirdFlock(MAP)
 
   assert.equal(flock(FRAME, 0, 5, 0, 0.5).birds.filter((bird) => bird.visible).length, FLOCK / 2)
   assert.equal(flock(FRAME, 0, 5, 0, 0.02).visible, false)
@@ -123,7 +126,7 @@ test('as much of the flock flies as is out, and by the sea it turns to gulls', (
 })
 
 test('fish swim only over water deep enough and stay where they were out of it', () => {
-  const school = createFishSchool()
+  const school = createFishSchool(MAP)
   const deep = school.update(FRAME, 0, 0, true, () => -6)
 
   // Off the bed, and under the surface.
@@ -144,7 +147,7 @@ test('insects fly over growth: fireflies by night, butterflies by day, none in a
   assert.equal(insectsWanted('grass', 1, 1), 0.6)
   assert.equal(insectsWanted('grass', 1, 0), 0)
 
-  const swarm = createInsectSwarm()
+  const swarm = createInsectSwarm(MAP)
   let shown = swarm(FRAME, 3, 4, 'grass', 0, 1, () => 2)
 
   // The swarm gathers over some seconds, and a frame is never taken to last longer than
@@ -411,7 +414,7 @@ test('the modules that draw put what the rules say into the scene', () => {
   }
 
   const breath = createBreath(scene, { width: 240, depth: 240 })
-  const birds = createBirds()
+  const birds = createBirds(MAP)
 
   breath(4, 1, 2, 3, 0, true, 1)
   birds.update(FRAME, camera, 0.5, 1)

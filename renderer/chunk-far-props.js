@@ -1,6 +1,7 @@
 // @ts-check
 
 import * as THREE from 'three'
+import { propChunkOf } from '/shared/prop-chunk-of.mjs'
 import { decodePropRecord } from '/shared/prop-record.mjs'
 import { farStandIn, standInFor } from './far-stand-ins.js'
 
@@ -31,8 +32,8 @@ const SHAPES = { spire, ball }
  * @returns {THREE.Group} Meshes positioned relative to the chunk's corner, in meters.
  */
 export function buildChunkFarProps(world, sampler, cx, cy) {
-  const { propRecordBytes, propChunks, models } = world.manifest
-  const entry = propChunks.find((/** @type {any} */ c) => c.cx === cx && c.cy === cy)
+  const { propRecordBytes, models } = world.manifest
+  const entry = propChunkOf(world.manifest, cx, cy)
   const view = new DataView(world.props, entry.offset, entry.count * propRecordBytes)
   const kinds = models.map(standInFor)
   /** @type {Map<THREE.BufferGeometry, any[]>} */

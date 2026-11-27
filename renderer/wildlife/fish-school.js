@@ -5,7 +5,7 @@
 // relative path, so that this file loads under Node and the rule can be tested there.
 // `native/rules/src/wildlife/fish.rs` is the same rule in Rust.
 import { mulberry32 } from '../../shared/rng.mjs'
-import { facing } from '../facing.js'
+import { facing, stepAcross } from '../facing.js'
 import { frameLength } from '../frame-step.js'
 
 /** How many fish swim in the school. */
@@ -67,6 +67,8 @@ const WAG_SWING = 0.6
  * The school circles the camera at mixed depths, and each fish keeps its own lane, speed
  * and depth.
  *
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {{ sizes: number[], update: (dt: number, cx: number, cz: number,
  *   underwater: boolean, floorAt: (x: number, z: number) => number) => ShownSchool }}
  *   `sizes` is how large each fish is, as a share of the model's. Call `update` each
@@ -74,7 +76,7 @@ const WAG_SWING = 0.6
  *   sea, and `floorAt`, which gives the height of the seabed in meters, so fish stay
  *   above it. While the camera is above the water the fish stay where they were.
  */
-export function createFishSchool() {
+export function createFishSchool(map) {
   const rng = mulberry32(SEED)
   const school = Array.from({ length: SCHOOL }, () => ({
     size: SMALLEST + rng() * SIZE_RANGE,
@@ -111,7 +113,9 @@ export function createFishSchool() {
         const floor = floorAt(x, z)
 
         fish.visible = floor < SHOAL
-        fish.heading = facing(x - fish.x, z - fish.z)
+        fish.heading = facing(
+          stepAcross(x, fish.x, map.width), stepAcross(z, fish.z, map.depth),
+        )
         fish.x = x
         fish.y = floor + OFF_THE_BED + depth * Math.max(LEAST_WATER, -floor + SHOAL)
         fish.z = z

@@ -1,6 +1,7 @@
 // @ts-check
 
 import * as THREE from 'three'
+import { propChunkOf } from '/shared/prop-chunk-of.mjs'
 import { decodePropRecord } from '/shared/prop-record.mjs'
 import { foliageMaterial } from './models/foliage.js'
 import { modelMaterial } from './models/paint.js'
@@ -21,8 +22,8 @@ import {
  * @returns {THREE.Group} Meshes positioned relative to the chunk's corner, in meters.
  */
 export function buildChunkProps(world, sampler, models, cx, cy) {
-  const { propRecordBytes, propChunks } = world.manifest
-  const entry = propChunks.find((/** @type {any} */ c) => c.cx === cx && c.cy === cy)
+  const { propRecordBytes } = world.manifest
+  const entry = propChunkOf(world.manifest, cx, cy)
   const view = new DataView(world.props, entry.offset, entry.count * propRecordBytes)
   /** @type {import('/shared/prop-record.mjs').PropRecord[][]} */
   const byModel = models.map(() => [])

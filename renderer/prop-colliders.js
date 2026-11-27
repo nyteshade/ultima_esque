@@ -1,5 +1,6 @@
 // @ts-check
 
+import { propChunkOf } from '/shared/prop-chunk-of.mjs'
 import { decodePropRecord, MAX_SCALE } from '/shared/prop-record.mjs'
 import { wrapIndex } from '/shared/wrap.mjs'
 
@@ -37,7 +38,7 @@ const WIDEST = Math.max(...GIRTH.map((kind) => kind.radius)) * MAX_SCALE
  */
 export function createPropColliders(world) {
   const {
-    chunkTiles, tileSizeMeters: ts, widthTiles, heightTiles, propRecordBytes, propChunks, models,
+    chunkTiles, tileSizeMeters: ts, widthTiles, heightTiles, propRecordBytes, models,
   } = world.manifest
   const across = widthTiles / chunkTiles
   const down = heightTiles / chunkTiles
@@ -57,7 +58,7 @@ export function createPropColliders(world) {
     let solids = cache.get(key)
 
     if (!solids) {
-      const entry = propChunks.find((/** @type {any} */ c) => c.cx === cx && c.cy === cy)
+      const entry = propChunkOf(world.manifest, cx, cy)
 
       if (!entry) {
         throw new Error(`chunk ${cx},${cy} is not in the manifest's propChunks`)

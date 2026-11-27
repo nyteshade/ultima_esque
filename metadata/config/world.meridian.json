@@ -4,6 +4,7 @@
   "tileTable": "metadata/games/meridian.tiles.json",
   "catalog": "metadata/terrain-catalog.json",
   "output": "build/worlds/meridian",
+  "mapTiles": 1024,
   "tileSizeMeters": 10,
   "seed": 1337,
   "verticesPerTile": 4,

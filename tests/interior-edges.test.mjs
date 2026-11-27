@@ -14,7 +14,9 @@ import { beamRows, flagGrid, flagstone, windowRows } from '../renderer/interiors
 import { createTownsfolkWalks } from '../renderer/interiors/townsfolk-walks.js'
 import { createYardFlock } from '../renderer/interiors/yard-flock.js'
 import { merlons } from '../renderer/interiors/yard-sizes.js'
-import { snowLine, whereabouts } from '../renderer/whereabouts.js'
+import {
+  SNOW_LINE_AT_EQUATOR, SNOW_LINE_DROP, snowLine, whereabouts,
+} from '../renderer/whereabouts.js'
 import { legSwing } from '../renderer/wildlife/grazer-gait.js'
 import { mulberry32 } from '../shared/rng.mjs'
 import { NO_LENGTHS } from '../tools/fixtures/frame-lengths.mjs'
@@ -219,19 +221,23 @@ test('the snow line stands above the sea, not above a height of nothing', () => 
   const world = (/** @type {number} */ seaLevel) => ({
     tileSizeMeters: 10, widthTiles: 64, heightTiles: 64, seaLevel, terrains: [{ id: 'grass' }],
   })
-  // On the equator (half way down the map) the line is 92 m above the sea.
+  // On the equator (half way down the map) the line stands SNOW_LINE_AT_EQUATOR meters
+  // above the sea, and by the pole SNOW_LINE_DROP lower.
   const freezingAt = (/** @type {number} */ seaLevel, /** @type {number} */ altitude) =>
     whereabouts(world(seaLevel), sampler, 5, 32, altitude).freezing
+  const line = SNOW_LINE_AT_EQUATOR
 
-  assert.equal(snowLine(0, 0), 92)
-  assert.equal(snowLine(1, 0), 24)
-  assert.equal(snowLine(0, 30), 122)
-  assert.deepEqual([freezingAt(0, 92), freezingAt(0, 92.5)], [false, true])
+  assert.ok(SNOW_LINE_AT_EQUATOR > SNOW_LINE_DROP && SNOW_LINE_DROP > 0)
+  assert.equal(snowLine(0, 0), line)
+  assert.equal(snowLine(1, 0), line - SNOW_LINE_DROP)
+  assert.equal(snowLine(0, 30), line + 30)
+  assert.deepEqual([freezingAt(0, line), freezingAt(0, line + 0.5)], [false, true])
   // A sea 3 tiles of 10 m higher carries the line 30 m higher with it.
   assert.deepEqual(
-    [freezingAt(3, 92.5), freezingAt(3, 122), freezingAt(3, 122.5)], [false, false, true],
+    [freezingAt(3, line + 0.5), freezingAt(3, line + 30), freezingAt(3, line + 30.5)],
+    [false, false, true],
   )
-  assert.deepEqual([freezingAt(-3, 62), freezingAt(-3, 62.5)], [false, true])
+  assert.deepEqual([freezingAt(-3, line - 30), freezingAt(-3, line - 29.5)], [false, true])
 })
 
 test('the avatar\'s speed indoors is the step it took over the time, however far from the middle', () => {

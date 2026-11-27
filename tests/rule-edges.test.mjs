@@ -14,7 +14,7 @@ import { climateAround, climateOf } from '../renderer/interiors/climate.js'
 import { smallTalk } from '../renderer/interiors/small-talk.js'
 import { ICE_FROM } from '../renderer/sea-ice.js'
 import { terrainIdAt } from '../renderer/terrain-id-at.js'
-import { whereabouts } from '../renderer/whereabouts.js'
+import { SNOW_LINE_AT_EQUATOR, whereabouts } from '../renderer/whereabouts.js'
 import { requireDrawableWorld } from '../renderer/world-shape.js'
 import { own } from '../shared/own.mjs'
 import { createWorldSampler } from '../shared/world-sampler.mjs'
@@ -231,8 +231,9 @@ test('where the polar cold begins is one figure, kept in one place', () => {
   assert.doesNotMatch(read('renderer/terrain/ground-color.js'), /92 - 68/)
   assert.match(read('renderer/terrain/ground-color.js'), /SNOW_LINE_AT_EQUATOR - SNOW_LINE_DROP/)
 
-  for (const altitude of [91.9, 92.1]) {
-    assert.equal(whereabouts(manifest, sampler, 3.5, 12, altitude).freezing, altitude > 92)
+  for (const altitude of [SNOW_LINE_AT_EQUATOR - 0.1, SNOW_LINE_AT_EQUATOR + 0.1]) {
+    assert.equal(whereabouts(manifest, sampler, 3.5, 12, altitude).freezing,
+      altitude > SNOW_LINE_AT_EQUATOR)
   }
 })
 

@@ -73,17 +73,57 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "model", "name", "x", "y", "rotation", "height", "footprintTiles",
-          "collisionRadiusTiles", "visibleFromTiles", "tiles"],
+        "required": ["kind", "model", "name", "x", "y", "rotation", "facing", "height",
+          "widthTiles", "depthTiles", "footprintTiles", "riseTiles", "collisionRadiusTiles",
+          "visibleFromTiles", "tiles"],
         "properties": {
           "kind": { "type": "string" },
           "model": { "type": "string" },
           "name": { "type": "string" },
           "x": { "type": "number" },
           "y": { "type": "number" },
-          "rotation": { "type": "number" },
-          "height": { "type": "number" },
-          "footprintTiles": { "type": "number" },
+          "rotation": {
+            "description": "How far its front, which looks south unturned, is turned toward the east, in radians. Always the angle of its facing.",
+            "type": "number"
+          },
+          "facing": {
+            "description": "Which way its front looks. A settlement's gate is in its front, and a settlement faces one of south, east, north, west.",
+            "enum": ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+          },
+          "height": {
+            "description": "Height of its ground at its middle, in tiles above sea level. A settlement's ground is one plane under its whole footprint.",
+            "type": "number"
+          },
+          "widthTiles": {
+            "description": "The ground it covers across its front, in tiles, from metadata/site-footprints.json.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "depthTiles": {
+            "description": "The ground it covers from front to back, in tiles.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "footprintTiles": {
+            "description": "The greater of widthTiles and depthTiles.",
+            "type": "number"
+          },
+          "riseTiles": {
+            "description": "How high its tallest part stands above its ground, in tiles, from metadata/site-footprints.json.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "gate": {
+            "description": "For a walled settlement: the middle of its gateway's threshold on the wall's outer face, in tiles on the map, and the gateway's clear width. The wall is in the walk grid, open here.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "widthTiles"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "widthTiles": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          },
           "collisionRadiusTiles": { "type": "number" },
           "visibleFromTiles": { "type": "number" },
           "tiles": { "type": "integer" }
@@ -133,12 +173,14 @@
     "inputs": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mapSha256", "tileTableSha256", "catalogSha256", "configSha256", "source"],
+      "required": ["mapSha256", "tileTableSha256", "catalogSha256", "configSha256",
+        "footprintsSha256", "source"],
       "properties": {
         "mapSha256": { "$ref": "#/definitions/sha" },
         "tileTableSha256": { "$ref": "#/definitions/sha" },
         "catalogSha256": { "$ref": "#/definitions/sha" },
         "configSha256": { "$ref": "#/definitions/sha" },
+        "footprintsSha256": { "$ref": "#/definitions/sha" },
         "source": { "type": "object" }
       }
     }

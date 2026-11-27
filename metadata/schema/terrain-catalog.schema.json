@@ -28,7 +28,15 @@
         "maxSlopeDeg": { "type": "number", "minimum": 0, "maximum": 90 },
         "allowBlocked": { "type": "boolean" },
         "minHeightTiles": { "type": "number" },
-        "maxHeightTiles": { "type": "number" }
+        "maxHeightTiles": { "type": "number" },
+        "stand": {
+          "description": "How the prop stands over its ground, beyond its density. forest: the density is a closed stand's, thinned toward the forest's edge into open woodland and opened by clearings (tools/precompute/stands.mjs). fringe: scattered over the ground just outside a forest's edge, thinning away from it.",
+          "enum": ["forest", "fringe"]
+        },
+        "basis": {
+          "description": "Where the density and sizes come from: a measurement of real ground, in words.",
+          "type": "string"
+        }
       }
     }
   },
@@ -48,6 +56,14 @@
             "required": ["base", "noise"],
             "properties": {
               "base": { "type": "number" },
+              "relief": {
+                "description": "upland: hills and mountains, raised by how far into the upland a tile lies (tools/relief/relief.mjs). follows: ground such as a road that takes the height of the ground round it, so a road over a pass climbs with it.",
+                "enum": ["upland", "follows"]
+              },
+              "channel": {
+                "description": "A river's channel: its depth, and so its width, grows from a brook's at its source to the full river's base and max at its mouth with the length of river above it (tools/precompute/channels.mjs).",
+                "type": "boolean"
+              },
               "min": { "type": "number" },
               "max": { "type": "number" },
               "noise": {
@@ -92,11 +108,17 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["model", "footprintTiles", "flattenRadiusTiles", "visibleFromTiles"],
+        "required": ["model", "ground", "visibleFromTiles"],
         "properties": {
-          "model": { "type": "string", "minLength": 1 },
-          "footprintTiles": { "type": "number", "exclusiveMinimum": 0 },
-          "flattenRadiusTiles": { "type": "number", "minimum": 0 },
+          "model": {
+            "description": "The model that draws it. How much ground it covers is read from metadata/site-footprints.json by this name.",
+            "type": "string",
+            "minLength": 1
+          },
+          "ground": {
+            "description": "How its ground is made: yard is a settlement's, levelled to a platform with packed earth inside its wall; natural is a lone landmark's, eased under it and left as it grows.",
+            "enum": ["yard", "natural"]
+          },
           "visibleFromTiles": { "type": "number", "exclusiveMinimum": 0 },
           "collisionRadiusTiles": { "type": "number", "minimum": 0 }
         }

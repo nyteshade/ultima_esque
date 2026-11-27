@@ -3,7 +3,7 @@
 import { bilinearWrapped } from '../../shared/grid.mjs'
 import { smoothstep } from '../../shared/noise.mjs'
 import { hashInts, mulberry32 } from '../../shared/rng.mjs'
-import { nearestWrappedDelta, wrapIndex } from '../../shared/wrap.mjs'
+import { wrapIndex } from '../../shared/wrap.mjs'
 import { encodePropRecord } from '../../shared/prop-record.mjs'
 import { BLOCKED_THRESHOLD } from './walk.mjs'
 
@@ -34,7 +34,9 @@ export function listPropModels(catalog) {
  * Each tile draws from a generator seeded by `(seed, x mod size, y mod size, terrain,
  * prop kind)`, so output is the same on every run and matches across the wrap seam.
  * A candidate is kept with a probability that follows its terrain's local weight, which
- * thins props out toward the edge of their terrain. Props stay above sea level unless
+ * thins props out toward the edge of their terrain, and how its stand thins it there
+ * (`stands.mjs`): a forest's trees open into woodland at its edge and into clearings in
+ * its body. Props stay above sea level unless
  * their catalog entry sets `minHeightTiles`, as reeds do to stand in the shallows, and
  * seabed props set `maxHeightTiles` to stay under it.
  *
@@ -45,14 +47,19 @@ export function listPropModels(catalog) {
  * @param {import('./materials.mjs').TerrainWeights} input.weights - Terrain weights.
  * @param {Float32Array} input.heights - Vertex heights, in tiles.
  * @param {Uint8Array} input.blocked - Blocked value per vertex.
- * @param {import('./landmarks.mjs').Landmark[]} input.landmarks - Placed landmarks.
+ * @param {(px: number, py: number) => boolean} input.cleared - True for a point, in
+ *   tiles, on ground a site keeps clear of the world's props.
  * @param {{ x: number, y: number }[]} input.bridges - Bridge tiles.
+ * @param {(stand: string | undefined, px: number, py: number) => number} input.stands -
+ *   How much of a prop's density stands at a point (`stands.mjs`), 0–1.
  * @returns {{ chunks: Uint8Array[], chunksPerSide: number, models: string[],
  *   report: { terrain: string, kind: string, placed: number, per100m2: number,
  *   target: number[] }[] }} Encoded prop records per chunk, plus a density report.
  */
 export function placeProps(input) {
-  const { classified, catalog, config, weights, heights, blocked, landmarks, bridges } = input
+  const {
+    classified, catalog, config, weights, heights, blocked, cleared, bridges, stands,
+  } = input
   const { size, terrainIds, tileCounts } = classified
   const vpt = config.verticesPerTile
   const n = size * vpt
@@ -75,12 +82,6 @@ export function placeProps(input) {
 
     return Math.atan(Math.hypot(hx, hy) / (2 * step)) * 180 / Math.PI
   }
-
-  const nearLandmark = (/** @type {number} */ px, /** @type {number} */ py) =>
-    landmarks.some((landmark) => Math.hypot(
-      nearestWrappedDelta(px, landmark.x, size),
-      nearestWrappedDelta(py, landmark.y, size),
-    ) < landmark.footprintTiles / 2 + 0.35)
 
   const trodden = weights.vertexWeights[terrainIds.indexOf('road')]
 
@@ -119,7 +120,10 @@ export function placeProps(input) {
             const chance = rng()
             const local = bilinearWrapped(weight, n, px * vpt, py * vpt)
 
-            if (chance >= smoothstep(0.5 - falloff, 0.5 + falloff, local)) {
+            const kept = smoothstep(0.5 - falloff, 0.5 + falloff, local)
+              * stands(prop.stand, px, py)
+
+            if (chance >= kept) {
               continue
             }
 
@@ -147,7 +151,7 @@ export function placeProps(input) {
 
             const tileKey = wrapIndex(Math.floor(py), size) * size + wrapIndex(Math.floor(px), size)
 
-            if (bridgeKeys.has(tileKey) || nearLandmark(px, py)) {
+            if (bridgeKeys.has(tileKey) || cleared(px, py)) {
               continue
             }
 

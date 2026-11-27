@@ -47,6 +47,9 @@ const ODD_FRAMES = [
   [0.5, 10, 20, 'grass', 1, 1],
 ]
 
+/** The chance, each frame, that the viewer is handed over a whole map or two away. */
+const HANDED_OVER = 0.04
+
 /** @type {import('../fixture-source.mjs').FixtureSource} */
 export default {
   module: 'renderer/wildlife/insect-swarm.js',
@@ -57,6 +60,11 @@ export default {
     const ts = world.manifest.tileSizeMeters
     const groundAt = (/** @type {number} */ x, /** @type {number} */ z) =>
       sampler.heightAt(x / ts, z / ts) * ts
+    // The made-up world's own size, 240 m, which the swarm's square of 32 m does not
+    // divide: the square is fitted to it.
+    const MAP = Object.freeze({
+      width: world.manifest.widthTiles * ts, depth: world.manifest.heightTiles * ts,
+    })
 
     /**
      * Plays frames to a swarm over the made-up world's ground.
@@ -70,7 +78,7 @@ export default {
      *   butterflies and not out.
      */
     const play = (frames, every) => {
-      const swarm = createInsectSwarm()
+      const swarm = createInsectSwarm(MAP)
       const recorded = []
       let fireflies = 0
       let butterflies = 0
@@ -89,7 +97,7 @@ export default {
       })
 
       return {
-        args: /** @type {unknown[]} */ (encodeValue([frames, every])),
+        args: /** @type {unknown[]} */ (encodeValue([frames, every, [MAP.width, MAP.depth]])),
         result: encodeValue(recorded),
         fireflies,
         butterflies,
@@ -117,6 +125,13 @@ export default {
 
         x += between(random, -1, 3)
         z += between(random, -3, 1)
+
+        // Now and then the same place is handed over a whole map or two away, as a place
+        // that has been wrapped is: the insects are where they were.
+        if (random() < HANDED_OVER) {
+          x += [-1, 1, 2][Math.floor(random() * 3)] * MAP.width
+          z += [1, -2, 0][Math.floor(random() * 3)] * MAP.depth
+        }
         terrain = random() < 0.04 ? ['grass', 'road', 'snow', ''][Math.floor(random() * 4)] : terrain
         day = random() < 0.05 ? DAYLIGHT[Math.floor(random() * 10)] : day
         calm = random() < 0.05 ? [0, 0.4, 1, 1][Math.floor(random() * 4)] : calm

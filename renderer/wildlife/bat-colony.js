@@ -4,7 +4,7 @@
 // flits round the avatar. `bats.js` draws them. Imports nothing from the page, so this
 // file loads under Node and the rule can be tested there.
 // `native/rules/src/wildlife/bats.rs` is the same rule in Rust.
-import { facing } from '../facing.js'
+import { facing, stepAcross } from '../facing.js'
 import { frameLength } from '../frame-step.js'
 
 /** How many bats hunt round the avatar. */
@@ -72,13 +72,15 @@ const WING_SWING = 0.9
  * Creates the bats that come out at dusk: small dark shapes that flit and jink a few
  * meters overhead, hunting the insects that rise in the evening air.
  *
+ * @param {{ width: number, depth: number }} map - How far the map runs before it repeats,
+ *   east and south, in meters.
  * @returns {(dt: number, x: number, y: number, z: number, out: number) => ShownBat[]} Call
  *   each frame with the frame time, a point in meters to hunt round (the avatar's head)
  *   and how much the bats are out, 0–1: nothing by day, everything in the dark. Gives
  *   every one of the `BAT_COUNT`, in a fixed order, as it now shows. A bat that is not out
  *   stays where it was last seen.
  */
-export function createBatColony() {
+export function createBatColony(map) {
   const bats = Array.from({ length: BAT_COUNT }, (_, index) => ({
     phase: index * PHASE_APART,
     turn: index * TURN_APART,
@@ -111,7 +113,9 @@ export function createBatColony() {
       const py = y + OVERHEAD + bat.radius * HIGHER + Math.sin(bat.phase * DIP_RHYTHM) * DIP
       const beat = Math.sin(bat.phase * WINGBEAT)
 
-      seen.heading = facing(px - seen.x, pz - seen.z)
+      seen.heading = facing(
+        stepAcross(px, seen.x, map.width), stepAcross(pz, seen.z, map.depth),
+      )
       seen.x = px
       seen.y = py
       seen.z = pz

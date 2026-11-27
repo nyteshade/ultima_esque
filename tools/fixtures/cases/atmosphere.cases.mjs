@@ -62,6 +62,7 @@ export default {
           lightDirection: new THREE.Vector3(),
           rig: /** @type {any} */ ({ camera: new THREE.PerspectiveCamera(), yaw: () => 0 }),
           onThunder: () => {},
+          map: { width: 5120, depth: 5120 },
         })
 
         for (let step = 0; step < kind; step++) {

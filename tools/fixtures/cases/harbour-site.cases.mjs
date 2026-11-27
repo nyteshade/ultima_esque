@@ -41,6 +41,15 @@ const FARTHEST_REACH = 6
 /** How near the farthest ring a shore must be found to count as on it, in tiles. */
 const ON_THE_RING = 1e-9
 
+/**
+ * Footprints of a port, in tiles across its front and from front to back: a town's and a
+ * village's true ones (`metadata/site-footprints.json`) and one with no depth, which
+ * covers no ground. Each is faced every way a gate can look, and one way it cannot
+ * (taken as it lies unturned).
+ */
+const FOOTPRINTS = [[12.38, 10.38], [7, 6], [7, 0]]
+const GROUND_FACINGS = ['south', 'east', 'north', 'west', 'south-east']
+
 /** @type {import('../fixture-source.mjs').FixtureSource} */
 export default {
   module: 'renderer/harbour-site.js',
@@ -85,6 +94,37 @@ export default {
           'a pier longer in tiles moors where Meridian\'s does not': [
             5, (shore, [size, kind, x, y]) => shore !== null && size === TILE_SIZES[1]
               && harbourShore(manifest, sampler, { kind: kind.slice(4), x, y }) === null],
+        }),
+        // A port at true scale: the shore is looked for from the edge of its footprint,
+        // so the pier is built outside the walls.
+        harbourShoreOfFootprint: covering('harbourShoreOfFootprint', table(
+          (widthTiles, depthTiles, facing, x, y) => harbourShore(
+            manifest, sampler, { kind: 'town', x, y, widthTiles, depthTiles, facing },
+          ),
+          cross(cross(FOOTPRINTS, GROUND_FACINGS), places.filter((_, index) => index % 3 === 0))
+            .map(([[footprint, facing], place]) => [
+              .../** @type {number[]} */ (footprint), facing,
+              .../** @type {number[]} */ (place),
+            ]),
+        ), {
+          'the sea is too far': [100, (shore) => shore === null],
+          'a pier is built': [100, (shore) => shore !== null],
+          'the pier is outside the footprint': [
+            100, (shore, [widthTiles, depthTiles, facing, x, y]) => {
+              if (shore === null || depthTiles === 0) {
+                return false
+              }
+
+              const sideways = facing === 'str:east' || facing === 'str:west'
+              const halfX = (sideways ? depthTiles : widthTiles) / 2
+              const halfY = (sideways ? widthTiles : depthTiles) / 2
+
+              return Math.abs(shore.x - x) > halfX + 1 || Math.abs(shore.y - y) > halfY + 1
+            }],
+          'a port that covers no ground finds the shore where a one-tile port does': [
+            20, (shore, [, depthTiles, , x, y]) => shore !== null && depthTiles === 0
+              && JSON.stringify(shore)
+                === JSON.stringify(harbourShore(manifest, sampler, { kind: 'town', x, y }))],
         }),
         lighthouseSite: covering('lighthouseSite', table(
           (tileSizeMeters, seaLevel, kind, x, y) =>

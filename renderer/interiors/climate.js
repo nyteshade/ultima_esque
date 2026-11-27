@@ -43,8 +43,21 @@ const BY_TERRAIN = /** @type {Record<string, Climate>} */ ({
  * the roads and fields a settlement makes for itself.
  */
 const NO_SAY = new Set([
-  'water', 'deep_water', 'shallows', 'river', 'road', 'bridge', 'farmland',
+  'water', 'deep_water', 'shallows', 'river', 'road', 'bridge', 'farmland', 'yard',
 ])
+
+/**
+ * A settlement's own ground, which is looked past: it says where the settlement is, not
+ * what country it is in.
+ */
+const OWN_GROUND = 'yard'
+
+/**
+ * How many times as far out the look goes along one line before giving up, when what it
+ * finds is the settlement's own ground: three, which from the ring's 3 tiles is 9, past
+ * the wall of the largest place there is (a citadel, 6.9 tiles from middle to wall).
+ */
+const MOST_LOOKS = 3
 
 /**
  * How settlements are built in each climate. Temperate country has none listed here,
@@ -133,5 +146,13 @@ const RING = [[3, 0], [-3, 0], [0, 3], [0, -3], [2.5, 2.5], [-2.5, -2.5], [2.5, 
  *   not list.
  */
 export function climateAround(manifest, sampler, x, y) {
-  return climateOf(RING.map(([dx, dy]) => terrainIdAt(manifest, sampler, x + dx, y + dy)))
+  return climateOf(RING.map(([dx, dy]) => {
+    let terrain = OWN_GROUND
+
+    for (let look = 1; look <= MOST_LOOKS && terrain === OWN_GROUND; look++) {
+      terrain = terrainIdAt(manifest, sampler, x + dx * look, y + dy * look)
+    }
+
+    return terrain
+  }))
 }

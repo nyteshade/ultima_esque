@@ -63,16 +63,16 @@ export function createOutdoorLife(world, sampler, scene, collision, sea) {
   const mapMeters = { width: widthTiles * ts, depth: heightTiles * ts }
   const groundMeters = (/** @type {number} */ x, /** @type {number} */ z) =>
     sampler.heightAt(x / ts, z / ts) * ts
-  const fish = createFish()
+  const fish = createFish(mapMeters)
   const herds = createHerds(world, sampler, scene)
   const rabbits = createRabbits(world, sampler, scene, collision.blocked)
-  const bats = createBats(scene)
+  const bats = createBats(scene, mapMeters)
   const travellers = createTravellers(world, sampler, scene, collision.groundAt)
   // What there is to stand on: the ground, or a bridge's deck or a floe of sea ice.
   const footingMeters = (/** @type {number} */ x, /** @type {number} */ z) =>
     collision.groundAt(x / ts, z / ts) * ts
   const footprints = createFootprints(scene, footingMeters, mapMeters)
-  const insects = createInsects(scene, groundMeters)
+  const insects = createInsects(scene, groundMeters, mapMeters)
   const bubbles = createBubbles(scene, seaLevel * ts, sea, mapMeters)
   const dust = createDustPuffs(scene, groundMeters, mapMeters)
   const leaves = createFallingLeaves(scene, groundMeters, mapMeters)

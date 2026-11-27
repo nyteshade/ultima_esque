@@ -300,7 +300,10 @@ test('every waystone of Meridian can be arrived at from every side', async (cont
     Array.from({ length: 16 }, (_, index) => `Waystone ${index + 1}`))
 
   rings.stones.forEach((stone, index) => {
-    assert.equal(nearestGate(manifest, rings, stone.x + 512, stone.y - 1024).stone, index)
+    // A whole map east and two whole maps north is the same stone.
+    assert.equal(nearestGate(
+      manifest, rings, stone.x + manifest.widthTiles, stone.y - 2 * manifest.heightTiles,
+    ).stone, index)
 
     for (let side = 0; side < 32; side++) {
       const heading = side / 32 * Math.PI * 2
@@ -316,6 +319,8 @@ test('every waystone of Meridian can be arrived at from every side', async (cont
     }
   })
 
-  // Reported, not required: how many of the 512 arrivals had to be moved off the first spot.
-  context.diagnostic(`${moved} of 512 arrivals were moved off the first spot`)
+  // Reported, not required: how many arrivals had to be moved off the first spot.
+  context.diagnostic(
+    `${moved} of ${rings.stones.length * 32} arrivals were moved off the first spot`,
+  )
 })
