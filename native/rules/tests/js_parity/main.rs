@@ -39,6 +39,8 @@ mod day_clock;
 #[cfg(test)]
 mod daylight;
 #[cfg(test)]
+mod flash_light;
+#[cfg(test)]
 mod grass;
 #[cfg(test)]
 mod ground_color;
