@@ -31,11 +31,10 @@ use crate::lights::RoomLights;
 use crate::main_display::main_display_millihertz;
 use crate::options::Options;
 use crate::standpoint::Standpoint;
-use crate::weather::{ChimneySmoke, WeatherRun, weather_ahead, weather_frame};
+use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun, weather_ahead, weather_frame};
 
 /// Size of the picture when `--size` is not given, in pixels: the native resolution of the
-/// display this is built on (M3 Max MacBook Pro), which is the resolution the plan's
-/// 120 frames a second is asked at.
+/// display this is built on (M3 Max MacBook Pro), the resolution the plan's 120 fps asks.
 const DEFAULT_SIZE: (u32, u32) = (3456, 2234);
 
 /// Nanoseconds in a millisecond, for a GPU pass time in the frame log.
@@ -108,6 +107,7 @@ pub fn offscreen_bench(
   let mut movers = MoverTurns::new(land.clone());
   let mut gates = GateSight::new(&world, land.clone());
   let mut smoke = ChimneySmoke::new(land.clone());
+  let mut hearths = HearthSmoke::new(land.clone());
   let mut lights = RoomLights::new(land.clone());
   let mut scene = new_scene(&gpu, &world, target.shape(), &options.land, land)?;
   life.add_models(&gpu, &mut scene)?;
@@ -168,7 +168,7 @@ pub fn offscreen_bench(
         aspect,
         0.0,
         &mut weather,
-        &mut smoke,
+        (&mut smoke, &mut hearths),
       )?;
       lights.step(
         &frame.camera,
@@ -187,7 +187,7 @@ pub fn offscreen_bench(
           camera: &frame.camera,
           air: &air,
           water: &frame.water.drawn(weather.surface()),
-          weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
+          weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene(hearths.puffs())),
           figure: frame.figure.as_ref(),
           life: life.living(),
           loose: &loose,
@@ -249,7 +249,7 @@ pub fn offscreen_bench(
       aspect,
       FIXED_STEP_SECONDS,
       &mut weather,
-      &mut smoke,
+      (&mut smoke, &mut hearths),
     )?;
     steps.end("weather");
     lights.step(
@@ -280,7 +280,7 @@ pub fn offscreen_bench(
         camera: &frame.camera,
         air: &air,
         water: &frame.water.drawn(weather.surface()),
-        weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene()),
+        weather: &weather.scene(&air, &frame.camera, manifest, smoke.scene(hearths.puffs())),
         figure: frame.figure.as_ref(),
         life: life.living(),
         loose: &loose,

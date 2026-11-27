@@ -64,8 +64,9 @@ impl SmokeRenderer {
     }
   }
 
-  /// Sends the puffs of `smoke` to the GPU, each at its copy nearest `camera` on a map
-  /// `map_meters` wide and deep; none when the smoke gives no shade.
+  /// Sends the puffs of `smoke`, the chimneys' and the hearths' alike, to the GPU, each at
+  /// its copy nearest `camera` on a map `map_meters` wide and deep; none when the smoke
+  /// gives no shade.
   pub(super) fn prepare(
     &mut self,
     gpu: &Gpu,
@@ -74,7 +75,7 @@ impl SmokeRenderer {
     map_meters: (f64, f64),
   ) {
     let puffs = if smoke.opacity > 0.0 {
-      PuffInstance::shown(smoke.puffs, camera, map_meters)
+      PuffInstance::shown(smoke.puffs.iter().chain(smoke.hearths), camera, map_meters)
     } else {
       Vec::new()
     };

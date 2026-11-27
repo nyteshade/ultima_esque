@@ -15,7 +15,7 @@ use crate::hud::GameHud;
 use crate::land::{Land, MoverTurns, new_scene};
 use crate::lights::RoomLights;
 use crate::options::Options;
-use crate::weather::{ChimneySmoke, WeatherRun};
+use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun};
 
 /// Title-bar text of the window.
 const WINDOW_TITLE: &str = "Overland";
@@ -40,6 +40,8 @@ pub(super) struct WindowSession {
   pub(super) weather: Option<WeatherRun>,
   /// The smoke of the chimneys near the camera.
   pub(super) smoke: ChimneySmoke,
+  /// The smoke of the fires inside the rooms near the camera.
+  pub(super) hearths: HearthSmoke,
   /// The lamps and the rooms near the camera.
   pub(super) lights: RoomLights,
   /// The text on screen: the readout, the help line and the steadiness.
@@ -108,6 +110,7 @@ impl WindowSession {
     )?;
     let movers = MoverTurns::new(land.clone());
     let smoke = ChimneySmoke::new(land.clone());
+    let hearths = HearthSmoke::new(land.clone());
     let lights = RoomLights::new(land.clone());
     let gates = GateSight::new(&world, land.clone());
     let mut scene = new_scene(&gpu, &world, surface.shape(), &options.land, land)?;
@@ -132,6 +135,7 @@ impl WindowSession {
       timer,
       weather: None,
       smoke,
+      hearths,
       lights,
       hud,
       render_scale,

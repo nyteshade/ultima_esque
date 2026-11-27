@@ -6,6 +6,7 @@ use rules::daylight::Daylight;
 use world::World;
 
 use super::chimney_smoke::ChimneySmoke;
+use super::hearth_smoke::HearthSmoke;
 use super::weather_run::WeatherRun;
 use crate::bench::BenchFrame;
 use crate::game_error::GameError;
@@ -15,9 +16,9 @@ use crate::standpoint::Standpoint;
 /// Moves the weather of a run on by a frame of `dt` seconds and gives the light and the
 /// haze the frame is drawn under: works out where `view` is seen from (in a picture
 /// `aspect` wide over its height), steps `weather` there under `clock`'s daylight, lights
-/// the frame by it (`outdoors`), and sends `smoke` up from the chimneys within the view's
-/// reach. What the frame then draws of the weather is `weather.scene` with
-/// `smoke.scene()`.
+/// the frame by it (`outdoors`), and sends the chimneys' smoke up within the view's reach
+/// and the hearths' up from the fires inside the rooms near the camera. What the frame then
+/// draws of the weather is `weather.scene` with `smoke.scene(hearths.puffs())`.
 ///
 /// This is the one place the window, a screenshot and a bench step their weather, so the
 /// same options give the same weather in each.
@@ -33,7 +34,7 @@ pub fn weather_frame(
   aspect: f64,
   dt: f64,
   weather: &mut WeatherRun,
-  smoke: &mut ChimneySmoke,
+  (smoke, hearths): (&mut ChimneySmoke, &mut HearthSmoke),
 ) -> Result<SceneAir, GameError> {
   let manifest = &world.manifest;
   let tile = manifest.tile_size_meters;
@@ -64,6 +65,15 @@ pub fn weather_frame(
     weather.seconds,
     air.wind,
     clock.hour,
+  )?;
+  hearths.step(
+    camera,
+    (
+      f64::from(manifest.width_tiles) * tile,
+      f64::from(manifest.height_tiles) * tile,
+    ),
+    weather.seconds,
+    air.wind,
   )?;
 
   Ok(air)
