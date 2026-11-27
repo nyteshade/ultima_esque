@@ -39,6 +39,8 @@ mod day_clock;
 #[cfg(test)]
 mod daylight;
 #[cfg(test)]
+mod dry_ground;
+#[cfg(test)]
 mod grass;
 #[cfg(test)]
 mod ground_color;
@@ -67,6 +69,8 @@ mod noise_textures;
 #[cfg(test)]
 mod people;
 #[cfg(test)]
+mod place_side;
+#[cfg(test)]
 mod refusals;
 #[cfg(test)]
 mod ripple_rings;
@@ -94,6 +98,8 @@ mod walk_world;
 mod water_surface;
 #[cfg(test)]
 mod weather;
+#[cfg(test)]
+mod weather_outlook;
 #[cfg(test)]
 mod wet_ground;
 #[cfg(test)]
