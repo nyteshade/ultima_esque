@@ -400,9 +400,9 @@ the camera is within the tolerance; all eight end on the same tile.
 geometry, with no GPU in it (it depends on `world` and `rules` only). Every model is built at
 true scale (metres; a tile is ten) at four levels of detail, near, middle, far and a stand-in
 for the horizon, and `models::catalog` lists each with its triangle count per level
-(`cargo run -p models --example preview -- --catalog` prints it). It holds the thirty prop
-models of the world file, seventy-six pieces of furniture, the landmarks and yard things,
-and twenty kinds of building, each drawn up as
+(`cargo run -p models --example preview -- --catalog` prints it). It holds
+the thirty prop models of the world file, seventy-six pieces of furniture,
+the landmarks and yard things, and twenty kinds of building, each drawn up as
 one `BuildingPlan` from which its fabric, its contents, its collision outlines and the floor a
 walker can stand on are all generated: the rooms are the outline less the walls, a window is
 one hole seen from both sides, and every door is a leaf cut to its doorway. Villages, towns,
