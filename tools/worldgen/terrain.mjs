@@ -1,11 +1,15 @@
 // @ts-check
 
-import { fbm } from '../../shared/noise.mjs'
+import { fbm, smoothstep } from '../../shared/noise.mjs'
 import { mulberry32 } from '../../shared/rng.mjs'
 import { wrapIndex } from '../../shared/wrap.mjs'
 import { buildClimate } from './climate.mjs'
 import { buildElevation } from './continents.mjs'
+import { layLakes } from './lakes.mjs'
 import { groundCount, groundCycles, layoutCycles } from './map-scale.mjs'
+import { placePasses } from './passes.mjs'
+import { rangeField } from './range-field.mjs'
+import { placeRanges } from './ranges.mjs'
 import { TILE } from './tiles.mjs'
 
 /**
@@ -25,31 +29,48 @@ const LOWLAND_SHARE = 0.18
 const TOP_SHARE = 0.995
 
 /**
- * Where the high country lies: massifs, a feature of the layout, three cycles across the
- * map (so on a 10 km map a massif is a kilometre or two across, wide enough to rise a few
- * hundred meters at slopes that can be walked), and the land's own height above the sea,
- * so the hills stand inland. Each with its weight in how upland a tile is.
+ * Hill country away from the ranges: rolling downs on the highest of the land, by a
+ * noise of the layout three cycles across the map (on Meridian a patch of hills a
+ * kilometre or two across), this share of all the land; and, in the heart of it (the
+ * upper half of its noise), tors, crags that break out on the tops of the downs as on
+ * Dartmoor. How high hill country rises is how wide it is (`tools/relief/relief.mjs`),
+ * so it stays low and rolling.
  */
-const MASSIFS = Object.freeze({ weight: 0.85, cycles: 3, octaves: 4 })
-const INLAND_WEIGHT = 0.15
+const HILL_COUNTRY = Object.freeze({ share: 0.06, cycles: 3, octaves: 4, torsFrom: 0.5 })
 
 /**
- * The ridges and valleys that break a massif up: ground at its real size, about 500 m
- * from ridge to ridge. Crags stand on the ridges; between them the hills run on through
- * as passes.
+ * How hill country fades out toward a range, in the range's half-widths beyond its foot:
+ * from none at the first figure out to its full share at the second, so no hill country
+ * runs into the neck of a pass and fills it, nor joins a range's foot as a shapeless
+ * swell, and its edge there is the noise's own, not a line drawn round the range.
+ */
+const HILL_COUNTRY_OFF_RANGES = Object.freeze({ none: 0.5, full: 1.5 })
+
+/**
+ * The ridges and valleys that break a range's crest up: ground at its real size, about
+ * 500 m from ridge to ridge. Crags stand on the ridges; between them the hills run on.
  */
 const RIDGES = Object.freeze({ cycles: 10, octaves: 4 })
 
 /**
- * The share of the land that is upland, hills and crags together; the share of the
- * upland that is crags, which are blocked and so kept to the spines of the ranges: the
- * highest ridges of every massif, not the whole top of the highest; and how far into the
- * upland a crag may begin, as a share of the way from the upland's edge to its top, so
- * the foothills stay hills.
+ * Crags: the bare rock of a range's high crest, and the tors of the hill country. They
+ * stand where a tile lies at least this share of the way from a range's foot to its
+ * crest, or in the heart of the hill country (`HILL_COUNTRY`); where no pass's neck
+ * holds the hills narrower than this share of the farthest it cuts them back
+ * (`range-field.mjs`), so no crag stands on or beside a col; and on the highest ridges
+ * there, as many as make this share of all the upland, as the old massifs had.
  */
-const UPLAND_SHARE = 0.26
-const CRAGS_OF_UPLAND = 0.25
-const CRAGS_FROM = 0.1
+const CRAGS_FROM = 0.45
+const CRAGS_NOT_UNDER_WIDTH = 0.8
+const CRAGS_OF_UPLAND = 0.22
+
+/**
+ * How much a range raises the land under it, at its crest, against a continent's own
+ * lift of 1.25 (`continents.mjs`): mountains are land, so the coast keeps to a range's
+ * foot instead of cutting through it, and the low strip along the shore, where no hill
+ * rises, does not take a bite out of it.
+ */
+const RANGE_LIFT = 0.35
 
 /**
  * How upland each kind of high ground is, for the climate: 1 for crags, a little under
@@ -126,19 +147,47 @@ function biomeFor(warmth, moisture) {
 
 /**
  * Paints the base terrain of a wrapping map: continents and islands from
- * `buildElevation`, ridges and emberfields from tileable noise, and a biome for every
- * other land tile from the climate.
+ * `buildElevation`, the mountain ranges and their passes from `ranges.mjs` with crags on
+ * their crests, hill country, emberfields, and a biome for every other land tile from
+ * the climate.
  *
  * @param {number} size - Map width and height, in tiles.
  * @param {number} seed - Generator seed.
- * @returns {Uint8Array} Row-major tile numbers.
+ * @returns {{ grid: Uint8Array, ranges: import('./ranges.mjs').Range[] }
+ *   & import('./rivers.mjs').LandFall} Row-major tile numbers; the ranges and their
+ *   passes, which the roads cross; and the lie of the land and how wet each tile is,
+ *   which the rivers follow.
  */
 export function paintTerrain(size, seed) {
   const count = size * size
-  const elevation = buildElevation(size, seed)
-  const massif = new Float32Array(count)
+  const { elevation, lie, plan } = buildElevation(size, seed)
+  const ranges = placeRanges(plan, size, seed)
+
+  layLakes(elevation, plan, size, plan.continents.map((_, continent) =>
+    /** @type {import('./ranges.mjs').Range} */ (
+      ranges.find((range) => range.continent === continent)).side))
+
+  const all = Array.from({ length: count }, (_, i) => i)
+  // A first look at the land, the ranges laid but not yet pinched, to find where the
+  // way over each pass is land off the shore.
+  const unpinched = rangeField(ranges, size, seed)
+  const lifted = Float32Array.from(elevation, (e, i) =>
+    e + RANGE_LIFT * Math.max(0, unpinched.height[i]))
+  const firstShore = quantile(lifted, all, SHALLOW_SHARE)
+  const firstLowLand = quantile(lifted, all.filter((i) => lifted[i] >= firstShore), LOWLAND_SHARE)
+
+  placePasses(ranges, size, seed,
+    { land: (i) => lifted[i] >= firstShore, hilly: (i) => lifted[i] > firstLowLand })
+
+  const range = rangeField(ranges, size, seed)
+
+  for (let i = 0; i < count; i++) {
+    elevation[i] += RANGE_LIFT * Math.max(0, range.height[i])
+  }
+
+  const hillCountry = new Float32Array(count)
   const ridge = new Float32Array(count)
-  const massifCycles = layoutCycles(MASSIFS.cycles)
+  const hillCycles = layoutCycles(HILL_COUNTRY.cycles)
   const ridgeCycles = groundCycles(RIDGES.cycles, size)
 
   for (let y = 0; y < size; y++) {
@@ -146,37 +195,32 @@ export function paintTerrain(size, seed) {
       const u = x / size
       const v = y / size
 
-      massif[y * size + x] = 0.5 + 0.5 * fbm(u, v, massifCycles, MASSIFS.octaves, seed + 1000)
+      hillCountry[y * size + x] = 0.5
+        + 0.5 * fbm(u, v, hillCycles, HILL_COUNTRY.octaves, seed + 1000)
       ridge[y * size + x] = 1 - Math.abs(fbm(u, v, ridgeCycles, RIDGES.octaves, seed + 1100))
     }
   }
 
-  const all = Array.from({ length: count }, (_, i) => i)
   const deepLimit = quantile(elevation, all, DEEP_SHARE)
   const waterLimit = quantile(elevation, all, WATER_SHARE)
   const shallowLimit = quantile(elevation, all, SHALLOW_SHARE)
   const land = all.filter((i) => elevation[i] >= shallowLimit)
   const lowLand = quantile(elevation, land, LOWLAND_SHARE)
   const highLand = quantile(elevation, land, TOP_SHARE)
-  // How upland each tile of land is: its massif, and how far it stands above the shore.
-  const upland = new Float32Array(count)
-
-  for (const i of land) {
-    const inland = Math.min(1,
-      Math.max(0, (elevation[i] - shallowLimit) / (highLand - shallowLimit)))
-
-    upland[i] = MASSIFS.weight * massif[i] + INLAND_WEIGHT * inland
-  }
-
-  const hillLimit = quantile(upland, land, 1 - UPLAND_SHARE)
-  const top = quantile(upland, land, TOP_SHARE)
-  const isHill = (/** @type {number} */ i) => elevation[i] > lowLand && upland[i] >= hillLimit
-  const cragFloor = hillLimit + (top - hillLimit) * CRAGS_FROM
-  const uplands = land.filter((i) => isHill(i) && upland[i] >= cragFloor)
-  const ridgeLimit = quantile(ridge, uplands,
-    1 - Math.min(1, CRAGS_OF_UPLAND * land.filter(isHill).length / Math.max(1, uplands.length)))
-  const isCrag = (/** @type {number} */ i) =>
-    isHill(i) && upland[i] >= cragFloor && ridge[i] >= ridgeLimit
+  // The hill noise, faded out toward the ranges.
+  const rolling = Float32Array.from(hillCountry, (hill, i) => hill
+    * smoothstep(-HILL_COUNTRY_OFF_RANGES.none, -HILL_COUNTRY_OFF_RANGES.full, range.near[i]))
+  const downsFrom = quantile(rolling, land, 1 - HILL_COUNTRY.share)
+  const downs = (/** @type {number} */ i) => rolling[i] >= downsFrom
+  const torsFrom = downsFrom + (1 - downsFrom) * HILL_COUNTRY.torsFrom
+  const isHill = (/** @type {number} */ i) => elevation[i] > lowLand
+    && (range.height[i] > 0 || downs(i))
+  const crest = (/** @type {number} */ i) => isHill(i) && range.width[i] >= CRAGS_NOT_UNDER_WIDTH
+    && (range.height[i] >= CRAGS_FROM || (downs(i) && rolling[i] >= torsFrom))
+  const crests = land.filter(crest)
+  const ridgeLimit = quantile(ridge, crests,
+    1 - Math.min(1, CRAGS_OF_UPLAND * land.filter(isHill).length / Math.max(1, crests.length)))
+  const isCrag = (/** @type {number} */ i) => crest(i) && ridge[i] >= ridgeLimit
   const isLand = new Uint8Array(count)
   const altitude = new Float32Array(count)
 
@@ -221,7 +265,7 @@ export function paintTerrain(size, seed) {
 
   paintEmberfields(grid, size, seed)
 
-  return grid
+  return { grid, lie, moisture, ranges }
 }
 
 /**

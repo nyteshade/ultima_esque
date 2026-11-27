@@ -4,6 +4,7 @@ import { fbm } from '../../shared/noise.mjs'
 import { nearestWrappedDelta, wrapIndex } from '../../shared/wrap.mjs'
 import { reliefField } from '../relief/relief.mjs'
 import { landmasses } from './landmasses.mjs'
+import { PASS_NECK_TILES } from './passes.mjs'
 import { groundCycles } from './map-scale.mjs'
 import { TILE, isWater } from './tiles.mjs'
 
@@ -11,10 +12,29 @@ import { TILE, isWater } from './tiles.mjs'
 const LINKED = new Set(['town', 'village', 'castle', 'citadel'])
 
 /**
- * Farthest apart two settlements can be and still be joined by a road of their own, in
- * meters: 4 km, an hour's walk. Two farther apart are joined through the ones between.
+ * Farthest apart two settlements can be and still be joined as neighbours by a road of
+ * their own, in meters: 4 km, an hour's walk. Two farther apart are joined through the
+ * ones between, or, where there are none between, by the shortest link that joins their
+ * landmass's settlements into one.
  */
 const REACH_METERS = 4000
+
+/**
+ * How far from a pass a settlement may stand and still be joined over it, in meters:
+ * 3 km, under an hour's walk from the col. A pass is the way over its range, and the
+ * nearest settlement on either side within reach is joined over it, as the old roads
+ * crossed the hills by their passes.
+ */
+const OVER_A_PASS_METERS = 3000
+
+/**
+ * How near a pass, in tiles, each half of the road over it keeps to its own side of the
+ * range: two and a half times the neck's half-width (`PASS_NECK_TILES`), out past the
+ * foot of the hills either side, so the road climbs to the col from one side and goes
+ * down the other, and does not come back down the way it went up to join a road round
+ * the range's end.
+ */
+const OWN_SIDE_TILES = 2.5 * PASS_NECK_TILES
 
 /** How many of its nearest neighbours each settlement is joined to, where it can be. */
 const NEIGHBOURS = 2
@@ -33,9 +53,13 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
 
 /**
  * How hard each kind of ground is to build a road across, against a step over meadow.
- * Ground not listed can't be: water, and the crags. A road over the hills is dear, and
- * dearer for every meter it climbs or falls (`CLIMB`), so it keeps to the valleys and
- * crosses a range at its lowest pass.
+ * Ground not listed can't be: water, and the crags. The hills' ground is rough grass
+ * and stone, a little harder than heath; what makes a road over the hills dear is how
+ * far it climbs and falls, which `CLIMB` counts, and is not counted twice here. So a road
+ * keeps to the valleys, and crosses a range at its lowest pass where the pass is shorter
+ * than the way round. A river is crossed on a bridge, which costs as much to build and
+ * keep as a quarter of a kilometre of road, so a road goes some way round sooner than
+ * cross a river, and does not cross and cross again a river that winds beside it.
  */
 const COST = new Map([
   [TILE.ROAD, 0.35],
@@ -49,19 +73,23 @@ const COST = new Map([
   [TILE.WOODLAND, 2.2],
   [TILE.TAIGA, 2.4],
   [TILE.SNOWFIELD, 2.6],
-  [TILE.DOWNS, 2.5],
+  [TILE.DOWNS, 1.3],
   [TILE.JUNGLE, 3.5],
   [TILE.FEN, 4],
-  [TILE.RIVER, 7],
+  [TILE.RIVER, 25],
 ])
 
 /**
  * What a road pays for each tile of height it climbs or falls, in steps over meadow:
- * ten. A tile's height is ten of its widths' worth of road on the flat, so a road takes
- * a way ten times as long sooner than one that climbs at 1 in 1; at 1 in 10, about the
- * steepest a laden cart takes, the climb doubles a step's cost.
+ * five and a half, as long as a road on the flat five and a half times the height. By
+ * Naismith's rule a walker takes as long over a meter of climb as over 8.3 m of flat
+ * (an hour to 600 m of climb against an hour to 5 km), and by Langmuir's on a steep
+ * descent as long again over a meter of fall as over 2.8 m of flat (ten minutes to
+ * 300 m). A road is travelled both ways, so each meter it rises or falls costs about
+ * (8.3 + 2.8) / 2 of flat road. At 1 in 10, about the steepest a laden cart takes, the
+ * climb adds half again to a step's cost.
  */
-const CLIMB = 10
+const CLIMB = 5.5
 
 /**
  * How much rougher than meadow the ground is: a factor from the first figure less the
@@ -89,9 +117,12 @@ const ROUGH = Object.freeze({ mean: 1.3, spread: 1.1, cycles: 37, octaves: 3 })
  * @param {number} from - Index of the starting tile.
  * @param {(i: number) => boolean} goal - True for a tile the road may end at.
  * @param {number} mostCost - The dearest route looked for.
+ * @param {(i: number) => boolean} [keptOff] - True for a tile this road may not cross.
+ * @param {(i: number, cost: number) => void} [reached] - Told the cheapest cost to each
+ *   tile the search reaches, as it is settled.
  * @returns {number[] | null} Tile indices from start to goal, or `null` if there is none.
  */
-function route(ground, from, goal, mostCost) {
+function route(ground, from, goal, mostCost, keptOff = () => false, reached = () => {}) {
   const { grid, size, rough, relief, built, best, cameFrom } = ground
   /** @type {number[]} */
   const touched = [from]
@@ -112,6 +143,8 @@ function route(ground, from, goal, mostCost) {
         continue
       }
 
+      reached(here, best[here])
+
       if (here !== from && goal(here)) {
         found = here
         break
@@ -124,7 +157,7 @@ function route(ground, from, goal, mostCost) {
         const next = wrapIndex(y + dy, size) * size + wrapIndex(x + dx, size)
         const cost = goal(next) ? 1 : COST.get(grid[next])
 
-        if (cost === undefined || built[next] === 1) {
+        if (cost === undefined || built[next] === 1 || keptOff(next)) {
           continue
         }
 
@@ -167,8 +200,9 @@ function route(ground, from, goal, mostCost) {
  * the gate looks, and goes round every site's footprint. Roads prefer open ground, skirt
  * forest and fen, cross the hills at their passes, wander with the lie of the land
  * instead of running dead straight, and follow one another once they meet, so they
- * merge into a network instead of running side by side. Where a road has to cross a
- * river it does so on a bridge.
+ * merge into a network instead of running side by side. Every pass with settlements on
+ * both sides of its range within reach carries a road over it, between the nearest on
+ * each side. Where a road has to cross a river it does so on a bridge.
  *
  * @param {Uint8Array} grid - Row-major tile numbers, changed in place.
  * @param {number} size - Map width and height, in tiles.
@@ -176,9 +210,11 @@ function route(ground, from, goal, mostCost) {
  * @param {Uint8Array} built - 1 for every tile under a footprint.
  * @param {number} seed - Generator seed.
  * @param {number} tileMeters - Side of a tile, in meters.
+ * @param {{ x: number, y: number, across: { x: number, y: number } }[]} passes - Each
+ *   pass's middle, in tiles, and the way over it (`ranges.mjs`).
  * @returns {number} How many road tiles were laid.
  */
-export function layRoads(grid, size, sites, built, seed, tileMeters) {
+export function layRoads(grid, size, sites, built, seed, tileMeters, passes) {
   const linked = sites.filter((site) => LINKED.has(site.place.kind) && site.gateTile)
   const gate = (/** @type {import('./siting.mjs').Site} */ site) => {
     const [x, y] = /** @type {number[]} */ (site.gateTile)
@@ -238,12 +274,14 @@ export function layRoads(grid, size, sites, built, seed, tileMeters) {
     }
   }
 
-  // The links wanted: each settlement's nearest neighbours on its landmass, and the
-  // shortest links that join every landmass's settlements into one (Kruskal's way).
+  // The links wanted: each settlement's nearest neighbours on its landmass within reach,
+  // and the shortest links, however long, that join every landmass's settlements into
+  // one (Kruskal's way).
   const pairs = linked.flatMap((a, i) => linked.slice(i + 1)
-    .filter((b) => sameLand(a, b) && apart(a, b) * tileMeters <= REACH_METERS)
+    .filter((b) => sameLand(a, b))
     .map((b) => ({ a, b, distance: apart(a, b) })))
     .sort((p, q) => p.distance - q.distance)
+  const inReach = pairs.filter((pair) => pair.distance * tileMeters <= REACH_METERS)
   const group = new Map(linked.map((site) => [site, site]))
   const root = (/** @type {import('./siting.mjs').Site} */ site) => {
     let at = site
@@ -254,7 +292,7 @@ export function layRoads(grid, size, sites, built, seed, tileMeters) {
 
     return at
   }
-  const nearest = new Set(linked.flatMap((site) => pairs
+  const nearest = new Set(linked.flatMap((site) => inReach
     .filter((pair) => pair.a === site || pair.b === site)
     .slice(0, NEIGHBOURS)))
   const wanted = pairs.filter((pair) => nearest.has(pair) || root(pair.a) !== root(pair.b)
@@ -267,6 +305,66 @@ export function layRoads(grid, size, sites, built, seed, tileMeters) {
 
     if (path) {
       pave(path)
+    }
+  }
+
+  for (const pass of passes) {
+    const col = wrapIndex(Math.round(pass.y), size) * size + wrapIndex(Math.round(pass.x), size)
+    /** A tile's offset from the col: across the crest, and its distance. */
+    const fromCol = (/** @type {number} */ i) => {
+      const x = nearestWrappedDelta(i % size, col % size, size)
+      const y = nearestWrappedDelta(Math.floor(i / size), Math.floor(col / size), size)
+
+      return { across: x * pass.across.x + y * pass.across.y, apart: Math.hypot(x, y) }
+    }
+    const nearestOn = (/** @type {number} */ side) => linked
+      .filter((site) => label[gate(site)] === label[col]
+        && fromCol(gate(site)).apart * tileMeters <= OVER_A_PASS_METERS
+        && Math.sign(fromCol(gate(site)).across) === side)
+      .sort((a, b) => fromCol(gate(a)).apart - fromCol(gate(b)).apart)[0]
+    const near = nearestOn(-1)
+    const beyond = nearestOn(1)
+    // Which side of the range a tile near the col lies on: -1, 1, or 0 farther off than
+    // `OWN_SIDE_TILES`, where either side may be crossed.
+    const sideOf = (/** @type {number} */ i) =>
+      (fromCol(i).apart > OWN_SIDE_TILES ? 0 : Math.sign(fromCol(i).across))
+    // The road crosses the crest at the tile of the neck that makes the whole way
+    // cheapest: the cost from each side to every tile on the crest line in the neck is
+    // found, and the two halves are laid to the cheapest.
+    const onCrest = (/** @type {number} */ i) => Math.abs(fromCol(i).across) < 1
+      && fromCol(i).apart <= PASS_NECK_TILES && COST.has(grid[i])
+    const costsFrom = (/** @type {number} */ start, /** @type {number} */ side) => {
+      /** @type {Map<number, number>} */
+      const costs = new Map()
+
+      route(ground, start, () => false, fromCol(start).apart * MOST_DETOUR,
+        (i) => sideOf(i) === -side, (i, cost) => {
+          if (onCrest(i)) {
+            costs.set(i, cost)
+          }
+        })
+
+      return costs
+    }
+
+    if (near && beyond) {
+      const fromNear = costsFrom(gate(near), -1)
+      const fromBeyond = costsFrom(gate(beyond), 1)
+      const top = [...fromNear.keys()].filter((i) => fromBeyond.has(i)).sort((a, b) =>
+        /** @type {number} */ (fromNear.get(a)) + /** @type {number} */ (fromBeyond.get(a))
+        - /** @type {number} */ (fromNear.get(b)) - /** @type {number} */ (fromBeyond.get(b))
+        || a - b)[0]
+
+      if (top !== undefined) {
+        for (const [start, side] of [[gate(near), -1], [gate(beyond), 1]]) {
+          const half = route(ground, start, (i) => i === top, fromCol(start).apart * MOST_DETOUR,
+            (i) => sideOf(i) === -side)
+
+          if (half) {
+            pave(half)
+          }
+        }
+      }
     }
   }
 

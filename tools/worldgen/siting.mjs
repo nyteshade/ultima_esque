@@ -7,7 +7,7 @@ import { landmasses } from './landmasses.mjs'
 import { makePlaceNames } from './names.mjs'
 import { FELLED, halves, rectGap, settlementGround, tileSpan } from './site-ground.mjs'
 import {
-  BY_ITS_KEEP, CITADELS, leastApart, M2_PER_KM2, SETTLEMENTS_PER_KM2,
+  BY_ITS_KEEP, CITADELS, leastApart, M2_PER_KM2, SETTLED_LAND_LEAST_KM2, SETTLEMENTS_PER_KM2,
 } from './spacing.mjs'
 import { TILE, isWater } from './tiles.mjs'
 
@@ -75,10 +75,11 @@ const FELLED_ROUND = 1
 
 /**
  * Sites the walled settlements of a map: the citadel on the largest landmass, then the
- * towns, the keeps, a village beside each keep, and the other villages, each where its
- * whole footprint lies on open ground clear of water, hills and crags as
- * `ground-rules.mjs` asks, its gate looks onto ground a road can be laid on, and every
- * other settlement stands as far off as `spacing.mjs` says. Where several sites would
+ * towns, the keeps, a village beside each keep, and the other villages, each on land
+ * enough to feed it (`SETTLED_LAND_LEAST_KM2`), where its whole footprint lies on open
+ * ground clear of water, hills and crags as `ground-rules.mjs` asks, its gate looks onto
+ * ground a road can be laid on, and every other settlement stands as far off as
+ * `spacing.mjs` says. Where several sites would
  * do, a weighted draw prefers the likelier: a port or a river town, a village by water,
  * a keep by the hills.
  *
@@ -108,7 +109,11 @@ export function siteSettlements(grid, size, rng, rules, used) {
   const toRiver = distanceTo((i) => grid[i] === TILE.RIVER, size, LOOK_REACH)
   const toWater = distanceTo((i) => grid[i] === TILE.RIVER || isWater(grid[i]), size, LOOK_REACH)
   const toHills = distanceTo((i) => grid[i] === TILE.DOWNS, size, LOOK_REACH)
-  const { label, largest } = landmasses(grid, size)
+  const { label, largest, sizes } = landmasses(grid, size)
+  const tileKm2 = tileMeters * tileMeters / M2_PER_KM2
+  /** True for a tile on land enough to feed a settlement. */
+  const habitable = (/** @type {number} */ i) =>
+    label[i] >= 0 && sizes[label[i]] * tileKm2 >= SETTLED_LAND_LEAST_KM2
   /** @type {Placed[]} */
   const placed = []
 
@@ -150,7 +155,7 @@ export function siteSettlements(grid, size, rng, rules, used) {
       for (let x = 0; x < size; x++) {
         const i = y * size + x
 
-        if (allowed(i) && ways.some((way) => ground.fits({ x, y, ...way }))) {
+        if (allowed(i) && habitable(i) && ways.some((way) => ground.fits({ x, y, ...way }))) {
           // Weighted choice without replacement: the larger key goes first.
           found.push({ i, key: rng() ** (1 / weight(kind, i)) })
         }

@@ -1,5 +1,6 @@
 // @ts-check
 
+import { gaussianBlurWrapped } from '../../shared/grid.mjs'
 import { fbm, smoothstep } from '../../shared/noise.mjs'
 import { distanceTo } from '../worldgen/distance-to.mjs'
 
@@ -10,16 +11,19 @@ import { distanceTo } from '../worldgen/distance-to.mjs'
 // rivers run at sea level and the settlements stand, is left as it is. Worldgen leads
 // roads over the passes by it and the precompute step raises the ground by it. Heights
 // and lengths are in tiles, as every height of the world is, so the land keeps its shape
-// if the size of a tile changes; at Meridian's 10 m a tile the figures below are 360 m
-// and 800 m.
+// if the size of a tile changes; at Meridian's 10 m a tile the figures below are 300 m,
+// 450 m and 40 m.
 
 /**
  * How high the heart of a massif rises above the plain, in tiles: 30, 300 m. Crags add
  * their own height and their ridged rock on top of it (`metadata/terrain-catalog.json`),
  * so the highest peaks stand at about 400 m, below the cloud deck at 520 m
- * (`CLOUD_HEIGHT` in `renderer/weather/cloud-look.js`). A massif here is a kilometre or
- * so across, on landmasses of two or three: the hill country of islands of that size,
- * St Kilda's Hirta (430 m, 3 km across) or the Faroes, stands as high, steep-sided.
+ * (`CLOUD_HEIGHT` in `renderer/weather/cloud-look.js`). A range here is about a
+ * kilometre across and three or four long, on continents of 5 to 7 km
+ * (`tools/worldgen/ranges.mjs`): the Malvern Hills, a ridge a kilometre or two across and
+ * 13 km long, stand about 375 m above the Severn's plain, and the island hills of that
+ * width, St Kilda's Hirta (430 m, 3 km across), as high. A range so narrow rising higher
+ * would have flanks steeper than can be walked (`RELIEF_RISE_TILES`).
  */
 export const RELIEF_PEAK_TILES = 30
 
@@ -45,6 +49,19 @@ export const RELIEF_ROLL = Object.freeze({
 })
 
 /**
+ * How far the top of a ridge is rounded, in tiles: a bell of this width (its standard
+ * deviation), 40 m. Height by distance from the plain alone would crease the middle of
+ * every ridge into a knife edge, where the distance turns from rising to falling, and a
+ * pass's narrow neck worst of all: its col would be a blade the road could not climb over.
+ * So the distance a tile's height is taken from is the lesser of its own and its
+ * neighbours' mean, weighted by this bell: along a ridge's crest and across a col the
+ * mean is the less, and the top rounds over some tens of meters into a crown or a saddle;
+ * on a flank and at the foot of the hills the distance rises evenly or from nothing, the
+ * mean is no less, and the ground is as it was, level with the plain at the foot.
+ */
+export const RELIEF_ROUNDING_TILES = 4
+
+/**
  * How high the upland's own relief stands at a distance into it.
  *
  * @param {number} inward - Distance from the nearest plain, in tiles; 0 on the plain.
@@ -52,6 +69,22 @@ export const RELIEF_ROLL = Object.freeze({
  */
 export function reliefAt(inward) {
   return RELIEF_PEAK_TILES * smoothstep(0, RELIEF_RISE_TILES, inward)
+}
+
+/**
+ * How much the upland's height rolls at a tile: the factor its relief is multiplied by,
+ * from `1 - RELIEF_ROLL.share` to `1 + RELIEF_ROLL.share`.
+ *
+ * @param {number} x - Tile column, from 0.
+ * @param {number} y - Tile row, from 0.
+ * @param {number} size - Map width and height, in tiles.
+ * @returns {number} The factor.
+ */
+export function reliefRoll(x, y, size) {
+  const cycles = Math.max(1, Math.round(size / RELIEF_ROLL.wavelengthTiles))
+
+  return 1 + RELIEF_ROLL.share
+    * fbm(x / size, y / size, cycles, RELIEF_ROLL.octaves, RELIEF_ROLL.seed)
 }
 
 /**
@@ -72,14 +105,12 @@ export function reliefField(upland, follows, size) {
     (i) => upland(i) || follows(i),
   )
 
-  const cycles = Math.max(1, Math.round(size / RELIEF_ROLL.wavelengthTiles))
+  const within = Float32Array.from(inward, (distance) => Math.min(distance, RELIEF_RISE_TILES))
+  const rounded = gaussianBlurWrapped(within, size, RELIEF_ROUNDING_TILES)
 
-  return Float32Array.from(inward, (distance, i) => {
+  return Float32Array.from(within, (distance, i) => {
     const x = i % size
-    const y = (i - x) / size
-    const roll = 1 + RELIEF_ROLL.share
-      * fbm(x / size, y / size, cycles, RELIEF_ROLL.octaves, RELIEF_ROLL.seed)
 
-    return reliefAt(Math.min(distance, RELIEF_RISE_TILES)) * roll
+    return reliefAt(Math.min(distance, rounded[i])) * reliefRoll(x, (i - x) / size, size)
   })
 }

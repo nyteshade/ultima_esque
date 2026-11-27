@@ -50,6 +50,11 @@ export function buildTileHeights(classified, catalog, config) {
     max[i] = own ? own.max : (spec.max ?? Infinity)
   }
 
+  // Each tile's own base before any relief is added: a road takes the mean of its
+  // neighbours' bases from here, so the relief is added to it once, its own, and not
+  // again with the relief of the neighbours the loop below has already raised.
+  const own = Float32Array.from(base)
+
   for (let i = 0; i < base.length; i++) {
     if (follows(i)) {
       const x = i % size
@@ -62,7 +67,7 @@ export function buildTileHeights(classified, catalog, config) {
           const j = wrapIndex(y + dy, size) * size + wrapIndex(x + dx, size)
 
           if (!follows(j)) {
-            sum += base[j]
+            sum += own[j]
             count++
           }
         }

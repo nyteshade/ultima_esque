@@ -25,6 +25,16 @@ export const M2_PER_KM2 = 1e6
  */
 export const SETTLEMENTS_PER_KM2 = Object.freeze({ town: 0.25, village: 0.375, castle: 0.125 })
 
+/**
+ * The least land a settlement stands on, in square kilometres: half of one, fifty
+ * hectares. A settlement lives off the land round it, its fields, commons and woods (a
+ * medieval village worked a few square kilometres; this map gives it a few hectares of
+ * infield, `farms.mjs`), and has its waystone out beyond its fields (`STONE_OFF_WALLS`):
+ * an islet of a few hectares holds neither, as Lindisfarne (4 km²) and Sark (5 km²) hold
+ * a village and a rock in the sea does not.
+ */
+export const SETTLED_LAND_LEAST_KM2 = 0.5
+
 /** The citadel, of which there is one whatever the size of the land. */
 export const CITADELS = 1
 

@@ -32,10 +32,12 @@ const EVEN_CHANCE = 0.5
  * Each stone stands on open ground within a few minutes' walk of a road, off the road
  * and out of every settlement's fields (`spacing.mjs`). They are chosen as a traveller
  * would want them: first, again and again, a stone for the settlement farthest from any
- * stone, the nearest place to it that a stone can stand, until every settlement has one
- * within a quarter of an hour's walk; then the rest where the land is farthest from any
- * stone. The stones are then paired, each with its nearest, and the two of a pair go to
- * different rings, so each ring of eight is spread over the map as the sixteen are.
+ * stone, at the place within a quarter of an hour's walk of it that serves the most
+ * settlements still unserved (or, where none is that near, the nearest place a stone can
+ * stand), until every settlement has one within a quarter of an hour's walk; then the
+ * rest where the land is farthest from any stone. The stones are then paired, each with
+ * its nearest, and the two of a pair go to different rings, so each ring of eight is
+ * spread over the map as the sixteen are.
  *
  * @param {Uint8Array} grid - Row-major tile numbers.
  * @param {number} size - Map width and height, in tiles.
@@ -122,6 +124,36 @@ export function siteWaystones(grid, size, rng, rules, sites, built) {
   // First the settlements, the one worst served first, until each has a stone near it or
   // no stone can come nearer it.
   const unserved = settlements.map((site) => [site.place.x, site.place.y])
+  /**
+   * @param {number[]} point - The settlement worst served.
+   * @returns {number[] | undefined} Where a stone serves it and, of the places that do,
+   *   the one that serves the most settlements not yet served; the nearer of two that
+   *   serve as many. Where no place serves it, the nearest place to it a stone can stand.
+   */
+  const bestCandidate = (point) => {
+    const waiting = unserved.filter((other) => nearestStone(other) > STONE_SERVES)
+    let best
+    let bestServes = 0
+    let bestDistance = Infinity
+
+    for (const candidate of candidates) {
+      const distance = apart(candidate, point)
+
+      if (distance > STONE_SERVES || nearestStone(candidate) < STONES_APART) {
+        continue
+      }
+
+      const serves = waiting.filter((other) => apart(candidate, other) <= STONE_SERVES).length
+
+      if (serves > bestServes || (serves === bestServes && distance < bestDistance)) {
+        best = candidate
+        bestServes = serves
+        bestDistance = distance
+      }
+    }
+
+    return best ?? nearestCandidate(point)
+  }
 
   while (stones.length < WAYSTONES) {
     const worst = unserved
@@ -133,7 +165,7 @@ export function siteWaystones(grid, size, rng, rules, sites, built) {
       break
     }
 
-    const stone = nearestCandidate(worst.point)
+    const stone = bestCandidate(worst.point)
 
     unserved.splice(unserved.indexOf(worst.point), 1)
 

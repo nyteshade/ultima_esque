@@ -18,6 +18,14 @@ const MARK = Object.freeze({
   shrine: TILE.SHRINE, cave: TILE.CAVE, ruins: TILE.RUINS, menhir: TILE.MENHIR,
 })
 
+/**
+ * How much likelier a cave is where the hills break into crags (a crag on a corner of
+ * its tile) than on any other hillside: caves open in the hills, most often under the
+ * crags, as in limestone country, and sometimes in a plain hillside, as the Mendip caves
+ * open in rolling downland. A weight in a weighted draw, against 1.
+ */
+const CAVE_UNDER_CRAGS = 6
+
 /** Ground nothing is set on: the roads, the fields and the water. */
 const KEPT_CLEAR = new Set([TILE.ROAD, TILE.BRIDGE, TILE.FARMLAND, TILE.RIVER])
 
@@ -35,8 +43,9 @@ export function loneHalf(footprint, tileMeters) {
 
 /**
  * Sets the lone landmarks on a map whose settlements, fields and roads are laid: shrines
- * on open ground, caves where the hills break into crags, ruins on the heath and menhirs
- * on open ground, as many as `spacing.mjs` gives the land, each out of every
+ * on open ground, caves in the hills, most often where they break into crags, ruins on
+ * open ground (the keeps, chapels and farms they were stood wherever people lived) and
+ * menhirs on open ground, as many as `spacing.mjs` gives the land, each out of every
  * settlement's fields, within a few minutes' walk of a road, and the only one of its
  * kind round about.
  *
@@ -59,14 +68,22 @@ export function siteLoneLandmarks(grid, size, rng, rules, used, settlements, bui
   const landAround = (/** @type {number} */ x, /** @type {number} */ y) =>
     isWalkableLand(at(x - 1, y)) && isWalkableLand(at(x + 1, y))
     && isWalkableLand(at(x, y - 1)) && isWalkableLand(at(x, y + 1))
+  const underCrags = (/** @type {number} */ x, /** @type {number} */ y) =>
+    [at(x - 1, y - 1), at(x + 1, y - 1), at(x - 1, y + 1), at(x + 1, y + 1)]
+      .includes(TILE.CRAGS)
   /** @type {Record<string, (x: number, y: number) => boolean>} */
   const grounds = {
     shrine: (x, y) => OPEN_GROUND.has(at(x, y)) && landAround(x, y),
-    cave: (x, y) => at(x, y) === TILE.DOWNS && landAround(x, y)
-      && [at(x - 1, y - 1), at(x + 1, y - 1), at(x - 1, y + 1), at(x + 1, y + 1)]
-        .includes(TILE.CRAGS),
-    ruins: (x, y) => at(x, y) === TILE.HEATH && landAround(x, y),
+    cave: (x, y) => at(x, y) === TILE.DOWNS && landAround(x, y),
+    ruins: (x, y) => OPEN_GROUND.has(at(x, y)) && landAround(x, y),
     menhir: (x, y) => OPEN_GROUND.has(at(x, y)) && landAround(x, y),
+  }
+  /** @type {Record<string, (x: number, y: number) => number>} */
+  const weights = {
+    shrine: () => 1,
+    cave: (x, y) => (underCrags(x, y) ? CAVE_UNDER_CRAGS : 1),
+    ruins: () => 1,
+    menhir: () => 1,
   }
   const land = grid.reduce((sum, tile) => sum + (isWater(tile) ? 0 : 1), 0)
   const landKm2 = land * tileMeters * tileMeters / M2_PER_KM2
@@ -87,12 +104,13 @@ export function siteLoneLandmarks(grid, size, rng, rules, used, settlements, bui
 
         if (road <= LONE_FROM_ROAD && road >= LONE_OFF_ROAD + half * tileMeters
           && grounds[kind](x, y)) {
-          candidates.push({ x, y, key: rng() })
+          // Weighted choice without replacement: the larger key goes first.
+          candidates.push({ x, y, key: rng() ** (1 / weights[kind](x, y)) })
         }
       }
     }
 
-    candidates.sort((a, b) => a.key - b.key)
+    candidates.sort((a, b) => b.key - a.key)
 
     for (const { x, y } of candidates) {
       if (placed.filter((other) => other.kind === kind).length >= wanted) {

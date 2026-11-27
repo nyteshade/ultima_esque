@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { footprintOf, loadFootprints } from '../sites/footprints.mjs'
 import { surveyor } from './sites.mjs'
 import { ploughFields } from './farms.mjs'
+import { waysOver } from './passes.mjs'
 import { carveRivers } from './rivers.mjs'
 import { layRoads } from './roads.mjs'
 import { paintTerrain } from './terrain.mjs'
@@ -67,18 +68,19 @@ export const MERIDIAN_SEED = 20261124
  */
 export function generateWorldMap(seed = MERIDIAN_SEED, size = readConfig().mapTiles) {
   const rules = siteRules()
-  const grid = paintTerrain(size, seed)
+  const { grid, lie, moisture, ranges } = paintTerrain(size, seed)
   const survey = surveyor(grid, size, seed, rules)
 
   // The straits are bridged before the rivers are carved, so a strait's filled bank never
   // closes the mouth of a river.
   survey.bridge()
-  carveRivers(grid, size, seed, rules.tileMeters)
+  carveRivers(grid, size, seed, rules.tileMeters, { lie, moisture })
 
   const settled = survey.settle()
 
   ploughFields(grid, size, settled.sites, settled.built, seed)
-  layRoads(grid, size, settled.sites, settled.built, seed, rules.tileMeters)
+  layRoads(grid, size, settled.sites, settled.built, seed, rules.tileMeters,
+    waysOver(ranges, size))
 
   const { places, gates } = survey.finish(settled)
 

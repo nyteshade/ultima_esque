@@ -127,8 +127,47 @@ a Fina milestone, and a line in the README.
 - GPU-driven culling and indirect draws for props and grass.
 - Chunk building on worker threads; no frame over budget while streaming.
 - Temporal anti-aliasing and render-scale with upscaling.
-- Rivers that climb above sea level (needs a per-place water level in the world file).
+- Rivers that climb above sea level (needs a per-place water level in the world file;
+  the plan is below).
 - glTF loading, so Blender-made models can replace the generated ones.
+
+#### Rivers that climb above sea level
+
+Today every river is a channel cut to the sea's level: its water is the sea's surface
+carried inland, and the hills are let down to it, so a river in the hills runs in a slot
+at sea level with the valley sides rising from its banks. To let a river climb, every
+river and lake tile needs a water height of its own.
+
+**What the world file carries.** A water grid beside `heights.f32`: one `f32` per tile,
+not per vertex, since water lies level across a tile and steps between tiles. It is
+listed in the manifest's files with its size and hash like the others (`water.f32`,
+4 MiB at 1024 tiles a side) and holds the height of the water's surface, in tiles, on
+every river and lake tile, and a marker for "no inland water" everywhere else; the sea
+keeps `seaLevel`. A per-place water level in the tile table would not do: the level
+belongs to the course of a river, which only the survey knows.
+
+**How rivers step down.** The survey already knows each river's course: every tile
+drains to the next (`tools/worldgen/drainage.mjs`). A tile's water is the ground there
+less the channel's depth (`channels.mjs`), and it never rises downstream: walked up from
+the mouth, each tile's water is at least the one below it. Where the ground falls faster
+than the river can follow, the level drops at one tile edge, a fall; a drop of a few
+meters spread over several tiles is rapids. A lake takes one level, its outlet's lip.
+
+**What reads it.** The water surface draws a river at its own height instead of at
+`seaLevel`; the swimmer floats and dives against it; foam and spray gather at falls and
+rapids by the size of the drop; the soundscape adds a fall's roar and a rapid's rush by
+the same measure; collision lets the avatar swim up to the water's height; the channel
+cut digs the bed below the river's own water, not below the sea; and the wet banks of
+the ground colour follow it. Each of these has a JS and Rust twin, so the fixtures gain
+cases for the water sampler at a fall's edge and a lake's lip, and the scripted walks
+gain one up a river bank.
+
+**What the survey does differently.** The relief is no longer let down to the rivers to
+sea level. A river in the hills runs in a valley whose floor rises with it, the hills'
+relief measured from the valley floor, so today's gorges become valleys and springs can
+rise high in the hills, not only at their feet. The test that a river never climbs
+(`tests/worldgen-land.test.mjs`) becomes a test on the water grid: downstream, the water
+never rises.
 
 ### 10. Toward Unreal
 - An exporter from the world file to what Unreal imports: a 16-bit heightmap, a layer

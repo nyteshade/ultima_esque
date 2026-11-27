@@ -2,10 +2,11 @@
 
 // How the generator's features scale with the size of the map. A feature is either part
 // of the map's layout, which grows with the map (continents, the long bends of a coast,
-// mountain massifs, the wander of the climate's belts), or a feature of the ground at
-// its real size, which keeps its size in tiles and of which a larger map holds more
-// (the roughness of a shore, islets, a rough patch of ground). Every noise and count in
-// `tools/worldgen` says which it is by the helper it goes through.
+// mountain ranges, the wander of the climate's belts), or a feature of the ground at its
+// real size, which keeps its size in tiles and of which a larger map holds more (the
+// roughness of a shore, islets, the neck of a pass, a river's meanders). Every noise,
+// length and count in `tools/worldgen` says which it is by the helper it goes through or,
+// for a ground feature given in tiles, by its comment.
 
 /**
  * The side of the map, in tiles, that the generator's proportions were first set on:
