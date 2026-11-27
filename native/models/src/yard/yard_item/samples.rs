@@ -1,10 +1,11 @@
 //! One of each yard thing, for the catalog and for sweeps.
 
+use super::super::hedge_growth::HedgeGrowth;
 use super::yard_item::YardItem;
 
 impl YardItem {
   /// One of each at a usual size, for lists and sweeps.
-  pub const SAMPLES: [Self; 59] = [
+  pub const SAMPLES: [Self; 63] = [
     Self::Well,
     Self::Fountain,
     Self::Stall {
@@ -16,6 +17,29 @@ impl YardItem {
     Self::Hedge {
       width: 14.0,
       depth: 1.2,
+      growth: HedgeGrowth::Clipped,
+    },
+    // A field's hedgerow, one tile long, as the rule lays it: plain, with a gap, with a
+    // tall hawthorn and with a tree.
+    Self::Hedge {
+      width: 10.0,
+      depth: 1.3,
+      growth: HedgeGrowth::Grown { stretch: 0 },
+    },
+    Self::Hedge {
+      width: 10.0,
+      depth: 1.3,
+      growth: HedgeGrowth::Grown { stretch: 2 },
+    },
+    Self::Hedge {
+      width: 10.0,
+      depth: 1.3,
+      growth: HedgeGrowth::Grown { stretch: 6 },
+    },
+    Self::Hedge {
+      width: 10.0,
+      depth: 1.3,
+      growth: HedgeGrowth::Grown { stretch: 4 },
     },
     Self::Paving {
       width: 9.0,

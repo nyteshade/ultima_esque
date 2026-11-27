@@ -1,5 +1,7 @@
 //! The plain name of each yard thing.
 
+use super::super::hedge_growth::HedgeGrowth;
+use super::super::hedgerow::hedgerow_name;
 use super::yard_item::YardItem;
 
 impl YardItem {
@@ -13,7 +15,14 @@ impl YardItem {
       Self::Cart => "cart",
       Self::Lamp => "lamp",
       Self::Fence { .. } => "fence",
-      Self::Hedge { .. } => "hedge",
+      Self::Hedge {
+        growth: HedgeGrowth::Clipped,
+        ..
+      } => "hedge",
+      Self::Hedge {
+        growth: HedgeGrowth::Grown { stretch },
+        ..
+      } => hedgerow_name(*stretch),
       Self::Paving { .. } => "paving",
       Self::Plot { .. } => "plot",
       Self::Washing { .. } => "washing",

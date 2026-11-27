@@ -58,7 +58,7 @@ impl Modelled for Piece {
       Self::Altar => hall::altar(kit_ref),
       Self::Rack => hall::rack(kit_ref),
       Self::Brazier => hall::brazier(kit_ref),
-      Self::Sconce { lit } => hall::sconce(kit_ref, self, lit),
+      Self::Sconce { lit } => hall::sconce(kit_ref, lit),
       Self::Banner { color } => hall::banner(kit_ref, self, color),
       Self::Tomb => hall::tomb(kit_ref),
       Self::Bones => hall::bones(kit_ref, self),

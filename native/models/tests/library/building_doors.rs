@@ -2,8 +2,8 @@
 //! inward, and a walker passes every door while nothing wider than the way through does.
 
 use models::{
-  Collider, ColliderShape, DOOR_CLEARANCE, DOOR_FRAME, DOOR_STOP, DOOR_THRESHOLD, DOOR_UNDERCUT,
-  Detail, Fill, Lod, Motion, Vec3, WALKER_RADIUS,
+  Collider, ColliderShape, DOOR_CLEARANCE, DOOR_FRAME, DOOR_HINGE_BEHIND, DOOR_STOP,
+  DOOR_THRESHOLD, DOOR_UNDERCUT, Detail, Fill, Lod, Motion, Vec3, WALKER_RADIUS,
 };
 
 use crate::building_fit::local;
@@ -59,7 +59,10 @@ fn every_door_leaf_lies_within_its_doorway_with_the_stated_clearance() {
       for part in &fabric.moving {
         let pivot = local(&frame, part.pivot);
 
-        if pivot.x.abs() > opening.width / 2.0 || pivot.z.abs() > 1e-6 || pivot.y.abs() > 1e-6 {
+        if pivot.x.abs() > opening.width / 2.0
+          || (pivot.z + DOOR_HINGE_BEHIND).abs() > 1e-6
+          || pivot.y.abs() > 1e-6
+        {
           continue;
         }
 
@@ -222,7 +225,10 @@ fn every_door_leaf_opens_into_the_building_and_both_leaves_of_a_pair_the_same_wa
         };
         let pivot = local(&frame, part.pivot);
 
-        if pivot.x.abs() > opening.width / 2.0 || pivot.z.abs() > 1e-6 || pivot.y.abs() > 1e-6 {
+        if pivot.x.abs() > opening.width / 2.0
+          || (pivot.z + DOOR_HINGE_BEHIND).abs() > 1e-6
+          || pivot.y.abs() > 1e-6
+        {
           continue;
         }
 
@@ -256,4 +262,75 @@ fn every_door_leaf_opens_into_the_building_and_both_leaves_of_a_pair_the_same_wa
   }
 
   assert!(leaves > 200, "only {leaves} leaves were opened");
+}
+
+/// How far a door frame stands into and out of the wall from the wall's middle, in
+/// metres: half of its 4-inch depth. Same value as `FRAME_DEPTH` in `door_mesh.rs`,
+/// halved.
+const FRAME_HALF_DEPTH: f64 = 0.05;
+
+#[test]
+fn an_open_leaf_stays_clear_of_its_frame_and_of_the_sides_of_its_doorway() {
+  let mut leaves = 0;
+
+  for (name, plan) in every_plan().into_iter().step_by(3) {
+    let joinery = plan.joinery(Detail::stock(Lod::Near));
+
+    for opening in &plan.openings {
+      let Fill::Door(_) = &opening.fill else {
+        continue;
+      };
+      let frame = plan
+        .opening_frame(opening)
+        .expect("a frame for every opening");
+      let (behind, ahead) = plan.opening_reach(opening);
+      let half = opening.width / 2.0;
+
+      for part in &joinery.moving {
+        let Motion::Door { swing } = part.motion else {
+          continue;
+        };
+        let pivot = local(&frame, part.pivot);
+
+        if pivot.x.abs() > half
+          || (pivot.z + DOOR_HINGE_BEHIND).abs() > 1e-6
+          || pivot.y.abs() > 1e-6
+        {
+          continue;
+        }
+
+        // Halfway open and wide open, every corner of the leaf keeps out of the frame's
+        // jambs and, while it is within the wall's thickness, inside the doorway's sides.
+        for turn in [swing / 2.0, swing] {
+          for vertex in &part.mesh.vertices {
+            let [x, y, z] = vertex.position.map(f64::from);
+            let opened = local(
+              &frame,
+              part.pivot + (Vec3::new(x, y, z) - part.pivot).turned_about(part.axis, turn),
+            );
+            let in_wall = opened.z > -behind && opened.z < ahead;
+
+            assert!(
+              !in_wall || opened.x.abs() <= half + 1e-4,
+              "{name}: a leaf of the door at {} opened {turn:.2} reaches {:.3} into the side \
+               of its doorway",
+              opening.along,
+              opened.x.abs() - half
+            );
+            assert!(
+              opened.z.abs() >= FRAME_HALF_DEPTH - 1e-4
+                || opened.x.abs() <= half - DOOR_FRAME + 1e-4,
+              "{name}: a leaf of the door at {} opened {turn:.2} cuts {:.3} into its frame",
+              opening.along,
+              opened.x.abs() - (half - DOOR_FRAME)
+            );
+          }
+        }
+
+        leaves += 1;
+      }
+    }
+  }
+
+  assert!(leaves > 300, "only {leaves} leaves were opened");
 }

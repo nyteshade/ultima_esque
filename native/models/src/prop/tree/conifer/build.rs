@@ -12,10 +12,12 @@ use crate::number::{narrow, nearest, real};
 use crate::prop::prop::Prop;
 use crate::prop::species::PropSpecies;
 use crate::prop::tree::broadleaf::{BARK_MOTTLE, BARK_SHADE};
-use crate::prop::tree::chance::between;
+use crate::prop::tree::chance::{any_bearing, between};
 use crate::prop::tree::fit::fit_height;
+use crate::prop::tree::leaf_tint::LeafTint;
 use crate::prop::tree::limb::Limb;
 use crate::prop::tree::palette::CONIFER_BARK;
+use crate::prop::tree::stance::Stance;
 use crate::prop::tree::timber::{Foot, Skin, add_bole, add_skin, add_stem, light_as_leaves};
 use crate::shape::lathe;
 
@@ -45,6 +47,27 @@ const BOUGH_GIRTH: (f64, f64) = (0.006, 0.004);
 /// Joints a bough is drawn with up close, and sides.
 const BOUGH_CUT: (usize, usize) = (5, 5);
 
+/// How much wider or narrower one tree spreads than its kind, as a share either way.
+const WIDEN: f64 = 0.08;
+
+/// Mixed into a tree's seed for the draws that set it apart from its neighbours. Any
+/// fixed number serves.
+const VARIETY_SALT: u32 = 0x7661_7279;
+
+/// How much fuller or sparer one tree's crown is than its kind's, as a share of the
+/// power its boughs shorten by: a fuller crown is broad-shouldered, a sparer one a
+/// narrow spire.
+const TAPER_VARIETY: f64 = 0.12;
+
+/// How high one tree's lowest living boughs are beside its kind's, the least and the
+/// most: a tree at a forest's edge keeps its skirt to the ground, one deep in the stand
+/// has shed its lower boughs to above a man's head.
+const SKIRT: (f64, f64) = (0.8, 2.0);
+
+/// The most a conifer's top stands off plumb, in metres for each metre of height: about
+/// a degree, as a tree on a slope or in the wind's way grows.
+const MOST_LEAN: f64 = 0.015;
+
 /// A conifer, or `None` for a prop that is not one.
 pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model> {
   let species = match prop.species {
@@ -54,11 +77,25 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     _ => return None,
   };
   let mut rng = Mulberry32::new(prop.seed());
+  let crown_radius = species.crown_radius * between(&mut rng, 1.0 - VARIETY, 1.0 + VARIETY);
+  let crown_foot = species.crown_foot * between(&mut rng, 1.0 - VARIETY, 1.0 + VARIETY);
+  let turn = between(&mut rng, 0.0, TAU);
+  // What sets one tree apart from its neighbours seen from above: how full or spare its
+  // crown is, how low its skirt of boughs comes, its needles' shade and its lean.
+  // Drawn from a generator of their own, so every other choice stays as it was.
+  let mut own = Mulberry32::new(prop.seed() ^ VARIETY_SALT);
+  let taper = species.taper * between(&mut own, 1.0 - TAPER_VARIETY, 1.0 + TAPER_VARIETY);
+  let skirt = between(&mut own, SKIRT.0, SKIRT.1);
+  let tint = LeafTint::drawn(&mut own);
+  let leaning = any_bearing(&mut own) * between(&mut own, 0.0, MOST_LEAN);
+  let widen = between(&mut own, 1.0 - WIDEN, 1.0 + WIDEN);
   let kind = Conifer {
-    crown_radius: species.crown_radius * between(&mut rng, 1.0 - VARIETY, 1.0 + VARIETY),
-    crown_foot: species.crown_foot * between(&mut rng, 1.0 - VARIETY, 1.0 + VARIETY),
+    crown_radius,
+    crown_foot: crown_foot * skirt,
+    taper,
+    needles: species.needles.map(|needle| tint.of(needle)),
     foot: Foot {
-      turn: between(&mut rng, 0.0, TAU),
+      turn,
       ..species.foot
     },
     ..species
@@ -188,6 +225,11 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
   model
     .colliders
     .push(Collider::round(0.0, 0.0, kind.trunk_radius, kind.height));
+  Stance {
+    lean: leaning,
+    widen,
+  }
+  .apply(&mut model);
   fit_height(&mut model, kind.height);
 
   Some(model)

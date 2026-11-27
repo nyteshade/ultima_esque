@@ -105,7 +105,7 @@ impl Kit {
 /// faces inside it, and a convex body's mean outline is a quarter of its surface. An
 /// uncut ball (a twenty-sided one) is a seventh too narrow, one cut a fortieth: a heap
 /// of coals or a cabbage would shrink where the levels change.
-fn ball_fullness(cuts: u32) -> f64 {
+pub(crate) fn ball_fullness(cuts: u32) -> f64 {
   let shape = ball(1.0, cuts);
   let surface: f64 = shape
     .triangles

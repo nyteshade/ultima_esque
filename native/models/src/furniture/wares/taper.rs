@@ -1,4 +1,4 @@
-//! A burning candle: the wax, its drips, the wick and the flame.
+//! A candle: the wax, its drips and the wick, and the light of its flame.
 
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading};
@@ -33,9 +33,9 @@ const WICK: f64 = 0.55;
 /// Thickness of the wick, as a share of its height.
 const WICK_THICKNESS: f64 = 0.25;
 
-/// Radius of the flame's belly, as a share of the candle's radius: a flame is a little
-/// narrower than the candle it burns on.
-const FLAME_RADIUS: f64 = 0.55;
+/// Width of the flame, as a share of the candle's radius: a flame is half as wide as
+/// the candle it burns on, about a centimetre on a church candle.
+const FLAME_WIDTH: f64 = 0.5;
 
 /// How much wider the candle is at its foot than at its top, where wax has pooled.
 const WAX_FOOT: f64 = 1.1;
@@ -45,9 +45,27 @@ pub(in crate::furniture) fn tallow() -> Paint {
   plain(TALLOW)
 }
 
+/// The light of a candle standing at `at`, `radius` metres thick and `height` tall,
+/// burning with a flame `flame` metres tall: marked at the foot of the flame, halfway up
+/// the wick, in `color` and of `power`. Marked at every level, whether or not the candle
+/// is drawn.
+pub(in crate::furniture) fn taper_light(
+  kit: &mut Kit,
+  (at, radius, height): (Vec3, f64, f64),
+  flame: f64,
+  (color, power): ([u8; 3], f64),
+) {
+  kit.light(
+    color,
+    power,
+    [radius * FLAME_WIDTH, flame],
+    at + Vec3::Y * (height + radius * WICK / 2.0),
+  );
+}
+
 /// A candle standing at `at`, `radius` metres thick and `height` tall, with runs of
-/// wax down it, burning with a flame `flame` metres tall (none if zero).
-pub(in crate::furniture) fn taper(kit: &mut Kit, at: Vec3, radius: f64, height: f64, flame: f64) {
+/// wax down it and its wick; its flame is the renderer's, at [`taper_light`].
+pub(in crate::furniture) fn taper(kit: &mut Kit, at: Vec3, radius: f64, height: f64) {
   let wax = tallow();
 
   kit.turned(
@@ -77,14 +95,6 @@ pub(in crate::furniture) fn taper(kit: &mut Kit, at: Vec3, radius: f64, height: 
       &iron(),
       [wick * WICK_THICKNESS, wick, wick * WICK_THICKNESS],
       at + Vec3::Y * height,
-    );
-  }
-
-  if flame > 0.0 {
-    kit.flame(
-      at + Vec3::Y * (height + radius * WICK / 2.0),
-      radius * FLAME_RADIUS,
-      flame,
     );
   }
 }

@@ -73,7 +73,17 @@ pub(in crate::furniture) fn forge_extent(height: f64) -> Extent {
 /// of coursed stone with a kerbed bed of charcoal glowing at its heart, a back wall
 /// blackened with soot, two piers and a tapering hood.
 pub(in crate::furniture) fn forge(kit: &mut Kit, piece: &Piece, height: f64) {
-  kit.light(LIGHT, LIGHT_POWER, Vec3::new(0.0, HEARTH + KERB * 2.0, 0.0));
+  // Low flames lick over the glowing heart of the heap, from its top.
+  kit.light(
+    LIGHT,
+    LIGHT_POWER,
+    [(WIDTH - KERB_WIDTH * 2.0) * GLOWING, FLAMES],
+    Vec3::new(
+      0.0,
+      HEARTH + KERB / 2.0 + COAL * HEAP,
+      (BACK - KERB_WIDTH) / 2.0,
+    ),
+  );
 
   if kit.is_stand_in() {
     kit.stand_in(piece, &stone());
@@ -182,6 +192,10 @@ pub(in crate::furniture) fn forge(kit: &mut Kit, piece: &Piece, height: f64) {
     );
   }
 }
+
+/// Height of the flames over a charcoal fire, in metres: short, a hand or two, since
+/// charcoal burns mostly as glowing coal.
+const FLAMES: f64 = 0.2;
 
 /// How much darker the wall behind the fire is than clean stone: years of soot.
 const SOOTED: f64 = 0.35;

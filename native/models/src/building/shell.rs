@@ -9,6 +9,7 @@ use super::building_plan::{BuildingPlan, FLOOR_RISE, NEWEL_RADIUS};
 use super::floors::{FLOOR_JOINT_TONE, FLOOR_MEAN_TONE};
 use super::footprint::Footprint;
 use super::masonry::JOINT_TONE;
+use super::materials::WallBuild;
 use super::shell_lattice::ShellCare;
 use super::wall_side::WallSide;
 
@@ -93,7 +94,15 @@ impl BuildingPlan {
       ShellPart::Outside => self.wall_paint_from_afar(detail, None),
       ShellPart::Plinth => made.plinth,
       ShellPart::Inside => made.plaster,
-      ShellPart::Reveal => made.dressing,
+      // The sides of an opening are what the wall is made of there: dressed stone in a
+      // stone or brick wall, the planks of a boarded one, the studs of a framed one,
+      // the render of a mud one.
+      ShellPart::Reveal => match made.build {
+        WallBuild::Stone | WallBuild::Brick => made.dressing,
+        WallBuild::Timber => made.plaster,
+        WallBuild::Framed => made.timber,
+        WallBuild::MudBrick => made.wall,
+      },
       ShellPart::GroundFloor if self.floors_are_laid(detail) => made.floor.toned(FLOOR_JOINT_TONE),
       ShellPart::GroundFloor => made.floor.toned(FLOOR_MEAN_TONE),
       ShellPart::Boards if self.floors_are_laid(detail) && !self.footprint.is_round() => {

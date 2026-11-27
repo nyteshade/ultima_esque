@@ -6,7 +6,6 @@ use crate::shape::lump;
 
 use super::super::kit::Kit;
 use super::super::palette::{iron, plain, wood_of};
-use super::super::piece::Piece;
 use super::super::piece_extent::{SCONCE_HEIGHT, SCONCE_REACH};
 
 /// Colour of the torch's light. Same value as in
@@ -55,19 +54,21 @@ const HEAD_RADIUS: f64 = 0.04;
 /// Sides of the round parts up close.
 const SIDES: usize = 8;
 
-/// Radius of the flame's belly, in metres. Same value as in sconce.js.
-const FLAME_RADIUS: f64 = 0.055;
+/// Width and height of the torch's flame, in metres: a pitch torch burns with a flame
+/// a little wider than its head and a hand and a half tall. (The flame cone in
+/// sconce.js was 0.11 wide.)
+const FLAME: [f64; 2] = [0.06, 0.18];
 
 /// A torch in an iron bracket, its plate against the wall to the north; `lit` gives it a
 /// flame and a light.
-pub(in crate::furniture) fn sconce(kit: &mut Kit, piece: &Piece, lit: bool) {
+pub(in crate::furniture) fn sconce(kit: &mut Kit, lit: bool) {
   let wall = -SCONCE_REACH / 2.0;
   let cup = Vec3::new(0.0, SCONCE_HEIGHT - ARM_DROP, wall + CUP_REACH);
   let head = cup + Vec3::Y * (CUP_HEIGHT + HAFT_LENGTH);
-  let top = piece.extent().height;
 
+  // The flame wraps the burning head and rises from its middle.
   if lit {
-    kit.light(LIGHT, LIGHT_POWER, Vec3::new(cup.x, top, cup.z));
+    kit.light(LIGHT, LIGHT_POWER, FLAME, head);
   }
 
   if kit.is_stand_in() {
@@ -128,10 +129,6 @@ pub(in crate::furniture) fn sconce(kit: &mut Kit, piece: &Piece, lit: bool) {
     &plain(PITCH),
     Shading::Round,
   );
-
-  if lit {
-    kit.flame(head, FLAME_RADIUS, top - head.y);
-  }
 }
 
 /// How lumpy the torch's wrapped head is, as a share of its radius.

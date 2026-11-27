@@ -7,7 +7,6 @@ mod chapel;
 mod craft;
 mod extent;
 mod fit;
-mod flame;
 mod form;
 mod hall;
 mod home;

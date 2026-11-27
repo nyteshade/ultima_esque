@@ -22,5 +22,6 @@ mod oak;
 mod pipe;
 mod scaffold;
 mod snag;
+mod variety;
 
 pub(super) use build::{BARK_MOTTLE, BARK_SHADE, build};

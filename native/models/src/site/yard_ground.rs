@@ -41,7 +41,7 @@ pub(super) fn yard_box(item: &YardItem) -> GroundBox {
     YardItem::Cart => (-1.13, 1.13, -1.2, 3.2),
     YardItem::Lamp => about(0.3, 0.23),
     YardItem::Fence { length } => (-length / 2.0, length / 2.0, -0.08, 0.09),
-    YardItem::Hedge { width, depth } => about(width / 2.0 + 0.03, depth / 2.0 + 0.03),
+    YardItem::Hedge { width, depth, .. } => about(width / 2.0 + 0.03, depth / 2.0 + 0.03),
     YardItem::Paving { width, depth, .. }
     | YardItem::Plot { width, depth }
     | YardItem::Pond { width, depth }
@@ -190,6 +190,7 @@ mod tests {
       YardItem::Hedge {
         width: 23.0,
         depth: 1.0,
+        growth: crate::yard::HedgeGrowth::Clipped,
       },
       YardItem::Plot {
         width: 3.1,

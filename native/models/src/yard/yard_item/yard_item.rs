@@ -1,5 +1,7 @@
 //! Every thing that stands in a yard.
 
+use super::super::hedge_growth::HedgeGrowth;
+
 /// One thing that stands in a street, a green or a castle yard, with the measures that
 /// vary, in metres. Colours are three sRGB bytes. Each is built with its middle over the
 /// origin, standing on y = 0, its front to the south.
@@ -23,12 +25,14 @@ pub enum YardItem {
     /// Its length.
     length: f64,
   },
-  /// A clipped hedge.
+  /// A hedge: clipped, or a field's hedgerow.
   Hedge {
     /// Its size along x.
     width: f64,
     /// Its size along z.
     depth: f64,
+    /// How it has grown.
+    growth: HedgeGrowth,
   },
   /// A stretch of paving, level with the ground.
   Paving {
@@ -196,4 +200,17 @@ pub enum YardItem {
     /// Its size along z.
     depth: f64,
   },
+}
+
+impl YardItem {
+  /// A stretch of a field's hedgerow `length` metres long and `thick` metres through,
+  /// which the rule (`rules::hedge_runs`) says has grown `tall` metres high.
+  #[must_use]
+  pub fn field_hedge(length: f64, thick: f64, tall: f64) -> Self {
+    Self::Hedge {
+      width: length,
+      depth: thick,
+      growth: HedgeGrowth::of_field(tall),
+    }
+  }
 }

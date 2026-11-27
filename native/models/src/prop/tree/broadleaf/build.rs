@@ -19,6 +19,7 @@ use super::dead::build_dead;
 use super::foliage::{Crown, Layer, SHOOT_OUTWARD, add_leaves, crown_normal, sprays};
 use super::grow::{Grown, grow};
 use super::lianas::add_lianas;
+use super::variety::varied;
 use super::{acacia, ash, jungle, oak};
 
 /// How far bark wanders in colour from point to point, as a share: lichen, damp and the
@@ -100,11 +101,12 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     PropSpecies::DeadTreeA => return Some(build_dead(prop, detail)),
     _ => return None,
   };
+  let tinted = varied(&species, prop.seed());
   let Grown {
     habit,
     envelope,
     nodes,
-  } = grow(&species, &mut Mulberry32::new(prop.seed()));
+  } = grow(&tinted, &mut Mulberry32::new(prop.seed()));
 
   let wind = Wind::Rising {
     foot: 0.0,
