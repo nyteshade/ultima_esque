@@ -22,6 +22,30 @@ export const FLOE_WEIGHTS = Object.freeze([0.65, 0.35])
 /** How much of the pattern is ice at the edge of the ice and at the pole: less is more. */
 export const FLOE_EDGES = Object.freeze([0.78, 0.34])
 
+/** How far above the breaking point the pattern must rise for the ice to be whole, in map value. */
+const FLOE_EDGE_WIDTH = 0.025
+
+/** How icy the latitude must be before floes show at full strength, 0–1. */
+const FLOE_FADE_IN = 0.05
+
+/** Lattice cells across one repeat of the floe map in its first octave. */
+const FLOE_CYCLES = 3
+
+/** Octaves of noise in the floe map. */
+const FLOE_OCTAVES = 4
+
+/** Seed of the floe map's noise. */
+const FLOE_SEED = 1601
+
+/**
+ * The noise, which runs from -1 to 1, is lifted by this and divided by `FLOE_NOISE_RANGE`
+ * to fill 0–1, stretched a little so its extremes are cut off.
+ */
+const FLOE_NOISE_LIFT = 0.62
+
+/** Twice `FLOE_NOISE_LIFT`. */
+const FLOE_NOISE_RANGE = 1.24
+
 const fract = (/** @type {number} */ x) => x - Math.floor(x)
 
 /**
@@ -34,7 +58,9 @@ const fract = (/** @type {number} */ x) => x - Math.floor(x)
  * @returns {number} The map there.
  */
 export function floePattern(u, v) {
-  return Math.min(1, Math.max(0, (fbm(fract(u), fract(v), 3, 4, 1601) + 0.62) / 1.24))
+  return Math.min(1, Math.max(0,
+    (fbm(fract(u), fract(v), FLOE_CYCLES, FLOE_OCTAVES, FLOE_SEED) + FLOE_NOISE_LIFT)
+      / FLOE_NOISE_RANGE))
 }
 
 /**
@@ -95,5 +121,5 @@ export function seaIceAt(x, z, widthOfMap, depthOfMap) {
     sum + weight * floePattern(x / across[index], 1 - fract(z / along[index])), 0)
   const edge = FLOE_EDGES[0] + (FLOE_EDGES[1] - FLOE_EDGES[0]) * icy
 
-  return smoothstep(edge, edge + 0.025, map) * smoothstep(0, 0.05, icy)
+  return smoothstep(edge, edge + FLOE_EDGE_WIDTH, map) * smoothstep(0, FLOE_FADE_IN, icy)
 }

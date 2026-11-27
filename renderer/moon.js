@@ -8,6 +8,15 @@ export const LUNAR_DAYS = 8
 /** The moon's dark seas, as x, y and radius in shares of the picture's width. */
 const SEAS = [[0.38, 0.36, 0.16], [0.62, 0.3, 0.1], [0.55, 0.62, 0.2], [0.3, 0.66, 0.09]]
 
+/** Width and height of the picture the moon's face is painted on, in pixels. */
+const PICTURE_PIXELS = 128
+
+/** How many pixels of the picture are left clear around the moon's disc. */
+const DISC_MARGIN = 2
+
+/** The phase at which the moon is full: half way from new moon to new. */
+const FULL_PHASE = 0.5
+
 /**
  * Creates the face of the moon as a picture that can be redrawn for any phase.
  *
@@ -16,7 +25,7 @@ const SEAS = [[0.38, 0.36, 0.16], [0.62, 0.3, 0.1], [0.55, 0.62, 0.2], [0.3, 0.6
  *   and back to new at 1.
  */
 export function createMoonFace() {
-  const size = 128
+  const size = PICTURE_PIXELS
   const canvas = document.createElement('canvas')
 
   canvas.width = size
@@ -25,14 +34,14 @@ export function createMoonFace() {
   const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
   const texture = new THREE.CanvasTexture(canvas)
   const half = size / 2
-  const radius = half - 2
+  const radius = half - DISC_MARGIN
 
   texture.colorSpace = THREE.SRGBColorSpace
 
   return {
     texture,
     draw: (phase) => {
-      const waxing = phase < 0.5
+      const waxing = phase < FULL_PHASE
       // How far the edge of the shadow bulges across the disc: -1 leaves a thin
       // crescent lit, 0 is a half moon and 1 is full.
       const bulge = -Math.cos(phase * Math.PI * 2)
