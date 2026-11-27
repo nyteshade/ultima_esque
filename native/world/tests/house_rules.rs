@@ -22,9 +22,10 @@ const MAX_LINES: usize = 400;
 /// `weather/hearth_smoke.rs` and its test); the 4 of the life step's own timing and
 /// caching (game's `life/life_times.rs`, `life/life_models.rs`, `land/marker_cache.rs` and
 /// `land/chunk_work.rs`) and the one the bench's GPU times moved to
-/// (`bench/gpu_milliseconds.rs`); less the one `models/src/life/small/flame.rs` removed
+/// (`bench/gpu_milliseconds.rs`); the one `ThingSource` of the land moved to
+/// (`land/land_things.rs`); less the one `models/src/life/small/flame.rs` removed
 /// with the unused `LifeKind::Flame`.
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 - 1;
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 - 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

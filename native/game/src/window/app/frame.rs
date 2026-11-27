@@ -71,12 +71,16 @@ impl App<'_> {
     // The gates at the waystones open by the hour and the day.
     self.pilot.keep_time(self.clock);
 
+    steps.end("day and gates");
+
     let Some(mut view) = self
       .pilot
       .frame(since_last.unwrap_or(0.0), tide_at(self.clock.hour))?
     else {
       return Ok(FrameOutcome::Finished);
     };
+
+    steps.end("walk and camera");
 
     view.camera.wrap_into(
       f64::from(manifest.width_tiles) * manifest.tile_size_meters,

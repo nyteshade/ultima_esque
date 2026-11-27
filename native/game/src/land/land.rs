@@ -1,15 +1,11 @@
 //! What stands in each chunk of a world.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use models::{LodChain, YardItem};
-use render::{ChunkCoord, ChunkThings, ModelId, RenderError, ThingSource};
+use render::RenderError;
 use world::World;
 use world::wrap::nearest_wrapped_delta;
 
-use super::chunk_fixtures::chunk_fixtures;
-use super::chunk_props::chunk_props;
 use super::found::Found;
 use super::ground::Ground;
 use super::landmark_site::LandmarkSite;
@@ -19,8 +15,6 @@ use super::model_book::ModelBook;
 use super::mover::Mover;
 use super::near_site::NearSite;
 use super::placed_marker::PlacedMarker;
-use super::standing::Standing;
-use super::subject::Subject;
 
 /// The farthest anything that belongs to a landmark stands from the landmark's own
 /// place, in metres. A citadel's wall towers are 85 m from its middle (half of 130 by
@@ -44,9 +38,9 @@ pub const PROP_CLEAR: f64 = 2.5;
 /// ground, and the frame asks [`Land::movers_near`] for the parts that turn.
 pub struct Land {
   /// The world.
-  world: Arc<World>,
+  pub(super) world: Arc<World>,
   /// Every model, built as it is first needed.
-  book: ModelBook,
+  pub(super) book: ModelBook,
   /// What stands for each landmark of the manifest, fitted to its ground the first time
   /// it is asked for, or why it could not be.
   sites: Vec<OnceLock<Result<Arc<LandmarkSite>, String>>>,
@@ -330,69 +324,6 @@ impl Land {
     Ok(Found {
       items: markers,
       whole,
-    })
-  }
-}
-
-impl ThingSource for Land {
-  fn built_on(&self, east_meters: f64, south_meters: f64) -> Result<bool, RenderError> {
-    let tile = self.world.manifest.tile_size_meters;
-
-    // Exactly the ground a settlement has taken: grass may grow right up to a wall.
-    Land::built_on(self, east_meters / tile, south_meters / tile, 0.0)
-  }
-
-  fn chunk(&self, chunk: ChunkCoord) -> Result<ChunkThings, RenderError> {
-    let manifest = &self.world.manifest;
-    let span = f64::from(manifest.chunk_tiles) * manifest.tile_size_meters;
-    let corner = (f64::from(chunk.cx) * span, f64::from(chunk.cy) * span);
-    let middle = (corner.0 + span / 2.0, corner.1 + span / 2.0);
-    // Everything of a landmark whose reach touches the chunk: the chunk's corners are
-    // 0.71 of its side from its middle.
-    let near = self.sites_near(middle.0, middle.1, span * std::f64::consts::FRAC_1_SQRT_2)?;
-    let built = |x: f64, z: f64| near.iter().any(|site| site.built_on(x, z, PROP_CLEAR));
-    let ChunkThings { mut things, models } = chunk_props(&self.world, &self.book, chunk, &built)?;
-    let mut models: BTreeMap<ModelId, Arc<LodChain>> = models.into_iter().collect();
-    let inside = |stood: &Standing, shift: (f64, f64)| {
-      let (x, z) = (stood.x + shift.0 - corner.0, stood.z + shift.1 - corner.1);
-
-      (0.0..span).contains(&x) && (0.0..span).contains(&z)
-    };
-    let mut stand = |stood: &Standing, shift: (f64, f64)| {
-      if let Some((thing, id, chain)) =
-        stood.placed(&self.book, (corner.0 - shift.0, corner.1 - shift.1))
-      {
-        things.push(thing);
-        models.entry(id).or_insert(chain);
-      }
-    };
-
-    // A settlement that straddles chunks is split thing by thing: each stands in the
-    // one chunk its own origin is in, so no chunk draws another's and none is left out.
-    for site in &near {
-      for stood in site
-        .site
-        .standings
-        .iter()
-        .filter(|stood| inside(stood, site.shift))
-      {
-        stand(stood, site.shift);
-      }
-    }
-
-    // A hedge of a field that a settlement has since been built over is not grown
-    // through its houses and its wall.
-    for stood in &chunk_fixtures(&self.world, chunk)? {
-      let hedge = matches!(stood.subject, Subject::Yard(YardItem::Hedge { .. }));
-
-      if !(hedge && built(stood.x, stood.z)) {
-        stand(stood, (0.0, 0.0));
-      }
-    }
-
-    Ok(ChunkThings {
-      things,
-      models: models.into_iter().collect(),
     })
   }
 }

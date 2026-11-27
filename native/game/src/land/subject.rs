@@ -87,6 +87,27 @@ impl Subject {
     }
   }
 
+  /// Builds the model of every part of this thing that turns (a door leaf, a mill's
+  /// sails, a lighthouse's lamp), each under the name [`Mover::of_site`] asks for it by.
+  /// Called on the chunk builder's thread, so that a frame finds them built: building one
+  /// on the frame's own thread is what made a frame in a town take 50 ms.
+  ///
+  /// [`Mover::of_site`]: super::Mover::of_site
+  pub fn build_parts(&self, book: &ModelBook) {
+    let Self::Building { .. } = self else {
+      return;
+    };
+    let Some((_, whole)) = self.chain(book) else {
+      return;
+    };
+
+    for (part, moving) in whole.levels[0].moving.iter().enumerate() {
+      let name = format!("{}#{part}", self.name());
+
+      let _ = book.extra(&name, |_| super::mover::part_alone(&whole, moving));
+    }
+  }
+
   /// True for a thing that lies flat on the ground and so casts no shadow worth
   /// drawing: paving, and a vegetable plot's rows.
   #[must_use]

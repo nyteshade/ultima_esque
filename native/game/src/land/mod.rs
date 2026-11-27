@@ -5,7 +5,9 @@
 //!   it is asked for; `making.rs`: [`Making`], whether a question may build what is
 //!   missing; `found.rs`: [`Found`], an answer from what is built and whether it was all.
 //! - `land.rs`: [`Land`], what stands in each chunk of a world, where a landmark has
-//!   built on the ground, and the moving parts and marked points near a place.
+//!   built on the ground, and the moving parts and marked points near a place;
+//!   `land_things.rs`: what the renderer's builder threads ask [`Land`] for, chunk by
+//!   chunk (its `ThingSource`).
 //! - `new_scene.rs`: [`new_scene`], the scene of a world with its land on it.
 //! - `model_view.rs`: [`model_view`] and [`ModelView`], one model looked at alone.
 //! - `landmark_view.rs`: [`at_landmark`] and [`list_landmarks`], `--landmark NAME`.
@@ -46,6 +48,7 @@ mod ground;
 mod indoor_floors;
 mod land;
 mod land_solids;
+mod land_things;
 mod landmark_site;
 mod landmark_view;
 mod making;

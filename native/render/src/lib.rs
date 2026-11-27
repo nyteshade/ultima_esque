@@ -60,8 +60,8 @@
 //! - `narrow.rs`: [`narrow`], the one place a double becomes an `f32`.
 //! - `shader_source.rs`: `shader_module`, which writes Rust constants into WGSL.
 //! - `srgb.rs` and `srgb.wgsl`: the sRGB curve as shaders read it, both ways.
-//! - `worker_priority.rs`: `yield_to_the_frame`, which keeps the builder threads behind the
-//!   frame's own.
+//! - `worker_priority.rs`: [`yield_to_the_frame`], which keeps the builder threads behind
+//!   the frame's own.
 
 mod camera;
 mod detail;
@@ -137,3 +137,4 @@ pub use weather::{
   AuroraVertex, CloudSky, DropInstance, PuffInstance, SceneBolt, SceneFalling, SceneSmoke,
   SceneWeather, SmokePuff, aurora_ray_texels, bolt_corners, cloud_map_per_meter, cloud_map_place,
 };
+pub use worker_priority::yield_to_the_frame;

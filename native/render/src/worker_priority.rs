@@ -6,7 +6,7 @@
 /// call it as they start. Returns whether the system took the request: on macOS the thread
 /// is given the "utility" quality of service, for work the user does not wait on; on a
 /// system without one, nothing is asked and the threads run as they were.
-pub(crate) fn yield_to_the_frame() -> bool {
+pub fn yield_to_the_frame() -> bool {
   lowered()
 }
 

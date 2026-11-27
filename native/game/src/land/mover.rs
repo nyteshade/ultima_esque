@@ -63,7 +63,7 @@ fn same_part(one: &MovingPart, other: &MovingPart) -> bool {
 /// that does not build the part apart (a far-off door is part of its wall) is given the
 /// nearest coarser or finer rung's, so the part never goes missing while the thing it
 /// belongs to is still drawn at a rung without it.
-fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
+pub(super) fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
   let found: [Option<&MovingPart>; LodChain::RUNGS] = std::array::from_fn(|rung| {
     chain
       .rung(rung)
@@ -99,6 +99,21 @@ fn part_alone(chain: &LodChain, part: &MovingPart) -> LodChain {
 }
 
 impl Mover {
+  /// The part `moving` of `whole` as a model of its own, under `name`, built if `making`
+  /// lets it be: `None` when it is not built yet and `making` is [`Making::OnlyBuilt`].
+  fn part_model(
+    book: &ModelBook,
+    name: &str,
+    whole: &LodChain,
+    moving: &MovingPart,
+    making: Making,
+  ) -> Option<(ModelId, Arc<LodChain>)> {
+    match making {
+      Making::Build => Some(book.extra(name, |_| part_alone(whole, moving))),
+      Making::OnlyBuilt => book.extra_built(name),
+    }
+  }
+
   /// Every moving part of what stands for one landmark, the landmark's things moved by
   /// `shift` metres (to the copy of the map being looked at).
   ///
@@ -126,7 +141,13 @@ impl Mover {
 
       for (part, moving) in whole.levels[0].moving.iter().enumerate() {
         let name = format!("{}#{part}", stood.subject.name());
-        let (model, chain) = book.extra(&name, |_| part_alone(&whole, moving));
+        // The part alone is a model of its own, built the first time it is asked for. A
+        // frame's own thread asks only for what is built: building one here is what made
+        // a frame in a town take 50 ms.
+        let Some((model, chain)) = Self::part_model(book, &name, &whole, moving, making) else {
+          all_built = false;
+          continue;
+        };
 
         movers.push(Self {
           key: MoverKey {

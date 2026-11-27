@@ -193,6 +193,10 @@ impl LandSolids {
         let started = thread::Builder::new()
           .name("solid chunk".to_owned())
           .spawn(move || {
+            // Behind the frame's own thread, as the chunk builders are: a chunk's outlines
+            // built a few milliseconds later cost nothing, and a frame kept waiting for a
+            // processor is seen.
+            let _behind = render::yield_to_the_frame();
             // A failure is kept in the chunk's slot and told to the next asker.
             let _kept = aside.run(chunk);
           });
