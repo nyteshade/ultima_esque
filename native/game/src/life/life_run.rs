@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Instant;
 
-use models::{Camp, Cog, LodChain, Modelled};
-use render::{Gpu, Lamp, Living, LooseThing, ModelId, Scene};
+use render::{Gpu, Lamp, Living, LooseThing, Scene};
 use rules::keys::Speech;
 use world::rng::Mulberry32;
 use world::wrap::nearest_wrapped_delta;
@@ -12,7 +12,9 @@ use world::{World, WorldSampler};
 
 use super::figure_gaits::FigureGaits;
 use super::households::Households;
+use super::life_models::LifeModels;
 use super::life_moment::LifeMoment;
+use super::life_times::LifeTimes;
 use super::road_life::RoadLife;
 use super::sea_life::{SeaLife, turned_yxz};
 use super::talk::{Hail, hail_near};
@@ -27,13 +29,12 @@ use crate::land::{Land, LandSolids};
 /// bench sees the same animals every run.
 const SEED: u32 = 0x6c69_6665;
 
-/// The models of the rigid things life brings: a ship and a camp, by the numbers the
-/// land's book gives them.
-struct LifeModels {
-  /// The ship.
-  cog: (ModelId, Arc<LodChain>),
-  /// The camp.
-  camp: (ModelId, Arc<LodChain>),
+/// Milliseconds in a second, for the times the step keeps.
+const MILLISECONDS_PER_SECOND: f64 = 1000.0;
+
+/// How long a part of the step took since `since`, in milliseconds.
+fn since(since: Instant) -> f64 {
+  since.elapsed().as_secs_f64() * MILLISECONDS_PER_SECOND
 }
 
 /// Everything alive in the world near the avatar: the animals of the open country, the
@@ -78,6 +79,8 @@ pub struct LifeRun<'world> {
   talkers: Vec<([f64; 2], Option<&'static str>)>,
   /// What was last said to the avatar.
   speech: Speech,
+  /// How long each part of the last step took, in milliseconds.
+  times: LifeTimes,
 }
 
 impl<'world> LifeRun<'world> {
@@ -91,17 +94,7 @@ impl<'world> LifeRun<'world> {
     solids: Option<Arc<LandSolids>>,
   ) -> Self {
     let manifest = &world.manifest;
-    let models = land.as_ref().map(|land| {
-      let book = land.book();
-
-      (
-        LifeModels {
-          cog: book.extra("life/cog", |quality| Cog.lods(quality)),
-          camp: book.extra("life/camp", |quality| Camp.lods(quality)),
-        },
-        false,
-      )
-    });
+    let models = LifeModels::of(land.as_ref()).map(|models| (models, false));
 
     Self {
       world,
@@ -122,6 +115,7 @@ impl<'world> LifeRun<'world> {
       lamps: Vec::new(),
       talkers: Vec::new(),
       speech: Speech::new(),
+      times: LifeTimes::default(),
     }
   }
 
@@ -135,6 +129,8 @@ impl<'world> LifeRun<'world> {
     let world = (manifest, self.sampler);
     let rng = &mut self.random;
     let mut random = || rng.next_f64();
+    let mut times = LifeTimes::default();
+    let mut began = Instant::now();
 
     self.living.clear();
     self.loose.clear();
@@ -144,10 +140,14 @@ impl<'world> LifeRun<'world> {
     self
       .wild
       .step(world, moment, &mut random, &mut self.living)?;
+    times.wild = since(began);
+    began = Instant::now();
 
     let fires = self
       .road
       .step(moment, &mut self.gaits, &mut self.living, &mut self.lamps);
+    times.road = since(began);
+    began = Instant::now();
 
     self.work.step(
       world,
@@ -156,6 +156,8 @@ impl<'world> LifeRun<'world> {
       &mut self.gaits,
       &mut self.living,
     );
+    times.work = since(began);
+    began = Instant::now();
 
     if let Some(land) = &self.land {
       let solids = self.solids.as_deref();
@@ -170,6 +172,8 @@ impl<'world> LifeRun<'world> {
         (&mut self.living, &mut abroad),
       );
       self.talkers.extend(abroad.into_iter().map(|at| (at, None)));
+      times.towns = since(began);
+      began = Instant::now();
       self.talkers.extend(self.homes.step(
         world,
         (land, solids),
@@ -177,6 +181,8 @@ impl<'world> LifeRun<'world> {
         &mut self.gaits,
         &mut self.living,
       ));
+      times.homes = since(began);
+      began = Instant::now();
     }
 
     if let Some((models, _)) = &self.models {
@@ -192,9 +198,20 @@ impl<'world> LifeRun<'world> {
       }));
     }
 
+    times.sea = since(began);
+    began = Instant::now();
+
     self.gaits.end_frame();
+    times.gaits = since(began);
+    self.times = times;
 
     Ok(())
+  }
+
+  /// How long each part of the last step took, in milliseconds.
+  #[must_use]
+  pub fn times(&self) -> LifeTimes {
+    self.times
   }
 
   /// One frame of a bench or the window in one call: steps everything alive by

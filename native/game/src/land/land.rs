@@ -14,6 +14,7 @@ use super::found::Found;
 use super::ground::Ground;
 use super::landmark_site::LandmarkSite;
 use super::making::Making;
+use super::marker_cache::MarkerCache;
 use super::model_book::ModelBook;
 use super::mover::Mover;
 use super::near_site::NearSite;
@@ -49,6 +50,8 @@ pub struct Land {
   /// What stands for each landmark of the manifest, fitted to its ground the first time
   /// it is asked for, or why it could not be.
   sites: Vec<OnceLock<Result<Arc<LandmarkSite>, String>>>,
+  /// Every marked point of each landmark's standing things, worked out once and kept.
+  markers: MarkerCache,
 }
 
 impl Land {
@@ -61,11 +64,11 @@ impl Land {
       .iter()
       .map(|_| OnceLock::new())
       .collect();
-
     Self {
       world,
       book: ModelBook::new(quality),
       sites,
+      markers: MarkerCache::new(),
     }
   }
 
@@ -192,12 +195,29 @@ impl Land {
     y_tiles: f64,
     margin_meters: f64,
   ) -> Result<bool, RenderError> {
+    self.built_on_by(x_tiles, y_tiles, margin_meters, Making::Build)
+  }
+
+  /// As [`Land::built_on`], laying out a landmark not yet laid out only if `making` lets
+  /// it; with [`Making::OnlyBuilt`] those are left out and the answer is then not whole.
+  ///
+  /// # Errors
+  ///
+  /// As [`Land::site`].
+  pub fn built_on_by(
+    &self,
+    x_tiles: f64,
+    y_tiles: f64,
+    margin_meters: f64,
+    making: Making,
+  ) -> Result<bool, RenderError> {
     let tile = self.world.manifest.tile_size_meters;
     let (x, z) = (x_tiles * tile, y_tiles * tile);
 
     Ok(
       self
-        .sites_near(x, z, margin_meters)?
+        .sites_near_by(x, z, margin_meters, making)?
+        .items
         .iter()
         .any(|near| near.built_on(x, z, margin_meters)),
     )
@@ -295,12 +315,13 @@ impl Land {
     let mut whole = near.whole;
 
     for near in near.items {
-      let found = PlacedMarker::of_site(&near.site, &self.book, near.shift, making);
+      let (found, all) = self
+        .markers
+        .of_site(&near.site, &self.book, near.shift, making);
 
-      whole &= found.whole;
+      whole &= all;
       markers.extend(
         found
-          .items
           .into_iter()
           .filter(|marker| (marker.at[0] - x).hypot(marker.at[2] - z) <= reach_meters),
       );

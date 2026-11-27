@@ -6,6 +6,8 @@ use std::time::Instant;
 
 use render::SceneReport;
 
+use crate::life::LifeTimes;
+
 /// Milliseconds in a second.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
@@ -77,6 +79,18 @@ impl FrameSteps {
   /// went to the GPU in it.
   #[must_use]
   pub fn line(&self, index: u64, report: &SceneReport) -> String {
+    self.line_with_life(index, report, None)
+  }
+
+  /// As [`FrameSteps::line`], with the parts of the life step named too when `life` is
+  /// given: what made a long frame long is then in the line itself.
+  #[must_use]
+  pub fn line_with_life(
+    &self,
+    index: u64,
+    report: &SceneReport,
+    life: Option<&LifeTimes>,
+  ) -> String {
     let mut text = format!(
       "frame {index} took {:.1} ms on the program's thread:",
       self.milliseconds()
@@ -84,6 +98,10 @@ impl FrameSteps {
 
     for (name, milliseconds) in &self.steps {
       let _ = write!(text, " {name} {milliseconds:.1}");
+    }
+
+    if let Some(life) = life {
+      let _ = write!(text, " ({})", life.line());
     }
 
     let _ = write!(

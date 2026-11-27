@@ -4,6 +4,8 @@
 //! avatar can speak to.
 //!
 //! - `life_run.rs`: [`LifeRun`], all of it, stepped once a frame.
+//! - `life_times.rs`: [`LifeTimes`], how long each part of that step took.
+//! - `life_models.rs`: the ship's and the camp's models.
 //! - `life_moment.rs`: [`LifeMoment`], what it is told of a frame.
 //! - `look.rs`: [`Look`], what a person wears, as dyes and pieces.
 //! - `figure_gaits.rs`: [`FigureGaits`], every figure's gait from frame to frame.
@@ -21,8 +23,10 @@ mod dungeon_life;
 mod dungeon_view;
 mod figure_gaits;
 mod households;
+mod life_models;
 mod life_moment;
 mod life_run;
+mod life_times;
 mod look;
 mod road_life;
 mod sea_life;
@@ -37,6 +41,7 @@ pub use figure_gaits::FigureGaits;
 pub use households::Households;
 pub use life_moment::LifeMoment;
 pub use life_run::LifeRun;
+pub use life_times::LifeTimes;
 pub use look::{Look, hex_color};
 pub use road_life::{CampFire, RoadLife};
 pub use sea_life::{SeaLife, turned_yxz};

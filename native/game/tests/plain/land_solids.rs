@@ -230,7 +230,7 @@ fn a_thing_at_the_maps_seam_stops_a_walker_on_either_side_of_it_and_on_any_copy_
     .map(|cy| ChunkCoord { cx: 0, cy })
     .find_map(|chunk| {
       // Built where it is asked for: these solids are made to wait.
-      let outlines = real.chunk(chunk).unwrap().unwrap();
+      let outlines = real.chunk(chunk, chunk).unwrap().unwrap();
 
       outlines
         .outlines()

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use render::{
-  FrameTimes, Gpu, GroundReadiness, OffscreenTarget, PanelCorner, PanelStyle, PassTime, PassTimer,
+  FrameTimes, Gpu, GroundReadiness, OffscreenTarget, PanelCorner, PanelStyle, PassTimer,
   SceneFrame, TextPanel, TimedPass,
 };
 use rules::day_clock::DayClock;
@@ -17,6 +17,7 @@ use super::bench_record::BenchRecord;
 use super::bench_route::BenchRoute;
 use super::frame_line::FrameLine;
 use super::frame_log::FrameLog;
+use super::gpu_milliseconds::gpu_milliseconds;
 use super::route_flight::FIXED_STEP_SECONDS;
 use crate::frame_limit::FrameLimit;
 use crate::frame_steps::FrameSteps;
@@ -37,24 +38,11 @@ use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun, weather_ahead, weath
 /// display this is built on (M3 Max MacBook Pro), the resolution the plan's 120 fps asks.
 const DEFAULT_SIZE: (u32, u32) = (3456, 2234);
 
-/// Nanoseconds in a millisecond, for a GPU pass time in the frame log.
+/// Nanoseconds in a millisecond, for the GPU pass time in the log.
 const NANOSECONDS_PER_MILLISECOND: f64 = 1_000_000.0;
 
 /// Milliseconds in a second, for the frame time shown in the overlay.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
-
-/// Each part's GPU time for a frame's line in the log, in milliseconds, in the order of
-/// `TimedPass::ALL`: `None` for a part that did not run or was not recorded, and for every
-/// part when the GPU cannot time passes.
-fn gpu_milliseconds(times: Option<&FrameTimes>) -> Vec<Option<f64>> {
-  TimedPass::ALL
-    .into_iter()
-    .map(|pass| match times.map(|times| times.of(pass)) {
-      Some(PassTime::Nanoseconds(nanoseconds)) => Some(nanoseconds / NANOSECONDS_PER_MILLISECOND),
-      Some(PassTime::NotRecorded | PassTime::NotRun) | None => None,
-    })
-    .collect()
-}
 
 /// Follows the route at `route_path` with no window and prints the frame times.
 ///
@@ -308,7 +296,10 @@ pub fn offscreen_bench(
     steps.end("gpu wait");
 
     if steps.is_long() {
-      eprintln!("{}", steps.line(index, &report));
+      eprintln!(
+        "{}",
+        steps.line_with_life(index, &report, Some(&life.times()))
+      );
     }
 
     let whole_seconds = start.elapsed().as_secs_f64();

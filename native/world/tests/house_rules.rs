@@ -18,10 +18,13 @@ const MAX_LINES: usize = 400;
 /// and the 315 the model library's second pass added to `models` (277 to 592 files); and
 /// the 11 of the frame-rate and look work (render's `flame/` (4), `keeping.rs`,
 /// `between_frames.rs`, `worker_priority.rs`; game's `frame_steps.rs`, `found.rs`,
-/// `making.rs`, `fitted_render_scale.rs`); and the 2 of the hearth smoke (game's
-/// `weather/hearth_smoke.rs` and its test); less the one `models/src/life/small/flame.rs`
-/// removed with the unused `LifeKind::Flame`.
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 - 1;
+/// `making.rs`, `fitted_render_scale.rs`); the 2 of the hearth smoke (game's
+/// `weather/hearth_smoke.rs` and its test); the 4 of the life step's own timing and
+/// caching (game's `life/life_times.rs`, `life/life_models.rs`, `land/marker_cache.rs` and
+/// `land/chunk_work.rs`) and the one the bench's GPU times moved to
+/// (`bench/gpu_milliseconds.rs`); less the one `models/src/life/small/flame.rs` removed
+/// with the unused `LifeKind::Flame`.
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 - 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

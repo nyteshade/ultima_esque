@@ -25,17 +25,20 @@
 //!   land builds where the models crate has no model.
 //! - `mover.rs`: [`Mover`] and [`MoverKey`], a part that turns; `mover_turns.rs`:
 //!   [`MoverTurns`], those parts as each frame draws them; `quaternion.rs`: turns.
-//! - `placed_marker.rs`: [`PlacedMarker`], a model's marked point on the map.
+//! - `placed_marker.rs`: [`PlacedMarker`], a model's marked point on the map, and
+//!   `marker_cache.rs`: [`MarkerCache`], every such point worked out once and kept.
 //! - `solid_land.rs`: [`shared_land`], the one land a run draws and walks, and
 //!   [`land_solids`]; `land_solids.rs`: [`LandSolids`], where that land is solid to
 //!   someone walking, from `solid_chunk.rs`: [`SolidChunk`], `solid_outline.rs`:
-//!   [`SolidOutline`], `solid_hit.rs`: [`SolidHit`] and `solid_walker.rs`: [`Walker`].
+//!   [`SolidOutline`], `solid_hit.rs`: [`SolidHit`] and `solid_walker.rs`: [`Walker`];
+//!   `chunk_work.rs`: one chunk's outlines worked out, on the frame's thread or its own.
 //! - `solid_ground.rs`: [`BuiltGround`], whoever knows what ground has been built, and
 //!   `indoor_floors.rs`: the land's own answer, its floors, plinths and steps.
 
 mod built;
 mod chunk_fixtures;
 mod chunk_props;
+mod chunk_work;
 mod footing;
 mod footing_report;
 mod found;
@@ -46,6 +49,7 @@ mod land_solids;
 mod landmark_site;
 mod landmark_view;
 mod making;
+mod marker_cache;
 mod model_book;
 mod model_view;
 mod mover;

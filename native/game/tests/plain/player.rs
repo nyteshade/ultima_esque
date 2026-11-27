@@ -248,7 +248,7 @@ fn taking_off_lifts_the_avatar_and_landing_is_refused_where_it_could_not_stand()
   let solids = land_solids(&world, Some(&land)).unwrap();
   // The first outline of the chunk the shipped forest run begins in: a trunk.
   let chunk = forest_chunk();
-  let trunk = solids.chunk(chunk).unwrap().unwrap().outlines()[0].collider;
+  let trunk = solids.chunk(chunk, chunk).unwrap().unwrap().outlines()[0].collider;
   let (x, y) = (
     (f64::from(chunk.cx) * chunk_meters() + trunk.x) / tile_meters(),
     (f64::from(chunk.cy) * chunk_meters() + trunk.z) / tile_meters(),

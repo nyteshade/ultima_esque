@@ -7,8 +7,9 @@ use std::thread;
 
 use render::{ChunkCoord, RenderError, ThingSource};
 use world::World;
-use world::wrap::{nearest_wrapped_delta, wrap_coord, wrap_index};
+use world::wrap::{wrap_coord, wrap_index};
 
+use super::chunk_work::{ChunkWork, Slot};
 use super::land::Land;
 use super::making::Making;
 use super::solid_chunk::SolidChunk;
@@ -30,23 +31,6 @@ const NEAR: [(f64, f64); 9] = [
   (-1.0, 1.0),
   (1.0, 1.0),
 ];
-
-/// How many chunks away from the walker's own a chunk's outlines are kept, counted the
-/// short way round the map: the one ring a question reads ([`NEAR`]) and one more, so a
-/// walker pacing to and fro across a chunk's edge works nothing out twice.
-const KEPT_RINGS: f64 = 2.0;
-
-/// One chunk's outlines as they are kept: built, being built on another thread, or failed
-/// with the reason.
-#[derive(Clone)]
-enum Slot {
-  /// Built.
-  Built(Arc<SolidChunk>),
-  /// Being built on another thread.
-  Building,
-  /// Building failed; the reason.
-  Failed(String),
-}
 
 /// What a walker meets where the outlines are not built yet: something solid with no way
 /// out, so the walker waits a frame or two at the edge of what is known rather than walk
@@ -110,67 +94,6 @@ fn whole(index: f64) -> u32 {
   index
 }
 
-/// What working out one chunk's outlines needs, held apart from [`LandSolids`] so that it
-/// can be done on a thread of its own.
-#[derive(Clone)]
-struct ChunkWork {
-  /// As [`LandSolids`]'s.
-  land: Arc<dyn ThingSource>,
-  /// As [`LandSolids`]'s.
-  built: Option<Arc<dyn BuiltGround>>,
-  /// Where the outlines are kept, shared with [`LandSolids`].
-  chunks: Arc<Mutex<BTreeMap<(u32, u32), Slot>>>,
-  /// Side of one chunk, in meters.
-  chunk_meters: f64,
-  /// Chunks across the map and down it.
-  across: (f64, f64),
-}
-
-impl ChunkWork {
-  /// Works out `chunk`'s outlines, with no lock held, and keeps them, letting go of those
-  /// more than [`KEPT_RINGS`] away; a failure is kept in the chunk's place instead.
-  fn run(&self, chunk: ChunkCoord) -> Result<Arc<SolidChunk>, GameError> {
-    let worked = self.work(chunk);
-    let mut chunks = self.chunks.lock().unwrap_or_else(PoisonError::into_inner);
-    let key = (chunk.cx, chunk.cy);
-
-    match &worked {
-      Ok(built) => {
-        let rings = |a: u32, b: u32, count: f64| {
-          nearest_wrapped_delta(f64::from(a), f64::from(b), count).abs()
-        };
-
-        chunks.retain(|(cx, cy), _| {
-          rings(*cx, chunk.cx, self.across.0) <= KEPT_RINGS
-            && rings(*cy, chunk.cy, self.across.1) <= KEPT_RINGS
-        });
-        chunks.insert(key, Slot::Built(Arc::clone(built)));
-      }
-      Err(error) => {
-        chunks.insert(key, Slot::Failed(error.to_string()));
-      }
-    }
-
-    worked
-  }
-
-  /// Works out `chunk`'s outlines from what the land stands in it and the ground it has
-  /// built there.
-  fn work(&self, chunk: ChunkCoord) -> Result<Arc<SolidChunk>, GameError> {
-    let ground = match &self.built {
-      Some(built) => built.built(chunk)?,
-      None => Vec::new(),
-    };
-
-    Ok(Arc::new(SolidChunk::of(
-      &self.land.chunk(chunk)?,
-      &ground,
-      chunk,
-      self.chunk_meters,
-    )?))
-  }
-}
-
 impl LandSolids {
   /// The solids of what `land` stands on `world`, with the ground `built` on it. `land`
   /// must be the source the picture is drawn from, so that what is seen is what stops.
@@ -227,14 +150,18 @@ impl LandSolids {
 
   /// The outlines of one chunk, worked out if no walker has been near it lately: here and
   /// waited for, or with [`LandSolids::built_aside`] on a thread of its own, `None` until
-  /// it is done. Chunks more than [`KEPT_RINGS`] from it are let go. No lock is held while
-  /// a chunk is worked out.
+  /// it is done. Chunks more than `KEPT_RINGS` from `centre`, the chunk the walker
+  /// asking is in, are let go. No lock is held while a chunk is worked out.
   ///
   /// # Errors
   ///
   /// [`GameError::Render`] when the source has no answer for the chunk, as
   /// [`ThingSource::chunk`], or names a model it did not hand over.
-  pub fn chunk(&self, chunk: ChunkCoord) -> Result<Option<Arc<SolidChunk>>, GameError> {
+  pub fn chunk(
+    &self,
+    chunk: ChunkCoord,
+    centre: ChunkCoord,
+  ) -> Result<Option<Arc<SolidChunk>>, GameError> {
     let key = (chunk.cx, chunk.cy);
 
     {
@@ -256,6 +183,7 @@ impl LandSolids {
       chunks: Arc::clone(&self.chunks),
       chunk_meters: self.chunk_meters,
       across: (self.chunks_across, self.chunks_down),
+      centre,
     };
 
     match self.making {
@@ -313,6 +241,12 @@ impl LandSolids {
       .floor()
       .min(self.chunks_across - 1.0);
     let row = (z / self.chunk_meters).floor().min(self.chunks_down - 1.0);
+    // The walker's own chunk: what the chunks kept are counted from, so that the nine a
+    // question reads are never let go between one question and the next.
+    let centre = ChunkCoord {
+      cx: whole(column),
+      cy: whole(row),
+    };
 
     for (aside, below) in NEAR {
       let chunk = ChunkCoord {
@@ -321,7 +255,7 @@ impl LandSolids {
       };
       // The place from that chunk's corner, by the copy of the chunk beside this one. A
       // chunk not worked out yet answers `unknown`.
-      let answer = match self.chunk(chunk)? {
+      let answer = match self.chunk(chunk, centre)? {
         Some(known) => ask(
           known.as_ref(),
           x - (column + aside) * self.chunk_meters,

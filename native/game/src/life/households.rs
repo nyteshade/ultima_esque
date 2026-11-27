@@ -17,7 +17,7 @@ use world::{Manifest, WorldSampler};
 use super::figure_gaits::FigureGaits;
 use super::life_moment::LifeMoment;
 use super::look::Look;
-use crate::land::{Land, LandSolids, PlacedMarker, Subject, Walker};
+use crate::land::{Land, LandSolids, Making, PlacedMarker, Subject, Walker};
 
 /// How far from the camera the households are kept, in metres: the rooms a camera in
 /// the street or at a window may see into.
@@ -138,8 +138,12 @@ impl Households {
     let (land, solids) = land;
     let tile = manifest.tile_size_meters;
     let [cx, _, cz] = moment.camera;
+    // Only the buildings the chunk builder's threads have laid out: laying one out on the
+    // frame's own thread fits every building of its settlement to the ground, which took
+    // seconds. The rest are peopled once a later frame finds them built.
     let markers = land
-      .markers_near(cx / tile, cz / tile, HOME_REACH)
+      .markers_near_by(cx / tile, cz / tile, HOME_REACH, Making::OnlyBuilt)
+      .map(|found| found.items)
       .unwrap_or_default();
     let mut by_building: BTreeMap<(usize, usize), Vec<PlacedMarker>> = BTreeMap::new();
 
@@ -246,7 +250,9 @@ impl Households {
 /// home from the evening.
 fn home_of(land: &Arc<Land>, key: (usize, usize), marked: &[PlacedMarker]) -> Home {
   let (landmark, standing) = key;
-  let kind = land.site(landmark).ok().and_then(|site| {
+  // The site as the chunk builder's threads laid it out: laying it out here would fit
+  // every building of the settlement to the ground on the frame's own thread.
+  let kind = land.site_built(landmark).and_then(|site| {
     site
       .standings
       .get(standing)

@@ -16,7 +16,7 @@ use super::figure_gaits::FigureGaits;
 use super::life_moment::LifeMoment;
 use super::look::{Look, hex_color};
 use super::wild_life::beast_bones;
-use crate::land::{Land, LandSolids, NearSite, SiteGrounds, Walker};
+use crate::land::{Land, LandSolids, Making, NearSite, SiteGrounds, Walker};
 
 /// How far from the camera a settlement is peopled, in metres beyond its own reach: past
 /// it a figure is a few pixels tall.
@@ -119,7 +119,13 @@ impl TownLife {
     let tile = manifest.tile_size_meters;
     let ground = |x: f64, z: f64| sampler.height_at(x / tile, z / tile) * tile;
     let [cx, _, cz] = moment.camera;
-    let near: Vec<NearSite> = land.sites_near(cx, cz, TOWN_REACH).unwrap_or_default();
+    // Only the settlements the chunk builder's threads have laid out: laying one out on
+    // the frame's own thread fits every building of it to the ground, which took seconds.
+    // The rest are peopled once a later frame finds them built.
+    let near: Vec<NearSite> = land
+      .sites_near_by(cx, cz, TOWN_REACH, Making::OnlyBuilt)
+      .map(|found| found.items)
+      .unwrap_or_default();
 
     self
       .settlements
@@ -231,7 +237,8 @@ fn haunts_of(
   let reach = grounds.half_width.hypot(grounds.half_depth);
 
   land
-    .markers_near(origin.0 / tile, origin.1 / tile, reach)
+    .markers_near_by(origin.0 / tile, origin.1 / tile, reach, Making::OnlyBuilt)
+    .map(|found| found.items)
     .unwrap_or_default()
     .iter()
     .filter(|marker| {

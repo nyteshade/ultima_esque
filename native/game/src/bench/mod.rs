@@ -12,6 +12,7 @@
 //! - `bench_record.rs`: [`BenchRecord`], every frame's times and the report made from them.
 //! - `frame_line.rs`: [`FrameLine`], what one frame measured, as a line of text.
 //! - `frame_log.rs`: [`FrameLog`], the file `--frame-log` writes those lines to.
+//! - `gpu_milliseconds.rs`: each part's GPU time, for a frame's line.
 //! - `offscreen_bench.rs`: [`offscreen_bench`], the bench with no window.
 //! - `town_walk.rs`: [`town_walk`], the walk the town bench follows, laid in the town as
 //!   it stands; `walk_grid/`: the places of a town a walker can stand, and the ways
@@ -25,6 +26,7 @@ mod frame_line;
 mod frame_log;
 mod frame_stats;
 mod frame_water;
+mod gpu_milliseconds;
 mod offscreen_bench;
 mod route;
 mod route_flight;

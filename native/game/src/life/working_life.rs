@@ -21,7 +21,7 @@ use world::{Manifest, WorldSampler};
 use super::figure_gaits::FigureGaits;
 use super::life_moment::LifeMoment;
 use super::look::Look;
-use crate::land::{Land, Subject};
+use crate::land::{Land, Making, Subject};
 
 /// How far from the avatar a landmark's people at work are drawn, in tiles: past it a
 /// figure is a few pixels tall.
@@ -98,11 +98,22 @@ impl WorkingLife {
         continue;
       }
 
+      // A landmark not laid out yet has no answer to whether a field of it is built over,
+      // so its people are found once a later frame finds it laid out: caching them now
+      // would keep a farmhand standing in a house for as long as the camera stayed near.
+      if land.is_some_and(|land| land.site_built(index).is_none()) {
+        continue;
+      }
+
       let workers = self.workers.entry(index).or_insert_with(|| Workers {
         farmhands: farmhands_of(manifest, sampler, landmark)
           .into_iter()
           .filter(|hand| {
-            land.is_none_or(|land| !land.built_on(hand.x, hand.y, 1.0).unwrap_or(false))
+            land.is_none_or(|land| {
+              !land
+                .built_on_by(hand.x, hand.y, 1.0, Making::OnlyBuilt)
+                .unwrap_or(false)
+            })
           })
           .collect(),
         posts: [
@@ -206,9 +217,12 @@ fn piers(land: Option<&Arc<Land>>, near: [f64; 2]) -> Vec<(Vec3, f64)> {
   let Some(land) = land else {
     return Vec::new();
   };
-  let Ok(sites) = land.sites_near(near[0], near[1], PIER_REACH) else {
+  // Only the piers the chunk builder's threads have laid out: laying a settlement out on
+  // the frame's own thread fits every building of it to the ground, which took seconds.
+  let Ok(found) = land.sites_near_by(near[0], near[1], PIER_REACH, Making::OnlyBuilt) else {
     return Vec::new();
   };
+  let sites = found.items;
 
   sites
     .iter()

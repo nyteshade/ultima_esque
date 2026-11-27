@@ -357,7 +357,7 @@ impl App<'_> {
     if steps.is_long() || between >= LOGGED_FROM_MILLISECONDS {
       eprintln!(
         "{}; {between:.1} ms in the event loop before it",
-        steps.line(u64::from(self.frames), &report)
+        steps.line_with_life(u64::from(self.frames), &report, Some(&self.life.times()))
       );
     }
 
