@@ -3,7 +3,7 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::building::{BuildingKind, BuildingStyle, Footprint};
-use crate::yard::YardItem;
+use crate::yard::{HedgeGrowth, YardItem};
 
 use super::facing::Facing;
 use super::lot::Lot;
@@ -90,6 +90,7 @@ impl SiteBuilder {
         YardItem::Hedge {
           width: to - from - (HEDGE - HEDGE_BODY),
           depth: HEDGE_BODY,
+          growth: HedgeGrowth::Clipped,
         },
         x,
         z,
@@ -110,6 +111,7 @@ impl SiteBuilder {
         YardItem::Hedge {
           width: to - from - (HEDGE - HEDGE_BODY),
           depth: HEDGE_BODY,
+          growth: HedgeGrowth::Clipped,
         },
         x,
         z,

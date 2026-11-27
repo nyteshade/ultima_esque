@@ -9,10 +9,12 @@ mod deadwood;
 mod dispatch;
 mod fit;
 mod leaf;
+mod leaf_tint;
 mod limb;
 mod palette;
 mod palm;
 mod sizes;
+mod stance;
 mod timber;
 mod toadstool;
 

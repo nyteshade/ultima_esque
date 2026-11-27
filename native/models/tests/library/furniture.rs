@@ -155,7 +155,7 @@ fn everything_that_burns_or_glows_carries_its_light_at_every_level() {
       .markers
       .iter()
       .find_map(|marker| match marker.kind {
-        MarkerKind::Light { color, power } => Some((color, power)),
+        MarkerKind::Light { color, power, .. } => Some((color, power)),
         _ => None,
       })
   };

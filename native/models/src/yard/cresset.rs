@@ -40,6 +40,14 @@ const LIGHT: [u8; 3] = [0xff, 0xa8, 0x5a];
 /// between a candle (1.6) and a hearth (13).
 const POWER: f64 = 7.0;
 
+/// How far the heap of burning pine knots reaches across the basket, as a share of
+/// the rim's radius.
+const HEAP: f64 = 0.85;
+
+/// Height of the flames over the heap, in metres: pine knots and pitched rope burn
+/// tall and smoky, about half a metre.
+const FLAMES: f64 = 0.5;
+
 /// Seed of the coals. Any fixed number serves.
 const SEED: u32 = 8_101;
 
@@ -50,10 +58,12 @@ pub(super) fn build(detail: Detail) -> Model {
   let (foot, rim, tall) = BASKET;
 
   kit.collide(Collider::round(0.0, 0.0, POLE_RADIUS.0, POLE));
+  // The flames rise from the heap at the basket's rim, as wide as the heap.
   kit.mark(
     MarkerKind::Light {
       color: LIGHT,
       power: POWER,
+      flame: [rim * 2.0 * HEAP, FLAMES],
     },
     Vec3::Y * (POLE + tall),
   );
@@ -70,7 +80,7 @@ pub(super) fn build(detail: Detail) -> Model {
     0.25,
     SEED,
     &Frame::IDENTITY
-      .scaled(Vec3::new(rim * 0.85, tall * 0.55, rim * 0.85))
+      .scaled(Vec3::new(rim * HEAP, tall * 0.55, rim * HEAP))
       .moved(Vec3::Y * (POLE + tall * 0.6)),
     &Paint::new(EMBER, Surface::Glow),
   );

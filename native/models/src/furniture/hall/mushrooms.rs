@@ -46,7 +46,7 @@ const SIDES: usize = 20;
 pub(in crate::furniture) fn mushrooms(kit: &mut Kit, _piece: &Piece) {
   let cap_paint = Paint::new(GLOW, Surface::Glow).toned(CAP_GAIN);
 
-  kit.light(GLOW, LIGHT_POWER, Vec3::Y * MUSHROOMS_RADIUS);
+  kit.light(GLOW, LIGHT_POWER, [0.0; 2], Vec3::Y * MUSHROOMS_RADIUS);
 
   for (at, (x, z, radius)) in CAPS.into_iter().enumerate() {
     let height = radius * TALL;

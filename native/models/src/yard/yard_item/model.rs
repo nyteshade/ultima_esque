@@ -4,14 +4,15 @@ use crate::detail::{Detail, Modelled};
 use crate::landmark::kit::built_alike;
 use crate::model::Model;
 
+use super::super::hedge_growth::HedgeGrowth;
 use super::super::{
   archery_butt, barrels, bean_rows, beehive, boundary_wall, cabbage_bed, cart, chopping_block,
   cistern, crates, cresset, dovecote, dung_heap, fence, field_gate, flagpole, fountain, grindstone,
-  hand_cart, hanging_sign, hay_rack, hay_rick, hedge, hen_coop, hitching_rail, horse_trough,
-  hurdle, kennel, ladder, lamp, leek_bed, lych_gate, market_cross, mounting_block, notice_board,
-  paling, paving, pell, pig_sty, plot, pond, pump, quintain, sacks, sawhorse, seat, stall, statue,
-  stocks, stone_shot, tree_bench, tree_guard, trodden_earth, trough, wall_stair, washing, well,
-  wheelbarrow, woodpile,
+  hand_cart, hanging_sign, hay_rack, hay_rick, hedge, hedgerow, hen_coop, hitching_rail,
+  horse_trough, hurdle, kennel, ladder, lamp, leek_bed, lych_gate, market_cross, mounting_block,
+  notice_board, paling, paving, pell, pig_sty, plot, pond, pump, quintain, sacks, sawhorse, seat,
+  stall, statue, stocks, stone_shot, tree_bench, tree_guard, trodden_earth, trough, wall_stair,
+  washing, well, wheelbarrow, woodpile,
 };
 use super::yard_item::YardItem;
 
@@ -32,7 +33,16 @@ impl YardItem {
       Self::Cart => cart::build(detail),
       Self::Lamp => lamp::build(detail),
       Self::Fence { length } => fence::build(length, detail),
-      Self::Hedge { width, depth } => hedge::build(width, depth, detail),
+      Self::Hedge {
+        width,
+        depth,
+        growth: HedgeGrowth::Clipped,
+      } => hedge::build(width, depth, detail),
+      Self::Hedge {
+        width,
+        depth,
+        growth: HedgeGrowth::Grown { stretch },
+      } => hedgerow::build(width, depth, stretch, detail),
       Self::Paving {
         width,
         depth,

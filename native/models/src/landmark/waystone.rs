@@ -182,6 +182,7 @@ pub(super) fn build(detail: Detail) -> Model {
     MarkerKind::Light {
       color: RING_GLOW,
       power: LIGHT_POWER,
+      flame: [0.0; 2],
     },
     Vec3::new(0.0, RING_HEIGHT, 0.0),
   );

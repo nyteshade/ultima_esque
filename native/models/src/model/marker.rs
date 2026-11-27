@@ -5,13 +5,18 @@ use crate::math::Vec3;
 /// What stands at a marked point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MarkerKind {
-  /// A flame or lamp that lights its surroundings.
+  /// A flame or lamp that lights its surroundings. Where a flame shows, the marked
+  /// point is the foot of the flame.
   Light {
     /// Colour of the light as three sRGB bytes.
     color: [u8; 3],
     /// How strong it is, in the browser version's point-light units (a hearth is 13, a
     /// candle 1.6).
     power: f64,
+    /// Width and height of the flame that shows, in metres, standing on the marked
+    /// point: the renderer draws the flame there. Zeros where no flame shows (a glow, a
+    /// lamp behind glass).
+    flame: [f64; 2],
   },
   /// Where smoke rises from: a chimney top.
   Smoke,

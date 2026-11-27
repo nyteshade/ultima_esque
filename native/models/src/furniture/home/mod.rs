@@ -17,6 +17,7 @@ mod crate_box;
 mod cupboard;
 mod double_bed;
 mod dresser;
+mod fire_bed;
 mod fireplace;
 mod hay_pile;
 mod hearth;

@@ -23,9 +23,11 @@ const MAX_LINES: usize = 400;
 /// caching (game's `life/life_times.rs`, `life/life_models.rs`, `land/marker_cache.rs` and
 /// `land/chunk_work.rs`) and the one the bench's GPU times moved to
 /// (`bench/gpu_milliseconds.rs`); the one `ThingSource` of the land moved to
-/// (`land/land_things.rs`); less the one `models/src/life/small/flame.rs` removed
-/// with the unused `LifeKind::Flame`.
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 - 1;
+/// (`land/land_things.rs`); the 10 of the look fixes (the field hedgerow (6), the trees'
+/// variety (3) and the inside-size test) and the one the furniture's flame test was split
+/// into; less the one `models/src/life/small/flame.rs` removed with the unused
+/// `LifeKind::Flame`.
+const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

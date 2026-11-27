@@ -59,12 +59,21 @@ const COALS: usize = 7;
 /// Radius of a coal, in metres.
 const COAL: f64 = 0.05;
 
-/// Radius of the main flame's belly, in metres. Same value as the flame in brazier.js.
-const FLAME_RADIUS: f64 = 0.12;
+/// Width of the fire that rises from the coals, in metres: the flame in brazier.js was
+/// 0.24 across, with two lesser ones beside it that widened the fire by half.
+const FIRE_WIDTH: f64 = 0.36;
 
 /// An iron bowl of burning coals on three legs.
 pub(in crate::furniture) fn brazier(kit: &mut Kit) {
-  kit.light(LIGHT, LIGHT_POWER, Vec3::Y * BRAZIER_HEIGHT);
+  let bed = RIM - COAL * SUNK;
+
+  // The fire rises from the heap of coals, over the whole of it.
+  kit.light(
+    LIGHT,
+    LIGHT_POWER,
+    [FIRE_WIDTH, BRAZIER_HEIGHT - bed],
+    Vec3::Y * bed,
+  );
 
   if kit.is_stand_in() {
     kit.block(&iron(), [BRAZIER_RADIUS, RIM, BRAZIER_RADIUS], Vec3::ZERO);
@@ -115,7 +124,20 @@ pub(in crate::furniture) fn brazier(kit: &mut Kit) {
   }
 
   let coals = Paint::new(EMBER, Surface::Glow);
-  let bed = RIM - COAL;
+  // Every other coal is ashed over; the heap under them glows as they do together, so
+  // the brazier keeps its colour where the coals on top are left out.
+  let ashed = real(COALS / 2);
+  let mean = (real(COALS) - ashed + ashed * DULL_COAL) / real(COALS);
+  let heap = BRAZIER_RADIUS * HEAP_REACH;
+
+  // The heap: a low dome of coals filling the bowl, flat beneath.
+  kit.solid(
+    lump(1.0, kit.detail.cuts(COAL_CUTS), COAL_LUMPS, COAL_SEED)
+      .bent(|point| Vec3::new(point.x * heap, point.y.max(0.0) * COAL, point.z * heap))
+      .moved(Vec3::Y * (bed - COAL / 2.0)),
+    &coals.toned(mean),
+    Shading::Flat,
+  );
 
   if kit.shows(COAL) {
     for coal in 0..COALS {
@@ -139,34 +161,19 @@ pub(in crate::furniture) fn brazier(kit: &mut Kit) {
         Shading::Flat,
       );
     }
-  } else {
-    // The heap as one bed, of the tone its live and ashed coals blur to: every other
-    // coal is ashed over.
-    let ashed = real(COALS / 2);
-    let mean = (real(COALS) - ashed + ashed * DULL_COAL) / real(COALS);
-
-    kit.block(
-      &coals.toned(mean),
-      [BRAZIER_RADIUS, COAL, BRAZIER_RADIUS],
-      Vec3::Y * (bed - COAL / 2.0),
-    );
-  }
-
-  kit.flame(Vec3::Y * bed, FLAME_RADIUS, BRAZIER_HEIGHT - bed);
-
-  // The lesser flames are kept at every level that builds the brazier: left out, a
-  // third of the fire went and the brazier darkened by a fifth.
-  for (east, south, size) in LESSER_FLAMES {
-    kit.flame(
-      Vec3::new(FLAME_RADIUS * east, bed, FLAME_RADIUS * south),
-      FLAME_RADIUS * size,
-      (BRAZIER_HEIGHT - bed) * size,
-    );
   }
 }
 
+/// How far below the rim the middles of the coals lie, in coal radii: the heap is
+/// raked level with the bowl's lip, so no coal falls out.
+const SUNK: f64 = 1.4;
+
+/// How far across the bowl the heap of coals reaches, as a share of the bowl's radius:
+/// inside its iron, which draws in below the rim.
+const HEAP_REACH: f64 = 0.7;
+
 /// Radius of the ring the coals lie in, as a share of the bowl's radius.
-const COAL_RING: f64 = 0.55;
+const COAL_RING: f64 = 0.4;
 
 /// How lumpy a coal is, as a share of its radius.
 const COAL_LUMPS: f64 = 0.3;
@@ -179,10 +186,6 @@ const DULL_COAL: f64 = 0.35;
 
 /// How thick the ring that braces the legs is beside a leg.
 const BRACE: f64 = 0.7;
-
-/// The two lesser flames beside the main one: how far east and south of the middle each
-/// stands, in radii of the main flame, and its size beside the main flame's.
-const LESSER_FLAMES: [(f64, f64, f64); 2] = [(0.8, 0.25, 0.6), (-0.7, -0.4, 0.5)];
 
 /// How many times the lump's ball is cut finer up close: once, 80 faces.
 const COAL_CUTS: u32 = 1;

@@ -26,11 +26,15 @@ mod families;
 #[cfg(test)]
 mod furniture;
 #[cfg(test)]
+mod furniture_flames;
+#[cfg(test)]
 mod furniture_pieces;
 #[cfg(test)]
 mod grain;
 #[cfg(test)]
 mod house_ways;
+#[cfg(test)]
+mod inside_size;
 #[cfg(test)]
 mod ladder;
 #[cfg(test)]

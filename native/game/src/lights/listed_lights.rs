@@ -11,33 +11,15 @@ use crate::land::{Land, Making, Subject};
 /// flame, two or three centimeters across its glow.
 const FLAME_SOURCE_RADIUS: f64 = 0.03;
 
-/// The radius of a street lamp's light, in meters: the glass of a lantern, about sixteen
-/// centimeters across, glows as a whole.
-const STREET_SOURCE_RADIUS: f64 = 0.08;
-
-/// A flame this strong or stronger, as three.js counts a light, is a fire on a hearth or in
-/// a brazier (13 in the models), and a weaker one a candle's, a sconce's or a lamp's (1.6
-/// to 4).
-const FIRE_FROM_POWER: f64 = 8.0;
-
-/// How wide and tall a fire's flames are, in meters: a hearth's fire bed is about half a
-/// meter across and its flames rise about as high.
-const FIRE_FLAME: [f64; 2] = [0.5, 0.45];
-
-/// How wide and tall a small flame is, in meters: a candle's is about a centimeter across
-/// and three and a half tall.
-const SMALL_FLAME: [f64; 2] = [0.012, 0.035];
-
-/// How wide and tall the flame in a lantern is, in meters: an oil lamp's wick flame.
+/// How wide and tall the flame in a lantern is, in meters: an oil lamp's wick flame. A
+/// street lamp's marker carries no flame of its own, so its light is the glass's.
 const LANTERN_FLAME: [f64; 2] = [0.02, 0.05];
 
-/// How wide and tall the flame of a light of `power` is, in meters.
-fn flame_of(power: f64) -> [f64; 2] {
-  if power >= FIRE_FROM_POWER {
-    FIRE_FLAME
-  } else {
-    SMALL_FLAME
-  }
+/// The radius of the light a flame `size` meters wide and tall gives, in meters: half its
+/// widest measure, and never less than [`FLAME_SOURCE_RADIUS`], so that a candle's thin
+/// flame still lights its wick's neighbourhood and not a point.
+fn source_radius(size: [f64; 2]) -> f64 {
+  (size[0].max(size[1]) / 2.0).max(FLAME_SOURCE_RADIUS)
 }
 
 /// A room's box reaches this share of its walls' thickness into them: all of it, so that
@@ -202,7 +184,12 @@ pub(super) fn listed_lights(
         .iter()
         .filter(|marker| marker.landmark == near.site.index && marker.standing == standing)
       {
-        let MarkerKind::Light { color, power } = marker.kind else {
+        let MarkerKind::Light {
+          color,
+          power,
+          flame: size,
+        } = marker.kind
+        else {
           continue;
         };
         let Some(room) = building.room_holding(building.local(marker.at)) else {
@@ -221,8 +208,8 @@ pub(super) fn listed_lights(
               sleepers,
             },
             room: None,
-            radius: FLAME_SOURCE_RADIUS,
-            flame: flame_of(power),
+            radius: source_radius(size),
+            flame: size,
           },
           Some(first_room + room),
         ));
@@ -235,12 +222,24 @@ pub(super) fn listed_lights(
 
   // The lamps out of doors: every light no room holds.
   for marker in &markers {
-    let MarkerKind::Light { color, power } = marker.kind else {
+    let MarkerKind::Light {
+      color,
+      power,
+      flame: size,
+    } = marker.kind
+    else {
       continue;
     };
     let indoors = lamps.iter().any(|(_, lamp, _)| lamp.at == marker.at);
 
     if !indoors {
+      // A street lamp's marker carries no flame of its own: its light is the glass's.
+      let flame = if size[0] > 0.0 && size[1] > 0.0 {
+        size
+      } else {
+        LANTERN_FLAME
+      };
+
       lamps.push((
         (marker.at[0] - x).hypot(marker.at[2] - z),
         ListedLamp {
@@ -249,8 +248,8 @@ pub(super) fn listed_lights(
           power,
           kind: LampKind::Street { index: street },
           room: None,
-          radius: STREET_SOURCE_RADIUS,
-          flame: LANTERN_FLAME,
+          radius: source_radius(flame),
+          flame,
         },
         None,
       ));

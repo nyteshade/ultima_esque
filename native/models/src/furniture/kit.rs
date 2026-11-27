@@ -210,9 +210,17 @@ impl Kit {
     self.solid(shape, &paint, Shading::Soft);
   }
 
-  /// Marks a light at `at`, in the placement in force.
-  pub(super) fn light(&mut self, color: [u8; 3], power: f64, at: Vec3) {
-    self.mark(MarkerKind::Light { color, power }, at);
+  /// Marks a light at `at`, in the placement in force, with a flame `flame` metres wide
+  /// and tall standing on `at` (zeros for a light with no flame showing).
+  pub(super) fn light(&mut self, color: [u8; 3], power: f64, flame: [f64; 2], at: Vec3) {
+    self.mark(
+      MarkerKind::Light {
+        color,
+        power,
+        flame,
+      },
+      at,
+    );
   }
 
   /// Marks a point at `at`, in the placement in force, facing south.

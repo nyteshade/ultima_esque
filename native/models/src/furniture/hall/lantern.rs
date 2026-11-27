@@ -64,10 +64,13 @@ pub(in crate::furniture) fn lantern(kit: &mut Kit, piece: &Piece) {
   let lens_foot = PEDESTAL + BAND;
   let lens_top = lens_foot + LENS_HEIGHT;
 
+  // The burner's flame stands on the pedestal inside the drum, its tip at the lens's
+  // middle, where the prisms are aimed.
   kit.light(
     LIGHT,
     LIGHT_POWER,
-    Vec3::Y * (lens_foot + LENS_HEIGHT / 2.0),
+    [BURNER * 2.0, LENS_HEIGHT * BURNER_SHARE],
+    Vec3::Y * lens_foot,
   );
 
   if kit.is_stand_in() {
@@ -148,13 +151,6 @@ pub(in crate::furniture) fn lantern(kit: &mut Kit, piece: &Piece) {
     (LENS_RADIUS + BAR, knob),
     PANELS,
     Vec3::Y * cap_foot,
-  );
-  // The burner shows through the eye of whoever looks down the vent, and gives the
-  // glass something to glow from: a flame standing on the pedestal, inside the drum.
-  kit.flame(
-    Vec3::Y * (PEDESTAL + BAND),
-    BURNER,
-    LENS_HEIGHT * BURNER_SHARE,
   );
 }
 

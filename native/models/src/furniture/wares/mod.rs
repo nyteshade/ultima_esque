@@ -17,4 +17,4 @@ pub(super) use knife::knife;
 pub(super) use loaf::{LOAF, crust, loaf};
 pub(super) use mug::{MUG_HEIGHT, mug};
 pub(super) use plate::{PLATE_RADIUS, plate, plate_on_edge};
-pub(super) use taper::{tallow, taper};
+pub(super) use taper::{tallow, taper, taper_light};
