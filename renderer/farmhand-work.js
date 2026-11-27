@@ -2,9 +2,10 @@
 
 // The plain rule of a village's people at work in its fields: what each wears, which way
 // each faces, and how each bends to the hoe. Where they stand is `farmhandsOf` in
-// `bystanders.js`; `chunk-farmhands.js` draws them. No imports, so this file loads under
-// Node and the rule can be tested there. `native/rules/src/farmhand_work.rs` is the same
-// rule in Rust.
+// `bystanders.js`; `chunk-farmhands.js` draws them. `native/rules/src/farmhand_work.rs` is
+// the same rule in Rust.
+
+import { FACINGS, FACINGS_PER_RADIAN } from './bystanders.js'
 
 /** The colours a farmhand's smock and cloak are picked from. */
 export const SMOCKS = ['#8a7a4a', '#7a6a52', '#6a7a5a', '#9a8a6a']
@@ -19,13 +20,6 @@ const SKIRT_EVERY = 3
 const GIRTH_SLIM = 0.95
 const GIRTHS = 5
 const GIRTH_STEP = 0.05
-
-/**
- * A farmhand's number picks one of this many facings, each this many to the radian: a
- * full turn in hundredths of a radian, to the whole number below.
- */
-const FACINGS = 628
-const FACINGS_PER_RADIAN = 100
 
 /** How far apart in their stroke two farmhands of one village are, in radians. */
 export const BEAT_APART = 1.7

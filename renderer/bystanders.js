@@ -40,6 +40,50 @@ const KEEPER_BEFORE_TOWER = 2.8
 const MILLER_EAST = 4.2
 const MILLER_NORTH = 2.5
 
+/** How far a field tile must be from the village's own tile, in tiles, to clear the houses. */
+const CLEAR_OF_HOUSES = 1.6
+
+/** The salt that makes a field tile's number differ from every other use of the tile hash. */
+const FIELD_SALT = 6101
+
+/** How far into its field tile a farmhand stands, in tiles. */
+const INTO_TILE = 0.3
+
+/** How many places across its field tile a farmhand may stand, and how far apart, in tiles. */
+const PLACES_ACROSS = 7
+const STEP_ACROSS = 0.06
+
+/** How many places down its field tile a farmhand may stand, and how far apart, in tiles. */
+const PLACES_DOWN = 11
+const STEP_DOWN = 0.04
+
+/**
+ * A field tile's number picks one of this many facings, this many to the radian: a full
+ * turn in hundredths of a radian.
+ */
+export const FACINGS = 628
+export const FACINGS_PER_RADIAN = 100
+
+/** How far to one side of the pier's middle line the angler stands, in meters. */
+export const ANGLER_ACROSS = -0.55
+
+/** How far short of the pier's far end the angler stands, in meters. */
+export const ANGLER_SHORT_OF_END = 0.9
+
+/**
+ * What a place's x and y are multiplied by to make that person's own number: each pair
+ * differs, so that two people at one place do not share a look.
+ */
+const ANGLER_KEY = [31, 17]
+const KEEPER_KEY = [13, 29]
+const MILLER_KEY = [19, 23]
+
+/** Farmhands are in the fields, and can be spoken to, only above this much daylight, 0–1. */
+const FARMHANDS_FROM_DAY = 0.69
+
+/** Anglers, millers and lighthouse keepers stay above this much daylight, 0–1: till dusk. */
+const OTHERS_FROM_DAY = 0.32
+
 /**
  * @typedef {object} Bystander
  * @property {number} x - Where they stand, in tiles.
@@ -73,8 +117,9 @@ function fieldsOf(manifest, sampler, landmark) {
       const tx = Math.floor(landmark.x) + dx
       const ty = Math.floor(landmark.y) + dy
 
-      if (sampler.terrainAt(tx + 0.5, ty + 0.5) === farm && Math.hypot(dx, dy) > 1.6) {
-        plots.push([tx, ty, hashInts(tx, ty, 6101)])
+      if (sampler.terrainAt(tx + 0.5, ty + 0.5) === farm
+        && Math.hypot(dx, dy) > CLEAR_OF_HOUSES) {
+        plots.push([tx, ty, hashInts(tx, ty, FIELD_SALT)])
       }
     }
   }
@@ -107,8 +152,8 @@ export function farmhandsOf(manifest, sampler, landmark) {
   const plots = fieldsOf(manifest, sampler, landmark)
 
   return ranked(plots).slice(0, HANDS).map(([tx, ty, key]) => ({
-    x: tx + 0.3 + (key % 7) * 0.06,
-    y: ty + 0.3 + (key % 11) * 0.04,
+    x: tx + INTO_TILE + (key % PLACES_ACROSS) * STEP_ACROSS,
+    y: ty + INTO_TILE + (key % PLACES_DOWN) * STEP_DOWN,
     key,
     trade: /** @type {const} */ ('farmhand'),
   }))
@@ -127,7 +172,9 @@ export function farmhandsOf(manifest, sampler, landmark) {
 export function scarecrowOf(manifest, sampler, landmark) {
   const plot = ranked(fieldsOf(manifest, sampler, landmark))[HANDS + 1]
 
-  return plot ? { x: plot[0] + 0.5, y: plot[1] + 0.5, turn: (plot[2] % 628) / 100 } : null
+  return plot
+    ? { x: plot[0] + 0.5, y: plot[1] + 0.5, turn: (plot[2] % FACINGS) / FACINGS_PER_RADIAN }
+    : null
 }
 
 /**
@@ -146,13 +193,13 @@ export function anglerOf(manifest, sampler, landmark) {
   }
 
   // The pier runs out along its own +z, turned by `shore.turn` about the vertical.
-  const across = -0.55 / manifest.tileSizeMeters
-  const along = (PIER_LENGTH - 0.9) / manifest.tileSizeMeters
+  const across = ANGLER_ACROSS / manifest.tileSizeMeters
+  const along = (PIER_LENGTH - ANGLER_SHORT_OF_END) / manifest.tileSizeMeters
 
   return {
     x: shore.x + across * Math.cos(shore.turn) + along * Math.sin(shore.turn),
     y: shore.y - across * Math.sin(shore.turn) + along * Math.cos(shore.turn),
-    key: Math.round(shore.x * 31 + shore.y * 17),
+    key: Math.round(shore.x * ANGLER_KEY[0] + shore.y * ANGLER_KEY[1]),
     trade: 'angler',
   }
 }
@@ -180,9 +227,10 @@ export function lightkeeperOf(manifest, sampler, landmark) {
   const along = (KEEPER_BEFORE_TOWER - LIGHTHOUSE_BACK) / manifest.tileSizeMeters
   const x = shore.x + across * Math.cos(shore.turn) + along * Math.sin(shore.turn)
   const y = shore.y - across * Math.sin(shore.turn) + along * Math.cos(shore.turn)
+  const key = Math.round(shore.x * KEEPER_KEY[0] + shore.y * KEEPER_KEY[1])
 
   return isDryGround(sampler.heightAt(x, y), manifest.seaLevel, manifest.tileSizeMeters)
-    ? { x, y, key: Math.round(shore.x * 13 + shore.y * 29), trade: 'lightkeeper' }
+    ? { x, y, key, trade: 'lightkeeper' }
     : null
 }
 
@@ -209,7 +257,7 @@ export function millerOf(manifest, sampler, landmark) {
   const y = mill.y - MILLER_NORTH / manifest.tileSizeMeters
 
   return isDryGround(sampler.heightAt(x, y), manifest.seaLevel, manifest.tileSizeMeters)
-    ? { x, y, key: Math.round(mill.x * 19 + mill.y * 23), trade: 'miller' }
+    ? { x, y, key: Math.round(mill.x * MILLER_KEY[0] + mill.y * MILLER_KEY[1]), trade: 'miller' }
     : null
 }
 
@@ -254,7 +302,7 @@ export function createBystanders(manifest, sampler) {
           nearestWrappedDelta(person.x, x, widthTiles),
           nearestWrappedDelta(person.y, y, heightTiles),
         ) < reach
-        && day > (person.trade === 'farmhand' ? 0.69 : 0.32))
+        && day > (person.trade === 'farmhand' ? FARMHANDS_FROM_DAY : OTHERS_FROM_DAY))
 
       if (met) {
         return met
