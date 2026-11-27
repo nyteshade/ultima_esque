@@ -1,6 +1,6 @@
-//! Living things: people, four-footed animals, the small creatures and a fire's flame,
-//! each a mesh hung on bones that a renderer turns by the pose the rules give; and the
-//! rigid things life brings with it, a ship and a camp.
+//! Living things: people, four-footed animals and the small creatures, each a mesh hung
+//! on bones that a renderer turns by the pose the rules give; and the rigid things life
+//! brings with it, a ship and a camp.
 //!
 //! - `life_kind.rs`: [`LifeKind`], every kind there is; `species.rs`: [`Species`].
 //! - `life_model.rs`: [`LifeModel`], a kind at every step of detail with its bones;

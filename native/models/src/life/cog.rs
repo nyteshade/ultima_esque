@@ -56,6 +56,36 @@ const HALF_LENGTH: f64 = 5.6;
 /// The castle aft: width, height, length and where its middle is along the hull.
 const CASTLE: [f64; 4] = [2.7, 1.25, 2.4, -3.7];
 
+/// How far the castle's foot is sunk below the deck at its middle, in metres, so that no
+/// gap shows where the deck rises under it.
+const CASTLE_SINK: f64 = 0.1;
+
+/// The round on the castle's edges, in metres.
+const CASTLE_BEVEL: f64 = 0.05;
+
+/// The rail along each side of the deck: how many lengths it is laid in, where it starts
+/// along the hull and how long it runs, in metres.
+const RAIL_SEGMENTS: usize = 8;
+/// See [`RAIL_SEGMENTS`].
+const RAIL_FROM: f64 = -4.8;
+/// See [`RAIL_SEGMENTS`].
+const RAIL_LENGTH: f64 = 9.6;
+
+/// How sharply the rail draws in toward the ends, as the power of its place along the
+/// hull: 4 keeps it full amidships and lets it fall away at bow and stern.
+const RAIL_TAPER: i32 = 4;
+
+/// How far out from the middle the rail stands amidships, in metres, and how far above
+/// the deck.
+const RAIL_OUT: f64 = 1.58;
+/// See [`RAIL_OUT`].
+const RAIL_HEIGHT: f64 = 0.32;
+
+/// The rail's thickness, in metres, and how many sides it is round.
+const RAIL_RADIUS: f64 = 0.05;
+/// See [`RAIL_RADIUS`].
+const RAIL_SIDES: usize = 6;
+
 /// The mast's foot, its head and their radii; the yard across it, half its length and
 /// its radius; the sail hung from it, its width, its depth and how far the wind bellies
 /// it forward.
@@ -70,6 +100,31 @@ const YARD: (f64, f64, f64) = (7.5, 2.9, 0.075);
 /// See [`MAST`].
 const SAIL: (f64, f64, f64) = (5.4, 4.4, 0.55);
 
+/// How many sides the mast is round.
+const MAST_SIDES: usize = 12;
+
+/// How many sides the yard is round, and how much thinner its ends are than its middle,
+/// as a share of its radius.
+const YARD_SIDES: usize = 8;
+/// See [`YARD_SIDES`].
+const YARD_END_SHARE: f64 = 0.7;
+
+/// The sail's cloth: its thickness in metres, and how many bands it is cut into across
+/// and down so that it can be bellied.
+const SAIL_THICKNESS: f64 = 0.03;
+/// See [`SAIL_THICKNESS`].
+const SAIL_BANDS_ACROSS: usize = 12;
+/// See [`SAIL_THICKNESS`].
+const SAIL_BANDS_DOWN: usize = 10;
+
+/// How far the sail hangs below the yard and stands before it, in metres.
+const SAIL_DROP: f64 = 0.1;
+/// See [`SAIL_DROP`].
+const SAIL_FORWARD: f64 = 0.12;
+
+/// How much darker the sailcloth is than its colour, 0–1.
+const SAIL_SHADE: f64 = 0.2;
+
 /// The shrouds and stays: from the masthead to points on the hull.
 const RIGGING: [Vec3; 6] = [
   Vec3::new(1.5, 1.2, -0.6),
@@ -82,14 +137,43 @@ const RIGGING: [Vec3; 6] = [
 /// The radius of a rope.
 const ROPE: f64 = 0.022;
 
+/// How many sides a rope is round.
+const ROPE_SIDES: usize = 4;
+
 /// The bowsprit, from the bow out over the water.
 const BOWSPRIT: [(Vec3, f64); 2] = [
   (Vec3::new(0.0, 1.3, 4.6), 0.11),
   (Vec3::new(0.0, 1.95, 7.4), 0.06),
 ];
 
+/// How many sides the bowsprit is round.
+const BOWSPRIT_SIDES: usize = 8;
+
 /// The stern lantern: its middle and half-size, on its post at the stern rail.
 const LANTERN: (Vec3, f64) = (Vec3::new(0.0, 3.25, -4.9), 0.16);
+
+/// How tall the lantern's glass is, as a share of its half-size, and how far its middle
+/// stands above the point it is hung from.
+const LANTERN_TALL: f64 = 1.3;
+/// See [`LANTERN_TALL`].
+const LANTERN_MIDDLE: f64 = 0.65;
+
+/// The round on the lantern's edges, in metres.
+const LANTERN_BEVEL: f64 = 0.02;
+
+/// The lantern's glass, warm white.
+const LANTERN_GLASS: [u8; 3] = [0xff, 0xe0, 0xa0];
+
+/// The post the lantern hangs from: how far its foot is below the lantern's middle, in
+/// metres, and the radius at its foot and at its head.
+const LANTERN_POST_DROP: f64 = 1.2;
+/// See [`LANTERN_POST_DROP`].
+const LANTERN_POST_FOOT_RADIUS: f64 = 0.04;
+/// See [`LANTERN_POST_DROP`].
+const LANTERN_POST_HEAD_RADIUS: f64 = 0.03;
+
+/// How many sides the lantern's post is round.
+const LANTERN_POST_SIDES: usize = 6;
 
 /// Timber of the hull and the darker wood of spars; sailcloth; rope.
 const HULL: [u8; 3] = [0x6a, 0x4a, 0x2e];
@@ -129,34 +213,42 @@ impl Modelled for Cog {
     let [width, height, length, along] = CASTLE;
 
     model.solid.add(
-      &bevel_block(width, height, length, 0.05).moved(Vec3::new(0.0, deck_at(along) - 0.1, along)),
+      &bevel_block(width, height, length, CASTLE_BEVEL).moved(Vec3::new(
+        0.0,
+        deck_at(along) - CASTLE_SINK,
+        along,
+      )),
       &hull,
       Shading::Flat,
     );
 
     // A rail along each side of the deck, rising with the sheer.
     for side in [-1.0, 1.0] {
-      let rail: Vec<(Vec3, f64)> = (0..=8)
+      let rail: Vec<(Vec3, f64)> = (0..=RAIL_SEGMENTS)
         .map(|at| {
-          let along = -4.8 + 9.6 * real(at) / 8.0;
-          let scale = 1.0 - (along / HALF_LENGTH).powi(4);
+          let along = RAIL_FROM + RAIL_LENGTH * real(at) / real(RAIL_SEGMENTS);
+          let scale = 1.0 - (along / HALF_LENGTH).powi(RAIL_TAPER);
 
           (
-            Vec3::new(side * 1.58 * scale, deck_at(along) + 0.32, along),
-            0.05,
+            Vec3::new(side * RAIL_OUT * scale, deck_at(along) + RAIL_HEIGHT, along),
+            RAIL_RADIUS,
           )
         })
         .collect();
 
       model
         .solid
-        .add(&limb(&detail, &rail, 6), &hull, Shading::Round);
+        .add(&limb(&detail, &rail, RAIL_SIDES), &hull, Shading::Round);
     }
 
     let (foot, head, foot_radius, head_radius) = MAST;
 
     model.solid.add(
-      &limb(&detail, &[(foot, foot_radius), (head, head_radius)], 12),
+      &limb(
+        &detail,
+        &[(foot, foot_radius), (head, head_radius)],
+        MAST_SIDES,
+      ),
       &spar,
       Shading::Round,
     );
@@ -168,11 +260,17 @@ impl Modelled for Cog {
       &limb(
         &detail,
         &[
-          (yard_at - Vec3::new(half, 0.0, 0.0), yard_radius * 0.7),
+          (
+            yard_at - Vec3::new(half, 0.0, 0.0),
+            yard_radius * YARD_END_SHARE,
+          ),
           (yard_at, yard_radius),
-          (yard_at + Vec3::new(half, 0.0, 0.0), yard_radius * 0.7),
+          (
+            yard_at + Vec3::new(half, 0.0, 0.0),
+            yard_radius * YARD_END_SHARE,
+          ),
         ],
-        8,
+        YARD_SIDES,
       ),
       &spar,
       Shading::Round,
@@ -180,21 +278,28 @@ impl Modelled for Cog {
 
     let (sail_width, sail_depth, belly) = SAIL;
     let sail = outward(
-      slab(1.0, 1.0, 0.03, detail.bands(12), detail.bands(10)).bent(|at| {
+      slab(
+        1.0,
+        1.0,
+        SAIL_THICKNESS,
+        detail.bands(SAIL_BANDS_ACROSS),
+        detail.bands(SAIL_BANDS_DOWN),
+      )
+      .bent(|at| {
         let (across, down) = (at.x * 2.0, 0.5 - at.y);
         let fill = (1.0 - across * across) * (std::f64::consts::PI * down).sin();
 
         Vec3::new(
           at.x * sail_width,
-          yard_height - 0.1 - down * sail_depth,
-          yard_at.z + 0.12 + at.z + belly * fill,
+          yard_height - SAIL_DROP - down * sail_depth,
+          yard_at.z + SAIL_FORWARD + at.z + belly * fill,
         )
       }),
     );
 
     model.solid.add(
       &sail,
-      &Paint::new(SAILCLOTH, Surface::Cloth).shaded(0.2),
+      &Paint::new(SAILCLOTH, Surface::Cloth).shaded(SAIL_SHADE),
       Shading::Round,
     );
 
@@ -202,32 +307,40 @@ impl Modelled for Cog {
 
     for to in RIGGING {
       model.solid.add(
-        &limb(&detail, &[(head, ROPE), (to, ROPE)], 4),
+        &limb(&detail, &[(head, ROPE), (to, ROPE)], ROPE_SIDES),
         &rope,
         Shading::Round,
       );
     }
 
-    model
-      .solid
-      .add(&limb(&detail, &BOWSPRIT, 8), &spar, Shading::Round);
+    model.solid.add(
+      &limb(&detail, &BOWSPRIT, BOWSPRIT_SIDES),
+      &spar,
+      Shading::Round,
+    );
 
     let (lantern_at, size) = LANTERN;
 
     model.solid.add(
-      &bevel_block(size, size * 1.3, size, 0.02)
-        .moved(lantern_at - Vec3::new(0.0, size * 0.65, 0.0)),
-      &Paint::new([0xff, 0xe0, 0xa0], Surface::LitGlass),
+      &bevel_block(size, size * LANTERN_TALL, size, LANTERN_BEVEL)
+        .moved(lantern_at - Vec3::new(0.0, size * LANTERN_MIDDLE, 0.0)),
+      &Paint::new(LANTERN_GLASS, Surface::LitGlass),
       Shading::Flat,
     );
     model.solid.add(
       &limb(
         &detail,
         &[
-          (lantern_at - Vec3::new(0.0, 1.2, 0.0), 0.04),
-          (lantern_at - Vec3::new(0.0, size * 0.65, 0.0), 0.03),
+          (
+            lantern_at - Vec3::new(0.0, LANTERN_POST_DROP, 0.0),
+            LANTERN_POST_FOOT_RADIUS,
+          ),
+          (
+            lantern_at - Vec3::new(0.0, size * LANTERN_MIDDLE, 0.0),
+            LANTERN_POST_HEAD_RADIUS,
+          ),
         ],
-        6,
+        LANTERN_POST_SIDES,
       ),
       &spar,
       Shading::Round,

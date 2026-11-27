@@ -18,7 +18,7 @@
 //!   [`soil_grain_pixel`], [`detail_map`], [`GrainSpans`].
 //! - `detail/`: [`DetailChooser`], [`ViewScale`] and [`HazeClarity`], the level of detail a
 //!   thing is drawn with from its size on screen and what the haze leaves of it.
-//! - `life/`: people, animals, birds, fish and flames, drawn by instance on their bones.
+//! - `life/`: people, animals, birds and fish, drawn by instance on their bones.
 //!   [`Living`], [`LivingPose`], [`BoneTurn`], [`bone_matrices`], [`LifeGpuVertex`].
 //! - `flame/`: the flame drawn at each of the frame's lamps that has one.
 //! - `figure/`: the avatar. [`FigureMesh`], [`FigureVertex`], [`FigurePlacement`], [`Solid`],
