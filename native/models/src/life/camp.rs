@@ -1,6 +1,6 @@
 //! A traveller's camp for the night: the fire's logs in a ring of stones, a ridge tent
-//! and a bedroll. The flame is a living thing of its own (`LifeKind::Flame`), which the
-//! game stretches as the fire burns.
+//! and a bedroll. The fire's flame is drawn by the lamp it lights (`render/src/flame/`),
+//! which the game stretches as the fire burns.
 
 use crate::detail::{Detail, Modelled};
 use crate::math::{Frame, Vec3};
@@ -23,13 +23,36 @@ const LOG: (f64, f64, f64) = (0.4, 0.065, 0.07);
 /// See [`LOG`].
 const LOG_TURNS: [f64; 3] = [0.0, 1.05, 2.1];
 
+/// How thick the far end of a log is, as a share of its radius: a log burns thinner where
+/// it lies in the fire.
+const LOG_END_SHARE: f64 = 0.85;
+
+/// How many sides a log is round.
+const LOG_SIDES: usize = 8;
+
 /// The ring of stones round the fire: how many, the ring's radius and each stone's.
 const STONES: (usize, f64, f64) = (9, 0.46, 0.1);
 /// How far a stone stands out of round, and its seed.
 const STONE_LUMP: (f64, u32) = (0.25, 0x6361_6d70);
 
+/// How many times a stone is cut up close.
+const STONE_CUTS: u32 = 2;
+
+/// How far a stone's colour wanders from the field stone's, 0–1.
+const STONE_MOTTLE: f64 = 0.15;
+
+/// How high a stone's middle stands above the ground, as a share of its size: a stone
+/// sits in the ground rather than on it.
+const STONE_RISE: f64 = 0.4;
+
 /// The bed of ash under the fire: its radius and depth.
 const ASH: (f64, f64) = (0.36, 0.02);
+
+/// How wide the ash bed is at its top, as a share of its radius at the ground.
+const ASH_TOP_SHARE: f64 = 0.9;
+
+/// How many sides the ash bed is round.
+const ASH_SIDES: usize = 16;
 
 /// The tent: its end as (side, up), its length, where its middle is and its turn. The
 /// browser's tent is a four-sided cone 1.05 m out and 1.25 m tall, stretched to 1.5 long.
@@ -40,11 +63,24 @@ const TENT_LENGTH: f64 = 2.2;
 const TENT_AT: Vec3 = Vec3::new(1.9, 0.0, -1.3);
 /// See [`TENT_END`].
 const TENT_TURN: f64 = std::f64::consts::FRAC_PI_4;
+
+/// How much darker the tent cloth is than its colour, 0–1.
+const TENT_SHADE: f64 = 0.2;
+
 /// The poles at each end of the ridge, standing a little proud of it, and their radius.
 const POLE: (f64, f64) = (1.32, 0.025);
 
+/// How far past the ridge's end a pole stands, as a share of half the tent's length.
+const POLE_PROUD: f64 = 1.02;
+
+/// How many sides a pole is round.
+const POLE_SIDES: usize = 6;
+
 /// The bedroll: its middle, half its length, its radius and its turn.
 const BEDROLL: (Vec3, f64, f64, f64) = (Vec3::new(-1.3, 0.13, -0.9), 0.38, 0.13, 0.5);
+
+/// How many sides the bedroll is round.
+const BEDROLL_SIDES: usize = 12;
 
 /// Charred wood, oiled tent cloth, a blanket's wool, stone and ash. The wood and cloth
 /// are the browser camp's, `#3a2a1c` and `#9a8a66`; the bedroll `#6a4a3a`.
@@ -71,8 +107,11 @@ impl Modelled for Camp {
       model.solid.add(
         &limb(
           &detail,
-          &[(middle - along, radius), (middle + along, radius * 0.85)],
-          8,
+          &[
+            (middle - along, radius),
+            (middle + along, radius * LOG_END_SHARE),
+          ],
+          LOG_SIDES,
         ),
         &wood,
         Shading::Round,
@@ -81,7 +120,7 @@ impl Modelled for Camp {
 
     let (count, ring, size) = STONES;
     let (lumpiness, seed) = STONE_LUMP;
-    let stone = Paint::new(FIELD_STONE, Surface::Stone).mottled(0.15);
+    let stone = Paint::new(FIELD_STONE, Surface::Stone).mottled(STONE_MOTTLE);
 
     for at in 0..count {
       let turn = std::f64::consts::TAU * real(at) / real(count);
@@ -89,25 +128,29 @@ impl Modelled for Camp {
       model.solid.add(
         &lump(
           size,
-          detail.cuts(2),
+          detail.cuts(STONE_CUTS),
           lumpiness,
           seed + u32::try_from(at).unwrap_or(0),
         )
-        .moved(Vec3::new(turn.cos() * ring, size * 0.4, turn.sin() * ring)),
+        .moved(Vec3::new(
+          turn.cos() * ring,
+          size * STONE_RISE,
+          turn.sin() * ring,
+        )),
         &stone,
         Shading::Round,
       );
     }
 
     model.solid.add(
-      &frustum(ASH.0, ASH.0 * 0.9, ASH.1, detail.sides(16)),
+      &frustum(ASH.0, ASH.0 * ASH_TOP_SHARE, ASH.1, detail.sides(ASH_SIDES)),
       &Paint::new(ASHES, Surface::Earth),
       Shading::Soft,
     );
 
     let place = Frame::IDENTITY.turned_y(TENT_TURN).moved(TENT_AT);
     let half_length = TENT_LENGTH / 2.0;
-    let cloth = Paint::new(TENT_CLOTH, Surface::Cloth).shaded(0.2);
+    let cloth = Paint::new(TENT_CLOTH, Surface::Cloth).shaded(TENT_SHADE);
 
     model.solid.add(
       &prism(
@@ -126,10 +169,10 @@ impl Modelled for Camp {
         &limb(
           &detail,
           &[
-            (Vec3::new(0.0, 0.0, end * 1.02), POLE.1),
-            (Vec3::new(0.0, POLE.0, end * 1.02), POLE.1),
+            (Vec3::new(0.0, 0.0, end * POLE_PROUD), POLE.1),
+            (Vec3::new(0.0, POLE.0, end * POLE_PROUD), POLE.1),
           ],
-          6,
+          POLE_SIDES,
         )
         .placed(&place),
         &wood,
@@ -144,7 +187,7 @@ impl Modelled for Camp {
       &limb(
         &detail,
         &[(at - along, roll_radius), (at + along, roll_radius)],
-        12,
+        BEDROLL_SIDES,
       ),
       &Paint::new(BLANKET, Surface::Cloth),
       Shading::Round,

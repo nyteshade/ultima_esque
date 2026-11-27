@@ -1,4 +1,4 @@
-//! Living things: people, animals, birds, fish and flames, each kind uploaded once and
+//! Living things: people, animals, birds and fish, each kind uploaded once and
 //! every one of it drawn by instance with its own bones, dyes and pieces, at the step of
 //! detail its size on screen calls for.
 //!

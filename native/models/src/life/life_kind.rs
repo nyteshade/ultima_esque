@@ -9,8 +9,7 @@ use super::person::{person, person_bones};
 use super::quadruped::{quadruped, quadruped_bones_of};
 use super::small::{
   bat, bat_bones, bird, bird_bones, butterfly, butterfly_bones, firefly, firefly_bones, fish,
-  fish_bones, flame, flame_bones, gull, gull_bones, hen, hen_bones, rabbit, rabbit_bones, rat,
-  rat_bones,
+  fish_bones, gull, gull_bones, hen, hen_bones, rabbit, rabbit_bones, rat, rat_bones,
 };
 use super::species::Species;
 
@@ -41,13 +40,11 @@ pub enum LifeKind {
   Butterfly,
   /// A firefly.
   Firefly,
-  /// A flame.
-  Flame,
 }
 
 impl LifeKind {
   /// Every kind, in the order of their numbers.
-  pub const ALL: [Self; 19] = [
+  pub const ALL: [Self; 18] = [
     Self::Person,
     Self::Beast(Species::Cattle),
     Self::Beast(Species::Sheep),
@@ -66,7 +63,6 @@ impl LifeKind {
     Self::Rat,
     Self::Butterfly,
     Self::Firefly,
-    Self::Flame,
   ];
 
   /// The kind's number: its place in [`LifeKind::ALL`].
@@ -90,7 +86,6 @@ impl LifeKind {
       Self::Rat => "rat",
       Self::Butterfly => "butterfly",
       Self::Firefly => "firefly",
-      Self::Flame => "flame",
     }
   }
 
@@ -109,7 +104,6 @@ impl LifeKind {
       Self::Rat => rat_bones(),
       Self::Butterfly => butterfly_bones(),
       Self::Firefly => firefly_bones(),
-      Self::Flame => flame_bones(),
     }
   }
 
@@ -128,7 +122,6 @@ impl LifeKind {
       Self::Rat => rat(detail),
       Self::Butterfly => butterfly(detail),
       Self::Firefly => firefly(detail),
-      Self::Flame => flame(detail),
     }
   }
 
