@@ -15,3 +15,4 @@ The point is to make Fina stronger.
 7. **Example commands not tried before being written into docs** (047f3ac1): a `--world` path that is wrong from the folder the commands run in. Fixed by hand.
 8. **Worker sandboxes have no GPU** (182967c2): workers cannot run the game, take pictures or run frame-time benches, so every visual or speed change must be checked by the orchestrator after merge.
 9. **A shared cargo build folder is unsafe** (measured by job f5929940): cargo then reported success for a worker whose own code had a syntax error (5 of 5 runs), and incremental builds were about 4 times slower. Workers should keep their own build folders.
+10. **A worker committed thousands of build files** (d50d03bd): 5,537 incremental-build files in a build folder `.gitignore` did not cover, which my brief had named. Fina could warn when a commit adds a great many files or build-output paths.
