@@ -12,3 +12,4 @@ The point is to make Fina stronger.
 4. **An approval id that outlives a restart gives a false "nothing was dispatched"** when the job did run (a845b7e1).
 5. **A summary that contradicts its own diff** about which files changed (30ea29ca). Fina could check the summary's file claims against the diff.
 6. **Workers wait on a person to use paths the brief named** (d50d03bd, 0bc66060), and the orchestrator cannot answer them. `verify_my_worktree` also failed to run again (5e071a4c).
+7. **Example commands not tried before being written into docs** (047f3ac1): a `--world` path that is wrong from the folder the commands run in. Fixed by hand.
