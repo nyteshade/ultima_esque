@@ -1,0 +1,13 @@
+# Fina fleet post-mortems
+
+One file per Fina fleet job that fell short in any way: a failure, a wrong claim I had to catch, or friction on Fina's side, even when the work itself landed. Each file says what went wrong, sorted into the model's fault, the brief's fault and Fina's fault, and ends with the exact prompt the job was given.
+
+The point is to make Fina stronger.
+
+## Issues seen more than once
+
+1. **The final report ends mid-sentence** (1e10aab2, 94fa6f4e, f41620b4). The cause is not known: it could be the model's output limit or Fina cutting the stored text. Fina should say which, and let the summary be paged or kept as a file.
+2. **`verify_my_worktree` does not run**, because the ultima_3d partition declares no pipelines (a46ef3cb, 30ea29ca).
+3. **Worktrees lack `node_modules` and the built world**, so workers must install, and tests that read the world fail for reasons unrelated to the change (30ea29ca).
+4. **An approval id that outlives a restart gives a false "nothing was dispatched"** when the job did run (a845b7e1).
+5. **A summary that contradicts its own diff** about which files changed (30ea29ca). Fina could check the summary's file claims against the diff.
