@@ -5,7 +5,7 @@ use crate::detail::Detail;
 use super::bone::Bone;
 use super::life_mesh::LifeMesh;
 use super::life_model::LifeModel;
-use super::person::{person, person_bones};
+use super::person::{HairStyle, person, person_bones};
 use super::quadruped::{quadruped, quadruped_bones_of};
 use super::small::{
   bat, bat_bones, bird, bird_bones, butterfly, butterfly_bones, firefly, firefly_bones, fish,
@@ -13,12 +13,14 @@ use super::small::{
 };
 use super::species::Species;
 
-/// A kind of living thing, each one mesh with its bones: a renderer uploads each kind
-/// once and draws every one of it from that.
+/// A kind of living thing, each with its bones and one model for each of its variants: a
+/// renderer uploads each model once and draws every one of it from that. A person has one
+/// model for each hair style, so no style has to share a mesh's triangle budget; every
+/// other kind has one model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LifeKind {
   /// A person: townsfolk, travellers, farmhands and the avatar itself, told apart by
-  /// their dyes and pieces.
+  /// their dyes, their pieces and the model of their hair style.
   Person,
   /// A four-footed animal.
   Beast(Species),
@@ -107,12 +109,13 @@ impl LifeKind {
     }
   }
 
-  /// The kind's mesh at one level of detail, in its own space at rest. `number` tells one
-  /// person from the next, and is ignored by every other kind.
+  /// The kind's mesh at one level of detail, in its own space at rest. `variant` picks
+  /// which of the kind's models it is: a person's hair style, and nothing for every other
+  /// kind, which has one model.
   #[must_use]
-  pub fn mesh(self, detail: Detail, number: u64) -> LifeMesh {
+  pub fn mesh(self, detail: Detail, variant: u8) -> LifeMesh {
     match self {
-      Self::Person => person(detail, number, false),
+      Self::Person => person(detail, 0, HairStyle::of_variant(variant)),
       Self::Beast(species) => quadruped(species, detail),
       Self::Rabbit => rabbit(detail),
       Self::Bird => bird(detail),
@@ -126,10 +129,21 @@ impl LifeKind {
     }
   }
 
-  /// The kind at every step of detail, at `quality` (1 is the stock budget). `number`
-  /// tells one person from the next, and is ignored by every other kind.
+  /// The kind at every step of detail, at `quality` (1 is the stock budget). `variant`
+  /// picks which of the kind's models it is: a person's hair style, and nothing for every
+  /// other kind, which has one model.
   #[must_use]
-  pub fn model(self, quality: f64, number: u64) -> LifeModel {
-    LifeModel::build(quality, self.bones(), |detail| self.mesh(detail, number))
+  pub fn model(self, quality: f64, variant: u8) -> LifeModel {
+    LifeModel::build(quality, self.bones(), |detail| self.mesh(detail, variant))
+  }
+
+  /// How many models the kind has: one for each hair style a person may wear, and one for
+  /// every other kind.
+  #[must_use]
+  pub fn variants(self) -> u8 {
+    match self {
+      Self::Person => u8::try_from(HairStyle::ALL.len()).unwrap_or(1),
+      _ => 1,
+    }
   }
 }

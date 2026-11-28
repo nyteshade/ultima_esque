@@ -81,6 +81,7 @@ impl DungeonLife {
 
       living.push(Living {
         kind: LifeKind::Bat,
+        variant: 0,
         at: [ox + x, oy + y, oz + z],
         turn: [bat.turn, 0.0, 0.0],
         size: [1.0; 3],
@@ -97,6 +98,7 @@ impl DungeonLife {
     for rat in self.vermin.rats() {
       living.push(Living {
         kind: LifeKind::Rat,
+        variant: 0,
         at: [ox + rat.x, oy, oz + rat.z],
         turn: [rat.turn, 0.0, 0.0],
         size: [1.0; 3],

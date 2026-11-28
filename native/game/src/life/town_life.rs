@@ -208,6 +208,7 @@ impl TownLife {
         talkers.push([east, south]);
         living.push(Living {
           kind: LifeKind::Person,
+          variant: look.variant,
           at: [east, ground(east, south) + floor, south],
           turn: [person.turn + grounds.turn, 0.0, 0.0],
           size: look.size(),
@@ -275,6 +276,7 @@ fn yard_animals(
 
       Living {
         kind: LifeKind::Hen,
+        variant: 0,
         at: [east, ground(east, south), south],
         turn: [heading, animal.nod, 0.0],
         size: [1.0; 3],
@@ -293,6 +295,7 @@ fn yard_animals(
 
       Living {
         kind: LifeKind::Beast(Species::Sheep),
+        variant: 0,
         at: [
           east,
           ground(east, south) - lying_drop(Species::Sheep) * animal.down,

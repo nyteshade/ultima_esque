@@ -1,5 +1,5 @@
-//! Living things on the GPU: one draw for each kind at each step of detail, every one of
-//! it drawn by instance with its own bones, dyes and pieces.
+//! Living things on the GPU: one draw for each model of each kind at each step of detail,
+//! every one of it drawn by instance with its own bones, dyes and pieces.
 
 use glam::{Mat4, Vec3};
 use models::{FIELD_OF_VIEW_DEGREES, SCREEN_PIXELS_TALL};
@@ -146,7 +146,7 @@ impl LifeRenderer {
 
   /// Gets the living things ready for the next frame: each that may be seen is given the
   /// rung its size on screen calls for, its bones are posed and placed relative to
-  /// `camera` at its copy nearest the camera, and the draws are grouped by kind and rung.
+  /// `camera` at its copy nearest the camera, and the draws are grouped by model and rung.
   /// `seen` is the shape of the picture and the haze it is seen through. Returns how many
   /// triangles they will be drawn from, and `span` widened to hold them.
   pub(crate) fn prepare(
@@ -167,13 +167,12 @@ impl LifeRenderer {
     // picture the rungs were built for.
     let farther =
       modelled.pixels(1.0, 1.0) / scale.pixels(1.0, 1.0) / self.detail.max(f64::EPSILON);
-    // Each drawn thing as (kind, rung, casts a shadow, its matrices, its instance).
+    // Each drawn thing as (its model, rung, casts a shadow, its matrices, its instance).
     let mut chosen: Vec<(usize, usize, bool, Vec<Mat4>, LifeInstance)> = Vec::new();
     let mut span = span;
 
     for thing in living {
-      let kind_number = thing.kind.number();
-      let Some(kind) = self.store.kinds.get(kind_number) else {
+      let Some((model_number, model)) = self.store.model(thing.kind, thing.variant) else {
         continue;
       };
       let east = nearest_wrapped_delta(thing.at[0], camera.east_meters, width);
@@ -181,7 +180,7 @@ impl LifeRenderer {
       let up = thing.at[1] - camera.height_meters;
       let distance = east.hypot(up).hypot(south);
       let size = thing.size.iter().copied().fold(0.0, f64::max);
-      let radius = kind.extent * size;
+      let radius = model.extent * size;
       let clarity = haze.at(distance - radius);
 
       if scale.pixels(radius * 2.0, distance) < SMALLEST_PIXELS
@@ -195,7 +194,7 @@ impl LifeRenderer {
       }
 
       let reference = distance * farther;
-      let rung = kind
+      let rung = model
         .rungs
         .iter()
         .rposition(|rung| reference >= rung.from_metres)
@@ -207,14 +206,14 @@ impl LifeRenderer {
           * Mat4::from_rotation_x(pitch)
           * Mat4::from_rotation_z(roll)
           * Mat4::from_scale(Vec3::from(thing.size.map(narrow)));
-      let matrices: Vec<Mat4> = rest_matrices(&kind.bones, &thing.pose)
+      let matrices: Vec<Mat4> = rest_matrices(&model.bones, &thing.pose)
         .iter()
         .map(|bone| root * *bone)
         .collect();
 
       span = span.with(thing.at[1] - radius, thing.at[1] + radius);
       chosen.push((
-        kind_number,
+        model_number,
         rung,
         distance < SHADOW_REACH,
         matrices,
@@ -228,7 +227,7 @@ impl LifeRenderer {
     }
 
     // Grouped by what draws them, the shadow casters of each group first.
-    chosen.sort_by_key(|(kind, rung, casts, _, _)| (*kind, *rung, !*casts));
+    chosen.sort_by_key(|(model, rung, casts, _, _)| (*model, *rung, !*casts));
 
     let mut matrices: Vec<[[f32; 4]; 4]> = Vec::new();
     let mut instances: Vec<LifeInstance> = Vec::with_capacity(chosen.len());
@@ -237,12 +236,12 @@ impl LifeRenderer {
     self.draws.clear();
     self.shadow_draws.clear();
 
-    for (kind, rung, casts, bones, mut instance) in chosen {
+    for (model, rung, casts, bones, mut instance) in chosen {
       let Some(stored) = self
         .store
-        .kinds
-        .get(kind)
-        .and_then(|kind| kind.rungs.get(rung))
+        .models
+        .get(model)
+        .and_then(|model| model.rungs.get(rung))
       else {
         continue;
       };

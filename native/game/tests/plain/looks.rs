@@ -1,5 +1,5 @@
-//! What a person's look says they wear: exactly one hair style, unless a hood covers the
-//! head.
+//! What a person's look says they wear: the model of their own hair style, unless a hood
+//! covers the head.
 
 use game::Look;
 use models::{HairStyle, LifePiece};
@@ -56,22 +56,16 @@ fn palette(hat: Option<&'static str>, skirt: bool, number: u64) -> Look {
 }
 
 #[test]
-fn every_person_shows_exactly_one_hair_style() {
+fn every_person_is_drawn_from_the_model_of_their_own_hair_style() {
   for number in 0..PEOPLE {
     for skirt in [false, true] {
       for hat in [Hat::Straw, Hat::Cap] {
         let look = figure(hat, skirt, number);
-        let hair = hair_of(&look);
 
         assert_eq!(
-          hair.len(),
-          1,
-          "{number} in a {hat:?}, skirt {skirt}: {hair:?}"
-        );
-        assert_eq!(
-          hair[0],
-          HairStyle::of(number, skirt).piece(),
-          "{number} in a {hat:?}, skirt {skirt}: the wrong style"
+          look.variant,
+          HairStyle::of(number, skirt).number(),
+          "{number} in a {hat:?}, skirt {skirt}: the wrong model"
         );
       }
     }
@@ -79,22 +73,16 @@ fn every_person_shows_exactly_one_hair_style() {
 }
 
 #[test]
-fn a_settlement_person_shows_exactly_one_hair_style() {
+fn a_settlement_person_is_drawn_from_the_model_of_their_own_hair_style() {
   for number in 0..PEOPLE {
     for skirt in [false, true] {
       for hat in [None, Some("straw"), Some("cap")] {
         let look = palette(hat, skirt, number);
-        let hair = hair_of(&look);
 
         assert_eq!(
-          hair.len(),
-          1,
-          "{number} in a {hat:?}, skirt {skirt}: {hair:?}"
-        );
-        assert_eq!(
-          hair[0],
-          HairStyle::of(number, skirt).piece(),
-          "{number} in a {hat:?}, skirt {skirt}: the wrong style"
+          look.variant,
+          HairStyle::of(number, skirt).number(),
+          "{number} in a {hat:?}, skirt {skirt}: the wrong model"
         );
       }
     }
@@ -116,6 +104,32 @@ fn a_hood_covers_the_hair() {
         look.pieces & LifePiece::Hood.bit() != 0,
         "{number}: a hood with no hood"
       );
+      // No hair shows, so the look is drawn from the crop's model, which carries the least.
+      assert_eq!(
+        look.variant,
+        HairStyle::Crop.number(),
+        "{number} in a hood, skirt {skirt}: a model with hair showing"
+      );
     }
+  }
+}
+
+#[test]
+fn a_helm_covers_the_hair() {
+  for number in 0..PEOPLE {
+    let look = palette(None, false, number)
+      .with(&[LifePiece::Helm])
+      .without(&LifePiece::HAIR);
+
+    assert!(
+      hair_of(&look).is_empty(),
+      "{number} in a helm: {:?}",
+      hair_of(&look)
+    );
+    assert_eq!(
+      look.variant,
+      HairStyle::Crop.number(),
+      "{number} in a helm: a model with hair showing"
+    );
   }
 }

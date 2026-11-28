@@ -8,7 +8,8 @@
 //! - `life_report.rs`: a further `impl LifeRun`: what a frame of life holds, for a report.
 //! - `life_models.rs`: the ship's and the camp's models.
 //! - `life_moment.rs`: [`LifeMoment`], what it is told of a frame.
-//! - `look.rs`: [`Look`], what a person wears, as dyes and pieces.
+//! - `look.rs`: [`Look`], what a person wears, as dyes, pieces and the model of their
+//!   hair style.
 //! - `figure_gaits.rs`: [`FigureGaits`], every figure's gait from frame to frame.
 //! - `wild_life.rs`: [`WildLife`], herds, rabbits, bats, birds, fish and insects.
 //! - `road_life.rs`: [`RoadLife`], the travellers, their mules and camps.

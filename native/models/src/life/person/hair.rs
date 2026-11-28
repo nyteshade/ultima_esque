@@ -40,6 +40,28 @@ impl HairStyle {
     Self::Coif,
   ];
 
+  /// The style's number: its place in [`HairStyle::ALL`]. A person's model is built once
+  /// for each style, and this is the variant that shows it.
+  #[must_use]
+  pub fn number(self) -> u8 {
+    let place = Self::ALL
+      .iter()
+      .position(|style| *style == self)
+      .unwrap_or(0);
+
+    // Six styles: the place fits a byte.
+    u8::try_from(place).unwrap_or(0)
+  }
+
+  /// The style whose number is `variant`, and the first style for a number past the end.
+  #[must_use]
+  pub fn of_variant(variant: u8) -> Self {
+    Self::ALL
+      .get(usize::from(variant))
+      .copied()
+      .unwrap_or(Self::ALL[0])
+  }
+
   /// The style a person's own number picks, `woman` choosing from the styles women wear.
   #[must_use]
   pub fn of(number: u64, woman: bool) -> Self {
@@ -89,7 +111,8 @@ impl HairStyle {
     }
   }
 
-  /// The piece a style is shown as: a person has the one their number picks.
+  /// The piece a style's hair is: the corners of the hair a person's model carries for
+  /// this style. A hood or a helm takes it off the look, and the hair is then not drawn.
   #[must_use]
   pub fn piece(self) -> LifePiece {
     match self {
@@ -114,9 +137,8 @@ impl HairStyle {
 }
 
 /// How many locks grow round the head up close. Eight, not the twenty-two a head of hair
-/// would have, because one shared mesh holds all six styles at once and the person's
-/// near rung has to stay inside its triangle budget; each lock is made broad enough to
-/// cover its share of the head (see [`lock_thickness`]).
+/// would have, because a person's near rung has to stay inside its triangle budget; each
+/// lock is made broad enough to cover its share of the head (see [`lock_thickness`]).
 const NEAR_LOCKS: usize = 8;
 
 /// How many locks a coif is made of: a cloth, so fewer and broader.

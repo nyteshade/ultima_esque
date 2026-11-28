@@ -1,6 +1,7 @@
-//! Living things: people, animals, birds and fish, each kind uploaded once and
-//! every one of it drawn by instance with its own bones, dyes and pieces, at the step of
-//! detail its size on screen calls for.
+//! Living things: people, animals, birds and fish, each model of each kind uploaded once
+//! and every one of it drawn by instance with its own bones, dyes and pieces, at the step
+//! of detail its size on screen calls for. A person has one model for each hair style;
+//! every other kind has one model.
 //!
 //! - `living.rs`: [`Living`] and [`LivingPose`], one living thing as a frame draws it.
 //! - `bone_turn.rs`: [`BoneTurn`], how one bone is turned.
@@ -8,7 +9,7 @@
 //!   `rest_matrices.rs`: [`rest_matrices`], the same for corners given at rest.
 //! - `life_gpu_vertex.rs`: [`LifeGpuVertex`], a corner as the vertex buffer holds it.
 //! - `life_instance.rs`: one drawn thing as the instance buffer holds it.
-//! - `life_store.rs`: every kind, uploaded once.
+//! - `life_store.rs`: every model of every kind, uploaded once.
 //! - `life_pipelines.rs`, `life.wgsl`, `life_shadow.wgsl`, `life_shared.wgsl`: the
 //!   pipelines and shaders.
 //! - `life_renderer.rs`: `LifeRenderer`, which chooses, poses and draws them.

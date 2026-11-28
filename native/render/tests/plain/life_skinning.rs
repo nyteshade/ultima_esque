@@ -92,15 +92,38 @@ fn poses() -> Vec<(&'static str, LivingPose)> {
   ]
 }
 
+/// Every model of every kind, as (the kind, the variant, the model): a person has one for
+/// each hair style, every other kind one.
+fn every_model() -> Vec<(LifeKind, u8, models::LifeModel)> {
+  LifeKind::ALL
+    .into_iter()
+    .flat_map(|kind| {
+      (0..kind.variants()).map(move |variant| (kind, variant, kind.model(1.0, variant)))
+    })
+    .collect()
+}
+
+/// What a model is called in a test's message.
+fn name_of(kind: LifeKind, variant: u8) -> String {
+  if kind.variants() > 1 {
+    format!("{} variant {variant}", kind.name())
+  } else {
+    kind.name().to_owned()
+  }
+}
+
 #[test]
 fn every_corner_of_every_kind_lands_where_it_always_did() {
   let mut worst = 0.0_f32;
+  let mut swept = 0;
 
-  for kind in LifeKind::ALL {
-    let model = kind.model(1.0, 0);
+  for (kind, variant, model) in every_model() {
+    let name = name_of(kind, variant);
     let rest = rest_offsets(&model.bones);
 
-    for (name, pose) in poses() {
+    swept += 1;
+
+    for (pose_name, pose) in poses() {
       let old = bone_matrices(&model.bones, &pose);
       let new = rest_matrices(&model.bones, &pose);
 
@@ -135,8 +158,7 @@ fn every_corner_of_every_kind_lands_where_it_always_did() {
             worst = worst.max(apart);
             assert!(
               apart < TOLERANCE,
-              "{}: {name}: a corner on bone {bone} moved {apart} m",
-              kind.name()
+              "{name}: {pose_name}: a corner on bone {bone} moved {apart} m"
             );
           }
         }
@@ -144,6 +166,7 @@ fn every_corner_of_every_kind_lands_where_it_always_did() {
     }
   }
 
+  assert!(swept >= 23, "only {swept} models were checked");
   println!("the largest difference between the old way and the new is {worst} m");
 }
 
@@ -192,22 +215,20 @@ fn a_corner_with_no_second_bone_is_where_one_bone_puts_it() {
   // it is nothing. A corner that blends says which other bone it follows and by how much.
   // Every kind but a person follows one bone throughout; a person's body and clothes blend
   // across the joints, which is what makes the skin smooth there.
-  for kind in LifeKind::ALL {
-    for rung in &kind.model(1.0, 0).rungs {
+  for (kind, variant, model) in every_model() {
+    let name = name_of(kind, variant);
+
+    for rung in &model.rungs {
       for vertex in &rung.mesh.vertices {
         if vertex.weight_b == 0 {
           assert_eq!(
-            vertex.bone_b,
-            vertex.bone,
-            "{}: a corner with no share follows another bone",
-            kind.name()
+            vertex.bone_b, vertex.bone,
+            "{name}: a corner with no share follows another bone"
           );
         } else {
           assert_ne!(
-            vertex.bone_b,
-            vertex.bone,
-            "{}: a blended corner follows its own bone twice",
-            kind.name()
+            vertex.bone_b, vertex.bone,
+            "{name}: a blended corner follows its own bone twice"
           );
         }
       }

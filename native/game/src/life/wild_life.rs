@@ -156,6 +156,7 @@ impl<'world> WildLife<'world> {
 
         living.push(Living {
           kind: LifeKind::Beast(species),
+          variant: 0,
           at: [
             animal.x,
             ground(animal.x, animal.z) - lying_drop(species) * size * animal.down,
@@ -196,6 +197,7 @@ impl<'world> WildLife<'world> {
 
       living.push(Living {
         kind: LifeKind::Rabbit,
+        variant: 0,
         at: [rabbit.x, rabbit.y, rabbit.z],
         turn: [rabbit.turn, rabbit.tilt, 0.0],
         size: [1.0; 3],
@@ -230,6 +232,7 @@ impl<'world> WildLife<'world> {
     for bat in bats.iter().filter(|bat| bat.visible) {
       living.push(Living {
         kind: LifeKind::Bat,
+        variant: 0,
         at: [bat.x, bat.y, bat.z],
         turn: [bat.heading, 0.0, 0.0],
         size: [1.0; 3],
@@ -266,6 +269,7 @@ impl<'world> WildLife<'world> {
     {
       living.push(Living {
         kind: LifeKind::Bird,
+        variant: 0,
         at: [bird.x, bird.y, bird.z],
         turn: [bird.heading, 0.0, 0.0],
         size: [1.0; 3],
@@ -307,6 +311,7 @@ impl<'world> WildLife<'world> {
 
       living.push(Living {
         kind: LifeKind::Fish,
+        variant: 0,
         at: [fish.x, fish.y, fish.z],
         turn: [fish.heading, 0.0, 0.0],
         size: [size; 3],
@@ -343,6 +348,7 @@ impl<'world> WildLife<'world> {
       living.push(if swarm.night {
         Living {
           kind: LifeKind::Firefly,
+          variant: 0,
           at: [insect.x, insect.y, insect.z],
           turn: [own, 0.0, 0.0],
           size: [1.0; 3],
@@ -361,6 +367,7 @@ impl<'world> WildLife<'world> {
       } else {
         Living {
           kind: LifeKind::Butterfly,
+          variant: 0,
           at: [insect.x, insect.y, insect.z],
           turn: [own, 0.0, 0.0],
           size: [1.0; 3],

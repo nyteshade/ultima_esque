@@ -29,14 +29,17 @@ const LINEN: [u8; 3] = [0xd8, 0xd0, 0xbc];
 const BEARDED_ONE_IN: u64 = 3;
 
 /// What a person looks like to the renderer: a colour for each dye slot of
-/// `models::Dye::SLOTS` (linear, with what glows on the accent), the pieces worn, and the
-/// build.
+/// `models::Dye::SLOTS` (linear, with what glows on the accent), the pieces worn, the
+/// build, and which of the person's models they are drawn from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
   /// Skin, hair, tunic, hose, cloak and accent, each linear red, green, blue and glow.
   pub dyes: [[f64; 4]; 7],
   /// The pieces worn, as `LifePiece::mask`.
   pub pieces: u32,
+  /// Which of the person's models this is: the hair style's number, `HairStyle::number`.
+  /// The model carries that style's hair alone, so the hair is not a piece.
+  pub variant: u8,
   /// How stout: 1 is the ordinary build.
   pub girth: f64,
   /// How tall: 1 is the ordinary height.
@@ -50,16 +53,32 @@ fn dye(srgb: [u8; 3]) -> [f64; 4] {
   [red, green, blue, 0.0]
 }
 
-/// The hair a person shows: the piece of the style their own number picks, unless a hood
-/// is drawn up over the head. A hood is a cloth shell over the whole skull, so nothing of
-/// the hair shows under it; a straw hat, a cap and a helm all leave the hair below them
-/// showing, so those keep the style.
-fn hair_piece(hat: Option<Hat>, number: u64, woman: bool) -> Option<LifePiece> {
+/// The hair a person shows, unless a hood is drawn up over the head. A hood is a cloth
+/// shell over the whole skull, so nothing of the hair shows under it; a straw hat, a cap
+/// and a helm all leave the hair below them showing, so those keep the style.
+fn hair_style(hat: Option<Hat>, number: u64, woman: bool) -> Option<HairStyle> {
   if hat == Some(Hat::Hood) {
     return None;
   }
 
-  Some(HairStyle::of(number, woman).piece())
+  Some(HairStyle::of(number, woman))
+}
+
+/// The piece of the hair a person shows, or none when a hood covers it. The piece does not
+/// pick the style: the person's model does, by its variant. The piece only says whether
+/// the hair the model carries is drawn at all, which a hood or a helm needs because hair
+/// falls below both.
+fn hair_piece(hat: Option<Hat>, number: u64, woman: bool) -> Option<LifePiece> {
+  hair_style(hat, number, woman).map(HairStyle::piece)
+}
+
+/// Which of the person's models the look is drawn from: the hair style's number, or the
+/// crop's when a hood is drawn up and no hair shows. A hood's model is the crop's, so a
+/// hooded crowd draws from one model rather than six.
+fn hair_variant(hat: Option<Hat>, number: u64, woman: bool) -> u8 {
+  hair_style(hat, number, woman)
+    .unwrap_or(HairStyle::Crop)
+    .number()
 }
 
 /// The piece a hat is.
@@ -117,6 +136,7 @@ impl Look {
         [eyes[0], eyes[1], eyes[2], 0.0],
       ],
       pieces: LifePiece::mask(&pieces),
+      variant: hair_variant(Some(look.hat), number, look.skirt),
       girth: look.girth.unwrap_or(1.0),
       height: look.height.unwrap_or(1.0),
     }
@@ -172,6 +192,7 @@ impl Look {
         [eyes[0], eyes[1], eyes[2], 0.0],
       ],
       pieces: LifePiece::mask(&pieces),
+      variant: hair_variant(hat, number, skirt),
       girth: palette.girth.unwrap_or(1.0),
       height: palette.height.unwrap_or(1.0),
     }
@@ -186,11 +207,22 @@ impl Look {
     }
   }
 
-  /// The same look with `pieces` taken off.
+  /// The same look with `pieces` taken off. Taking off every hair piece leaves no hair
+  /// showing, so the look is drawn from the crop's model, which carries the least hair.
   #[must_use]
   pub fn without(self, pieces: &[LifePiece]) -> Self {
+    let pieces = self.pieces & !LifePiece::mask(pieces);
+    let bare = LifePiece::HAIR
+      .iter()
+      .all(|piece| pieces & piece.bit() == 0);
+
     Self {
-      pieces: self.pieces & !LifePiece::mask(pieces),
+      pieces,
+      variant: if bare {
+        HairStyle::Crop.number()
+      } else {
+        self.variant
+      },
       ..self
     }
   }

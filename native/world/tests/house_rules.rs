@@ -37,9 +37,11 @@ const MAX_LINES: usize = 400;
 /// (`game/tests/plain/looks.rs`, which holds every person to one hair style); and the 5 of
 /// the rebuilt body (models' `person/body.rs`, `person/loft.rs` and their test, and render's
 /// `person_clothes.rs` and `person_garments.rs`); and the 2 of the weather and lights
-/// step's own timing (game's `weather/weather_times.rs` and its test).
+/// step's own timing (game's `weather/weather_times.rs` and its test); and the one of the
+/// person's hair models (`models/tests/library/hair_models.rs`, which holds each model to
+/// the hair of its own style).
 const FEWEST_SOURCES: usize =
-  1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1 + 3 + 4 + 5 + 1 + 3 + 3 + 1 + 5 + 2;
+  1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1 + 3 + 4 + 5 + 1 + 3 + 3 + 1 + 5 + 2 + 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

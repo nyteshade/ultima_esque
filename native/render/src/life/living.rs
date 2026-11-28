@@ -22,6 +22,9 @@ pub enum LivingPose {
 pub struct Living {
   /// What it is.
   pub kind: LifeKind,
+  /// Which of its kind's models it is drawn from: a person's hair style
+  /// (`models::HairStyle::number`), and 0 for every other kind, which has one model.
+  pub variant: u8,
   /// Where its own origin is (the soles of a person, the middle of a bird).
   pub at: [f64; 3],
   /// Which way it faces, in radians about the vertical (0 faces south, a quarter turn

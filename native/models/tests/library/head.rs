@@ -299,33 +299,6 @@ fn the_head_and_its_hair_fit_the_near_budget() {
 }
 
 #[test]
-fn the_shared_person_mesh_holds_every_hair_style() {
-  let model = LifeKind::Person.model(1.0, 0);
-  let Some(near) = model.rungs.first() else {
-    panic!("a person with no rungs");
-  };
-
-  for style in HairStyle::ALL {
-    let piece = style.piece().number();
-    let corners = near
-      .mesh
-      .vertices
-      .iter()
-      .filter(|vertex| vertex.piece == piece)
-      .count();
-
-    println!("{style:?}: {corners} corners up close");
-    assert!(corners > 0, "{style:?}: no corners in the shared mesh");
-  }
-
-  // The skull, the face, the eyes and the ears are shown on every one.
-  assert!(
-    near.mesh.vertices.iter().any(|vertex| vertex.piece == 0),
-    "nothing of the head is shown on every person"
-  );
-}
-
-#[test]
 fn every_hair_style_is_a_piece_of_its_own() {
   let mut pieces: Vec<u32> = HairStyle::ALL
     .iter()

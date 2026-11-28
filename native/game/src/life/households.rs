@@ -233,6 +233,7 @@ impl Households {
 
         living.push(Living {
           kind: LifeKind::Person,
+          variant: look.variant,
           at,
           turn,
           size: look.size(),

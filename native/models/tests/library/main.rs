@@ -34,6 +34,8 @@ mod furniture_pieces;
 #[cfg(test)]
 mod grain;
 #[cfg(test)]
+mod hair_models;
+#[cfg(test)]
 mod hand;
 mod head;
 #[cfg(test)]

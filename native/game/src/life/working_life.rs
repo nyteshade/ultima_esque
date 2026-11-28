@@ -203,6 +203,7 @@ impl WorkingLife {
 fn person(look: Look, at: [f64; 3], turn: [f64; 2], pose: FigurePose) -> Living {
   Living {
     kind: LifeKind::Person,
+    variant: look.variant,
     at,
     turn: [turn[0], turn[1], 0.0],
     size: look.size(),
@@ -263,6 +264,7 @@ fn gulls(land: Option<&Arc<Land>>, moment: &LifeMoment, living: &mut Vec<Living>
 
       living.push(Living {
         kind: LifeKind::Gull,
+        variant: 0,
         at: [
           origin.x + on_pier.x,
           origin.y + on_pier.y,

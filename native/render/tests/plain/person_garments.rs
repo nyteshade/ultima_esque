@@ -119,9 +119,20 @@ fn the_gowns_hem_is_wavy_and_not_flat() {
 
 #[test]
 fn every_piece_a_person_may_wear_is_still_built() {
-  let model = LifeKind::Person.model(1.0, 0);
-  let near = &model.rungs[0].mesh;
-  let mut pieces: Vec<u8> = near.vertices.iter().map(|vertex| vertex.piece).collect();
+  // A person's model carries one hair style, so the pieces of all six are gathered from
+  // the six models together.
+  let mut pieces: Vec<u8> = (0..LifeKind::Person.variants())
+    .flat_map(|variant| {
+      let model = LifeKind::Person.model(1.0, variant);
+
+      model.rungs[0]
+        .mesh
+        .vertices
+        .iter()
+        .map(|vertex| vertex.piece)
+        .collect::<Vec<u8>>()
+    })
+    .collect();
 
   pieces.sort_unstable();
   pieces.dedup();
@@ -134,7 +145,7 @@ fn every_piece_a_person_may_wear_is_still_built() {
 
     assert!(
       pieces.contains(&piece.number()),
-      "{piece:?} is not in the person's mesh"
+      "{piece:?} is not in any of the person's models"
     );
   }
 }

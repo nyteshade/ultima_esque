@@ -20,7 +20,13 @@ use super::parts::{BODY, skin};
 pub fn head_only(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
   let mut mesh = LifeMesh::new();
 
-  add_head(&mut mesh, detail, number, woman);
+  add_head(
+    &mut mesh,
+    detail,
+    number,
+    woman,
+    HairStyle::of(number, woman),
+  );
 
   mesh
 }
@@ -31,7 +37,7 @@ pub fn head_only(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
 pub fn head_of_style(detail: &Detail, number: u64, woman: bool, style: HairStyle) -> LifeMesh {
   let mut mesh = LifeMesh::new();
 
-  add_head_of_style(&mut mesh, detail, number, woman, style);
+  add_head(&mut mesh, detail, number, woman, style);
 
   mesh
 }
@@ -53,9 +59,15 @@ pub fn head_skull(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
 }
 
 /// The head of the person whose number is `number`, on the body: the skull, the face, the
-/// eyes and the ears, and the hair of every style, each as its own piece, so that one
-/// shared mesh serves every person and the renderer shows the style each one has.
-pub(super) fn add_head(mesh: &mut LifeMesh, detail: &Detail, number: u64, woman: bool) {
+/// eyes and the ears, and the hair in `style` alone. A person's model is built once for
+/// each style, so each one carries only the hair it shows.
+pub(super) fn add_head(
+  mesh: &mut LifeMesh,
+  detail: &Detail,
+  number: u64,
+  woman: bool,
+  style: HairStyle,
+) {
   let measure = HeadMeasure::of(number, woman);
   let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
   let round = Shading::Round;
@@ -72,38 +84,6 @@ pub(super) fn add_head(mesh: &mut LifeMesh, detail: &Detail, number: u64, woman:
     add_ears(mesh, detail, &measure);
   }
 
-  for style in HairStyle::ALL {
-    mesh.add(
-      &hair(&measure, style, detail),
-      &dyed_hair(),
-      round,
-      Hung::on(BODY).dyed(Dye::Hair).of(style.piece()),
-    );
-  }
-}
-
-/// The head of the person whose number is `number`, with the hair in `style` alone, for a
-/// test to measure each style.
-pub(super) fn add_head_of_style(
-  mesh: &mut LifeMesh,
-  detail: &Detail,
-  number: u64,
-  woman: bool,
-  style: HairStyle,
-) {
-  let measure = HeadMeasure::of(number, woman);
-  let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
-  let round = Shading::Round;
-  let [plain, lips, warm] = skull(&measure, detail);
-
-  mesh.add(&plain, &skin(), round, skin_hung);
-  mesh.add(&lips, &lips_paint(), round, skin_hung);
-  mesh.add(&warm, &warm_paint(), round, skin_hung);
-
-  if detail.lod != Lod::Horizon {
-    add_eyes(mesh, detail, &measure);
-    add_ears(mesh, detail, &measure);
-  }
   mesh.add(
     &hair(&measure, style, detail),
     &dyed_hair(),

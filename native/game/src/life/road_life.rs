@@ -119,6 +119,7 @@ impl<'world> RoadLife<'world> {
 
       living.push(Living {
         kind: LifeKind::Person,
+        variant: look.variant,
         at: [walker.px, height, walker.pz],
         turn: [
           walker.turn,
@@ -146,6 +147,7 @@ impl<'world> RoadLife<'world> {
 
         living.push(Living {
           kind: LifeKind::Beast(Species::Mule),
+          variant: 0,
           at: [mule.px, mule.py, mule.pz],
           turn: [mule.turn, 0.0, 0.0],
           size: [1.0; 3],

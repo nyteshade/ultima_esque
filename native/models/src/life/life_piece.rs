@@ -75,8 +75,9 @@ impl LifePiece {
     Self::HairCrop,
   ];
 
-  /// The six hair styles, each a piece of its own: a person shows exactly one of them,
-  /// unless a hood or a helm covers the head.
+  /// The six hair styles, each a piece of its own. A person's model carries the hair of
+  /// one style only, so the piece says which style's hair a corner is; a hood or a helm
+  /// takes the piece off the look, and the hair is then not drawn at all.
   pub const HAIR: [Self; 6] = [
     Self::LongHair,
     Self::HairTied,

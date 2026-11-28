@@ -1,6 +1,6 @@
 //! Every part of a figure in one mesh.
 
-use models::{LifeKind, LifeMesh, LifePiece};
+use models::{HairStyle, LifeKind, LifeMesh, LifePiece};
 use rules::character::{Figure, Material};
 use rules::color::srgb_to_linear;
 
@@ -12,6 +12,10 @@ use crate::render_error::RenderError;
 /// The traveller's eyes, as sRGB bytes: a mid brown, as most people of a northern country
 /// have.
 const TRAVELLER_EYES: [u8; 3] = [0x5a, 0x3f, 0x28];
+
+/// The traveller's own number, which picks the head's proportions and the hair style the
+/// traveller wears.
+const TRAVELLER_NUMBER: u64 = 0;
 
 /// A figure ready to upload: plain data, built without a GPU. Each vertex is given in the
 /// frame of the joint it moves with, so posing the figure moves no vertex data, only the
@@ -45,7 +49,9 @@ impl FigureMesh {
   /// [`RenderError::UnsupportedWorld`] if the person has more corners than 16-bit vertex
   /// numbers reach. It has about ten thousand.
   pub fn traveller() -> Result<Self, RenderError> {
-    let model = LifeKind::Person.model(1.0, 0);
+    // The traveller is person 0, a man, whose hair is the crop.
+    let style = HairStyle::of(TRAVELLER_NUMBER, false);
+    let model = LifeKind::Person.model(1.0, style.number());
     let Some(near) = model.rungs.first() else {
       return Ok(Self {
         vertices: Vec::new(),
@@ -67,11 +73,10 @@ impl FigureMesh {
     .chain([srgb_to_linear(TRAVELLER_EYES)])
     .collect::<Vec<_>>();
 
-    // The traveller is person 0, a man, whose hair is the crop.
     Self::of_living(
       &near.mesh,
       &dyes,
-      LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit, LifePiece::HairCrop]),
+      LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit, style.piece()]),
     )
   }
 

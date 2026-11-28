@@ -9,6 +9,7 @@ use super::super::bone::Bone;
 use super::super::life_mesh::LifeMesh;
 use super::body::add_body;
 use super::carried::add_carried;
+use super::hair::HairStyle;
 use super::head::add_head;
 use super::limbs::add_limbs;
 use super::trunk::add_trunk;
@@ -36,12 +37,13 @@ pub(crate) fn person_bones() -> Vec<Bone> {
 /// A person at one level of detail, every piece included (see `LifePiece`): standing on
 /// y = 0, facing +z, 1.83 m to the crown at the ordinary build. A renderer shows the
 /// pieces each one has and dyes the parts in their colours. `number` tells one person
-/// from the next: it picks the head's proportions, its hair and its eye colour.
+/// from the next: it picks the head's proportions and its eye colour. `style` is the hair
+/// the person shows, and the model carries that hair alone.
 #[must_use]
-pub(crate) fn person(detail: Detail, number: u64, woman: bool) -> LifeMesh {
+pub(crate) fn person(detail: Detail, number: u64, style: HairStyle) -> LifeMesh {
   let mut mesh = LifeMesh::new();
 
-  add_head(&mut mesh, &detail, number, woman);
+  add_head(&mut mesh, &detail, number, false, style);
   add_body(&mut mesh, &detail);
   add_trunk(&mut mesh, &detail);
   add_limbs(&mut mesh, &detail);
