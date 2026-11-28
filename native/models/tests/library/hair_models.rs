@@ -71,3 +71,51 @@ fn a_person_has_one_model_for_each_hair_style_and_no_other_kind_has_more_than_on
     }
   }
 }
+
+/// How many triangles of `style`'s own hair a mesh of a person has.
+fn hair_triangles(mesh: &models::LifeMesh, style: HairStyle) -> usize {
+  let piece = style.piece().number();
+
+  mesh
+    .indices
+    .as_chunks::<3>()
+    .0
+    .iter()
+    .filter(|corners| {
+      corners
+        .iter()
+        .all(|&corner| mesh.vertices[usize::try_from(corner).unwrap_or(0)].piece == piece)
+    })
+    .count()
+}
+
+#[test]
+fn each_styles_hair_keeps_the_budget_of_its_level() {
+  // The most triangles a style's own hair may take at each level, in the order the rungs
+  // run: near, the rung between near and middle, middle, and so on.
+  const MOST: [usize; 7] = [3_000, 1_700, 700, 450, 250, 220, 40];
+
+  for style in HairStyle::ALL {
+    let model = LifeKind::Person.model(1.0, style.number());
+    let counts: Vec<usize> = model
+      .rungs
+      .iter()
+      .map(|rung| hair_triangles(&rung.mesh, style))
+      .collect();
+
+    println!("{style:?}: {counts:?}");
+    assert_eq!(counts.len(), MOST.len(), "{style:?}: rungs");
+    assert!(
+      counts.windows(2).all(|pair| pair[1] <= pair[0]),
+      "{style:?}: a farther rung has more hair: {counts:?}"
+    );
+
+    for (level, (&count, &most)) in counts.iter().zip(MOST.iter()).enumerate() {
+      assert!(count > 0, "{style:?}: level {level} has no hair");
+      assert!(
+        count <= most,
+        "{style:?}: {count} hair triangles at level {level}"
+      );
+    }
+  }
+}

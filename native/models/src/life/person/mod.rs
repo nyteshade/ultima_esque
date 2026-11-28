@@ -5,7 +5,9 @@
 //! - `head.rs`: the skull, the face, the eyes, the ears and the hair.
 //! - `head_measure.rs`: how big a head is and where its features sit.
 //! - `head_shape.rs`: the skull and the face as one surface, pushed by landmarks.
-//! - `hair.rs`: the hair styles, as locks grown from a hairline.
+//! - `hair.rs`: the hair styles, each as a mass grown from its own hairline;
+//! - `hair_shell.rs`: the closed shell of that mass, with the grooves in it;
+//! - `hair_fall.rs`: the hair that falls past the head, and the coif's knot.
 //! - `complexion.rs`: the skin tones, hair colours and eye colours people are.
 //! - `body.rs`: the body as one skin, lofted round the bones and blended at the joints.
 //! - `loft.rs`: rings of points round a bone, joined into one surface.
@@ -20,9 +22,12 @@ mod body;
 mod carried;
 mod complexion;
 mod hair;
+mod hair_fall;
+mod hair_shell;
 mod hand;
 mod hand_shape;
 mod head;
+mod head_landmarks;
 mod head_measure;
 mod head_shape;
 mod limbs;
@@ -46,4 +51,5 @@ pub use hair::HairStyle;
 pub use hand::{Hand, HandGrip, HandSize, Handle, hand};
 pub use head::{head_of_style, head_only, head_skull};
 pub use head_measure::HeadMeasure;
+pub use head_shape::skull_distance;
 pub(crate) use person::{person, person_bones};

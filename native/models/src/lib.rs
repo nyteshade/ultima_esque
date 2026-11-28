@@ -69,7 +69,7 @@ pub use life::{
   LifeRung, LifeVertex, MAN_CHEST, MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS,
   MAN_WAIST, NECK, SKIN_TONES, SkinTone, Species, WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD,
   WOMAN_HEIGHT, WOMAN_HIPS, WOMAN_SHOULDERS, WOMAN_WAIST, eye_colour_of, hair_colour_of, hand,
-  head_of_style, head_only, head_skull, lying_drop, rest_offsets, skin_tone_of,
+  head_of_style, head_only, head_skull, lying_drop, rest_offsets, skin_tone_of, skull_distance,
 };
 pub use math::{Frame, Vec3};
 pub use mesh::{Bounds, Mesh, MeshFault, Paint, Shading, Surface, Vertex, Wind};

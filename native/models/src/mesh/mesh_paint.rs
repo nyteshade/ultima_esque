@@ -27,7 +27,7 @@ impl Mesh {
   pub fn add(&mut self, shape: &Shape, paint: &Paint, shading: Shading) {
     let along = paint.along;
 
-    self.add_along(shape, paint, shading, |_| along);
+    self.add_shaded(shape, paint, shading, |_| along, |_| 1.0);
   }
 
   /// As [`Mesh::add`], for a part that bends: `along` says which way the part runs at
@@ -40,6 +40,20 @@ impl Mesh {
     paint: &Paint,
     shading: Shading,
     along: impl Fn(Vec3) -> Vec3,
+  ) {
+    self.add_shaded(shape, paint, shading, along, |_| 1.0);
+  }
+
+  /// As [`Mesh::add_along`], with the colour of each corner shaded by `shade` as well: it
+  /// is given the corner's point and answers how much of the paint's colour to keep, 0–1,
+  /// which is how a groove in a surface is darkened without a texture.
+  pub fn add_shaded(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    along: impl Fn(Vec3) -> Vec3,
+    shade: impl Fn(Vec3) -> f64,
   ) {
     let facing: Vec<Vec3> = shape
       .triangles
@@ -91,7 +105,7 @@ impl Mesh {
         } else {
           self
             .vertices
-            .push(paint.vertex(point, normal, along(point)));
+            .push(paint.vertex(point, normal, along(point), shade(point)));
           known.push((normal, index(self.vertices.len() - 1)));
 
           index(self.vertices.len() - 1)
@@ -106,7 +120,7 @@ impl Mesh {
 impl Paint {
   /// One corner at `point`, facing along `normal`, in this paint, on a part that runs
   /// along `along` there.
-  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3) -> Vertex {
+  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3, shade: f64) -> Vertex {
     let along = along.unit_or(Vec3::ZERO);
     let downward = (1.0 - normal.y) / 2.0;
     let wander = if self.mottle == 0.0 {
@@ -114,7 +128,7 @@ impl Paint {
     } else {
       1.0 + self.mottle * scatter(point, MOTTLE_SEED)
     };
-    let color = scale(self.color, (1.0 - self.shade * downward) * wander);
+    let color = scale(self.color, (1.0 - self.shade * downward) * wander * shade);
 
     Vertex {
       position: [narrow(point.x), narrow(point.y), narrow(point.z)],
