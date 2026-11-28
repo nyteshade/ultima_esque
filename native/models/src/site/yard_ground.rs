@@ -142,8 +142,8 @@ const LONE_MONUMENT: f64 = 6.0;
 /// jungle tree's.
 pub(super) fn reach(species: PropSpecies) -> f64 {
   match species {
-    PropSpecies::BroadleafA => 12.8,
-    PropSpecies::BroadleafB => 7.7,
+    PropSpecies::BroadleafA => 17.2,
+    PropSpecies::BroadleafB => 9.6,
     PropSpecies::ConiferA => 3.7,
     PropSpecies::ConiferB => 4.8,
     PropSpecies::ConiferSnowA => 2.4,

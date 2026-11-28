@@ -149,7 +149,7 @@ pub fn offscreen_bench(
         &mut weather,
       )?;
 
-      let air = weather_frame(
+      let (air, _) = weather_frame(
         &world,
         &clock,
         &frame,
@@ -233,7 +233,7 @@ pub fn offscreen_bench(
       PICTURE_SCALE,
     );
 
-    let air = weather_frame(
+    let (air, weather_times) = weather_frame(
       &world,
       &clock,
       &frame,
@@ -303,7 +303,7 @@ pub fn offscreen_bench(
     if steps.is_long() {
       eprintln!(
         "{}",
-        steps.line_with_life(index, &report, Some(&life.times()))
+        steps.line_with_parts(index, &report, Some(&life.times()), Some(&weather_times))
       );
     }
 

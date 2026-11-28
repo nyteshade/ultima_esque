@@ -158,7 +158,7 @@ impl App<'_> {
     } else {
       since_last.unwrap_or(0.0)
     };
-    let air = weather_frame(
+    let (air, mut weather_times) = weather_frame(
       &self.world,
       &self.clock,
       &view,
@@ -167,12 +167,15 @@ impl App<'_> {
       weather,
       (&mut session.smoke, &mut session.hearths),
     )?;
+    let lights_began = Instant::now();
+
     session.lights.step(
       &view.camera,
       (self.clock.hour, view.water.seconds),
       air.daylight.day,
       weather.now().conditions.sun,
     )?;
+    weather_times.lights = lights_began.elapsed().as_secs_f64() * MILLISECONDS_PER_SECOND;
     steps.end("weather and lights");
 
     let moment = LifeMoment::of(
@@ -372,7 +375,12 @@ impl App<'_> {
     if steps.is_long() || between >= LOGGED_FROM_MILLISECONDS {
       eprintln!(
         "{}; {between:.1} ms in the event loop before it",
-        steps.line_with_life(u64::from(self.frames), &report, Some(&self.life.times()))
+        steps.line_with_parts(
+          u64::from(self.frames),
+          &report,
+          Some(&self.life.times()),
+          Some(&weather_times),
+        )
       );
     }
 

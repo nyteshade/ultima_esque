@@ -64,6 +64,7 @@ mod player;
 #[cfg(test)]
 mod route;
 #[cfg(test)]
+#[cfg(test)]
 mod route_flight;
 #[cfg(test)]
 mod shipped_walks;
@@ -81,3 +82,5 @@ mod walked_route;
 mod water_marks;
 #[cfg(test)]
 mod weather;
+#[cfg(test)]
+mod weather_step;

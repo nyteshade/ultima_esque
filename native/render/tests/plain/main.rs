@@ -63,6 +63,10 @@ mod mip_chain;
 #[cfg(test)]
 mod overlay;
 #[cfg(test)]
+mod person_clothes;
+#[cfg(test)]
+mod person_garments;
+#[cfg(test)]
 mod sea_figures;
 #[cfg(test)]
 mod shadow_cascade;

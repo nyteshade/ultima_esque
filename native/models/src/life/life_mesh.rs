@@ -64,6 +64,51 @@ impl LifeMesh {
       .extend(painted.indices.iter().map(|&corner| index(first) + corner));
   }
 
+  /// As [`LifeMesh::add`], for a part whose bones change along it: `hung` says, for each
+  /// corner's place in the thing's own space, which bone or pair of bones it follows. A
+  /// limb blended from one bone to the next at a joint is added this way.
+  pub fn add_by(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    hung: impl Fn(Vec3) -> Hung,
+  ) {
+    let mut painted = Mesh::new();
+
+    painted.add(shape, paint, shading);
+
+    let first = self.vertices.len();
+
+    self.vertices.extend(painted.vertices.iter().map(|vertex| {
+      let [x, y, z] = vertex.position.map(f64::from);
+      let at = hung(Vec3::new(x, y, z));
+      let bone = u8::try_from(at.bone).unwrap_or(u8::MAX);
+      // A corner with no share of a second bone follows one bone only, and says so.
+      let bone_b = if at.weight_b == 0 {
+        bone
+      } else {
+        u8::try_from(at.bone_b).unwrap_or(u8::MAX)
+      };
+
+      LifeVertex {
+        position: vertex.position,
+        normal: vertex.normal,
+        color: vertex.color,
+        roughness: narrow(vertex.surface.roughness()),
+        bone,
+        bone_b,
+        weight_b: at.weight_b,
+        dye: at.dye.number(),
+        piece: at.piece.number(),
+        glow: vertex.surface == Surface::Glow,
+      }
+    }));
+    self
+      .indices
+      .extend(painted.indices.iter().map(|&corner| index(first) + corner));
+  }
+
   /// Adds every corner and triangle of `other` to this mesh, where it is: a part built on
   /// its own and then put on the whole.
   pub fn absorb(&mut self, other: Self) {

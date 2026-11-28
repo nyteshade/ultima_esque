@@ -1,52 +1,83 @@
-//! What a person may wear over the tunic and hose, each a piece some have and others
-//! not: a gown's skirt, a cloak, a hood, a straw hat, a cap, an apron, a beard and a
-//! helm. The hair is not worn but grown: it is in `hair.rs`.
+//! What a person may wear over the tunic and hose, each a piece some have and others not: a
+//! gown's skirt, a cloak, a hood, a straw hat, a cap, an apron, a beard and a helm. The hair
+//! is not worn but grown: it is in `hair.rs`.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Surface};
+use crate::number::real;
 
 use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
 use super::super::life_piece::LifePiece;
 use super::super::sculpt::{NEAR_CUTS, egg, limb, slab, turned};
+use super::body::{hip_on, hip_share, trunk_at};
+use super::loft::{folded_ring, loft, panel};
 use super::parts::{BODY, CLOAK, dyed_cloth, iron};
 
-/// A gown's skirt from the waist to the ankle, flaring: (radius, height). The browser's
-/// skirt is a cone 0.62 m long about 0.62 m up; this one falls to 10 cm off the ground.
-const SKIRT: [(f64, f64); 5] = [
-  (0.32, 0.1),
-  (0.325, 0.16),
-  (0.27, 0.55),
-  (0.215, 0.9),
-  (0.176, 1.06),
-];
+/// Where the skirt's waist is, in metres above the soles.
+const SKIRT_TOP: f64 = 1.06;
 
-/// How the skirt is stretched across and front to back.
-const SKIRT_STRETCH: Vec3 = Vec3::new(1.06, 1.0, 0.9);
+/// Where the skirt's hem is, in metres: 10 cm off the ground.
+const SKIRT_HEM: f64 = 0.10;
 
-/// The cloak as it hangs from its bone: width at the shoulders and at the hem, length
-/// and thickness, in metres. The browser's is a board 0.46 by 0.85; this one falls from
-/// the shoulders to below the knee and wraps forward round the sides.
-const CLOAK_TOP_WIDTH: f64 = 0.44;
-/// See [`CLOAK_TOP_WIDTH`].
-const CLOAK_HEM_WIDTH: f64 = 0.62;
-/// See [`CLOAK_TOP_WIDTH`].
-const CLOAK_LENGTH: f64 = 0.94;
-/// See [`CLOAK_TOP_WIDTH`].
-const CLOAK_THICKNESS: f64 = 0.02;
-/// How far forward a cloak's edges wrap for each square metre of their distance from
-/// its middle: 0.28 m out, an edge comes 9 cm forward.
-const CLOAK_WRAP: f64 = 1.15;
-/// Where the cloak's middle hangs: the browser's `0, 1.08, -0.15`, a little further back
-/// so it clears the shoulder blades.
-const CLOAK_AT: Vec3 = Vec3::new(0.0, 1.08, -0.165);
-/// Squares the cloak is cut into across and down up close, so it can wrap and flare.
-const CLOAK_CUTS: (usize, usize) = (10, 12);
+/// How far the skirt stands off the body at the waist, in metres.
+const SKIRT_TOP_OUT: f64 = 0.020;
+
+/// How far it stands off at the hem, in metres: it falls away from the hips.
+const SKIRT_HEM_OUT: f64 = 0.150;
+
+/// How deep the skirt's folds are at the hem, in metres: 2 cm.
+const SKIRT_FOLD: f64 = 0.020;
+
+/// How many folds go round the skirt.
+const SKIRT_FOLDS: usize = 11;
+
+/// How far the hem waves up and down, in metres: the hem is not flat.
+const HEM_WAVE: f64 = 0.030;
+
+/// How many waves go round the hem.
+const HEM_WAVES: usize = 7;
+
+/// Sides round the skirt up close.
+const SKIRT_SIDES: usize = 32;
+
+/// The skirt's rings, in metres above the soles, from the hem up to the waist.
+const SKIRT_RINGS: [f64; 8] = [0.10, 0.20, 0.32, 0.46, 0.62, 0.78, 0.92, 1.06];
+
+/// The cloak: where its top is, in metres above the soles, and where its hem is.
+const CLOAK_TOP: f64 = 1.50;
+/// See [`CLOAK_TOP`].
+const CLOAK_HEM: f64 = 0.42;
+
+/// How far the cloak stands off the body at the shoulders, in metres.
+const CLOAK_TOP_OUT: f64 = 0.045;
+
+/// How far it stands off at the hem, in metres.
+const CLOAK_HEM_OUT: f64 = 0.130;
+
+/// How deep the cloak's folds are, in metres: 3 cm.
+const CLOAK_FOLD: f64 = 0.030;
+
+/// How many folds go round the cloak.
+const CLOAK_FOLDS: usize = 9;
+
+/// How far round the body the cloak wraps, in radians: from one shoulder round the back to
+/// the other, a little past half a turn each way.
+const CLOAK_WRAP: f64 = 2.35;
+
+/// How thick the cloak's cloth is, in metres.
+const CLOAK_THICKNESS: f64 = 0.012;
+
+/// How many points across the cloak up close.
+const CLOAK_ACROSS: usize = 26;
+
+/// The cloak's rings, in metres above the soles, from the hem up to the shoulders.
+const CLOAK_RINGS: [f64; 7] = [0.42, 0.58, 0.76, 0.96, 1.16, 1.34, 1.50];
 
 /// The collar the cloak is fastened by, round the neck: radius and height of its band.
-const COLLAR: [(f64, f64); 3] = [(0.12, 1.5), (0.105, 1.545), (0.075, 1.565)];
+const COLLAR: [(f64, f64); 3] = [(0.115, 1.50), (0.100, 1.545), (0.072, 1.565)];
 /// See [`COLLAR`].
 const COLLAR_STRETCH: Vec3 = Vec3::new(1.1, 1.0, 0.85);
 
@@ -70,7 +101,7 @@ const HOOD_TIP: f64 = -0.9;
 /// See [`HOOD_AT`].
 const HOOD_DEPTH: f64 = 1.12;
 /// The hood's cape over the shoulders: (radius, height).
-const HOOD_CAPE: [(f64, f64); 3] = [(0.27, 1.4), (0.2, 1.52), (0.08, 1.62)];
+const HOOD_CAPE: [(f64, f64); 3] = [(0.27, 1.40), (0.20, 1.52), (0.08, 1.62)];
 /// See [`HOOD_CAPE`].
 const HOOD_CAPE_STRETCH: Vec3 = Vec3::new(1.12, 1.0, 0.86);
 
@@ -150,12 +181,7 @@ pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
   let round = Shading::Round;
   let cloth = dyed_cloth();
 
-  mesh.add(
-    &turned(detail, &SKIRT, WORN_SIDES, SKIRT_STRETCH, Vec3::ZERO),
-    &cloth,
-    round,
-    Hung::on(BODY).dyed(Dye::Tunic).of(LifePiece::Skirt),
-  );
+  add_skirt(mesh, detail);
   add_cloak(mesh, detail);
   mesh.add(
     &crate::shape::lathe(&HOOD, detail.sides(WORN_SIDES)).placed(
@@ -215,6 +241,7 @@ pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
     Hung::on(BODY).dyed(Dye::Cloak).of(LifePiece::Cap),
   );
   add_apron(mesh, detail);
+
   mesh.add(
     &egg(detail, BEARD_AT, BEARD, NEAR_CUTS - 1),
     &cloth,
@@ -243,35 +270,99 @@ pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
     round,
     Hung::on(BODY).of(LifePiece::Helm),
   );
-  mesh.add(
-    &egg(detail, NASAL_AT, NASAL, NEAR_CUTS - 2),
-    &iron(),
-    Shading::Soft,
-    Hung::on(BODY).of(LifePiece::Helm),
-  );
+  if detail.shows(NASAL.y * 2.0) {
+    mesh.add(
+      &egg(detail, NASAL_AT, NASAL, NEAR_CUTS - 2),
+      &iron(),
+      Shading::Soft,
+      Hung::on(BODY).of(LifePiece::Helm),
+    );
+  }
 }
 
-/// The cloak on its own bone, wrapping forward at its edges and flaring to its hem, with
-/// its collar on the body.
-fn add_cloak(mesh: &mut LifeMesh, detail: &Detail) {
-  let (across, down) = CLOAK_CUTS;
-  let panel = slab(
-    1.0,
-    CLOAK_LENGTH,
-    CLOAK_THICKNESS,
-    detail.bands(across),
-    detail.bands(down),
-  )
-  .bent(|at| {
-    // 0 at the hem, 1 at the shoulders.
-    let up = at.y / CLOAK_LENGTH + 0.5;
-    let x = at.x * (CLOAK_HEM_WIDTH + (CLOAK_TOP_WIDTH - CLOAK_HEM_WIDTH) * up);
+/// A gown's skirt: from the waist, following the hips, then falling in vertical folds to a
+/// wavy hem at the ankles.
+fn add_skirt(mesh: &mut LifeMesh, detail: &Detail) {
+  let sides = detail.sides(SKIRT_SIDES);
+  let rings: Vec<Vec<Vec3>> = SKIRT_RINGS
+    .iter()
+    .map(|&y| {
+      // 0 at the waist, 1 at the hem.
+      let down = ((SKIRT_TOP - y) / (SKIRT_TOP - SKIRT_HEM)).clamp(0.0, 1.0);
+      let (across, depth) = trunk_at(y.min(SKIRT_TOP));
+      let out = SKIRT_TOP_OUT + (SKIRT_HEM_OUT - SKIRT_TOP_OUT) * down * down;
+      let at = Vec3::new(0.0, y, 0.0);
+      let mut ring = folded_ring(
+        at,
+        across + out,
+        depth + out,
+        sides,
+        SKIRT_FOLDS,
+        SKIRT_FOLD * down,
+      );
 
-    Vec3::new(x, at.y, at.z + CLOAK_WRAP * x * x) + CLOAK_AT
+      // The hem waves up and down, so it is not a flat circle.
+      if y <= SKIRT_HEM {
+        for (step, point) in ring.iter_mut().enumerate() {
+          let angle = std::f64::consts::TAU * real(step) / real(sides);
+
+          point.y += HEM_WAVE * (real(HEM_WAVES) * angle).sin();
+        }
+      }
+
+      ring
+    })
+    .collect();
+
+  // The gown follows the hips by the same rule the body's own skin does, so that a sitter's
+  // gown goes with the thighs instead of standing off them.
+  mesh.add_by(&loft(&rings, false), &dyed_cloth(), Shading::Round, |at| {
+    Hung::on(BODY)
+      .with_blend(hip_on(at.x), hip_share(at.y))
+      .dyed(Dye::Tunic)
+      .of(LifePiece::Skirt)
   });
+}
+
+/// The cloak: hung from both shoulders, wrapping round them and clasped at the throat, and
+/// falling in deep vertical folds to a curved hem at the calf.
+fn add_cloak(mesh: &mut LifeMesh, detail: &Detail) {
+  let across = detail.bands(CLOAK_ACROSS);
+  let rows: Vec<Vec<Vec3>> = CLOAK_RINGS
+    .iter()
+    .map(|&y| {
+      // 0 at the hem, 1 at the shoulders.
+      let up = ((y - CLOAK_HEM) / (CLOAK_TOP - CLOAK_HEM)).clamp(0.0, 1.0);
+      let (body_across, body_depth) = trunk_at(y.min(1.46));
+      let out = CLOAK_TOP_OUT + (CLOAK_HEM_OUT - CLOAK_TOP_OUT) * (1.0 - up) * (1.0 - up);
+      let half_across = body_across + out;
+      let half_depth = body_depth + out;
+
+      (0..=across)
+        .map(|step| {
+          let share = real(step) / real(across);
+          // From one shoulder, round the back, to the other: the back is the -z side.
+          let angle = -std::f64::consts::FRAC_PI_2 + CLOAK_WRAP * (share - 0.5) * 2.0;
+          let fold = CLOAK_FOLD * (1.0 - up) * (real(CLOAK_FOLDS) * angle).sin();
+          let mut point = Vec3::new(
+            (half_across + fold) * angle.cos(),
+            y,
+            (half_depth + fold) * angle.sin(),
+          );
+
+          // The hem curves: it is lowest at the back and lifts toward the shoulders.
+          if y <= CLOAK_HEM {
+            point.y += 0.05 * (1.0 - (share - 0.5).abs() * 2.0);
+          }
+
+          point
+        })
+        .collect()
+    })
+    .collect();
 
   mesh.add(
-    &panel,
+    &panel(&rows, CLOAK_THICKNESS),
     &dyed_cloth(),
     Shading::Round,
     Hung::on(CLOAK).dyed(Dye::Cloak).of(LifePiece::Cloak),

@@ -175,7 +175,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     &mut weather,
   )?;
 
-  let air = weather_frame(
+  let (air, _) = weather_frame(
     &world,
     &clock,
     &view,

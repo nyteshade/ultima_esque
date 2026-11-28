@@ -26,11 +26,11 @@ pub(super) const HABIT: Habit = Habit {
   limb_share: 0.5,
   fork_taper: 0.8,
   // Widest just above the middle of the crown: an egg, point up.
-  crown_middle: 8.8,
-  // A crown 8.4 m across on a 14 m tree: ash crowns are about three fifths as wide as
-  // the tree is tall.
-  crown_radius: 4.2,
-  crown_foot: 3.6,
+  crown_middle: 12.0,
+  // A crown 10 m across on a 22 m tree: a mature ash's crown is 8 to 15 m across.
+  crown_radius: 5.0,
+  // An ash's crown begins about a third of the way up, at 7 m on a 22 m tree.
+  crown_foot: 7.0,
   lumpiness: 0.3,
   // An ash casts light shade and keeps its leaves deeper into the crown than an oak.
   shade_depth: 0.35,
@@ -68,8 +68,10 @@ pub(super) const HABIT: Habit = Habit {
     // index of 2.6 drawn, against the 3 to 4 of a real ash.
     count: 47_000,
     // An ash leaf is 20 to 35 cm long with nine to thirteen leaflets, each 5 to 12 cm
-    // long and a third as wide; each card is one leaflet, at the large end.
-    length: 0.11,
+    // long and a third as wide; each card is one leaflet, drawn at 19 cm: the large end
+    // of that, and a third over, because one card stands for the leaflets behind it and
+    // the crown it closes is 10 m across and 15 m deep.
+    length: 0.19,
     // (A third as wide; the kite that has a lance-shaped leaflet's area is two fifths.)
     slender: 0.4,
     cluster: 9,

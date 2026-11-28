@@ -7,6 +7,7 @@ use crate::math::Vec3;
 
 use super::super::bone::Bone;
 use super::super::life_mesh::LifeMesh;
+use super::body::add_body;
 use super::carried::add_carried;
 use super::head::add_head;
 use super::limbs::add_limbs;
@@ -41,6 +42,7 @@ pub(crate) fn person(detail: Detail, number: u64, woman: bool) -> LifeMesh {
   let mut mesh = LifeMesh::new();
 
   add_head(&mut mesh, &detail, number, woman);
+  add_body(&mut mesh, &detail);
   add_trunk(&mut mesh, &detail);
   add_limbs(&mut mesh, &detail);
   add_wear(&mut mesh, &detail);

@@ -8,7 +8,8 @@
 //! - `chimney_smoke.rs`: [`ChimneySmoke`], the smoke of the chimneys near the camera;
 //!   `hearth_smoke.rs`: [`HearthSmoke`], the smoke of the fires inside the rooms near it.
 //! - `weather_frame.rs`: [`weather_frame`], one frame's weather and light, and
-//!   [`weather_ahead`], the weather run on before the first frame.
+//!   [`weather_ahead`], the weather run on before the first frame; `weather_times.rs`:
+//!   [`WeatherTimes`], how long each part of that step took.
 
 mod chimney_smoke;
 mod hearth_smoke;
@@ -17,9 +18,11 @@ mod weather_frame;
 mod weather_now;
 mod weather_run;
 mod weather_scene;
+mod weather_times;
 
 pub use chimney_smoke::ChimneySmoke;
 pub use hearth_smoke::HearthSmoke;
 pub use weather_frame::{weather_ahead, weather_frame};
 pub use weather_now::WeatherNow;
 pub use weather_run::WeatherRun;
+pub use weather_times::WeatherTimes;

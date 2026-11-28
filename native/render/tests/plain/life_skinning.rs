@@ -128,12 +128,17 @@ fn every_corner_of_every_kind_lands_where_it_always_did() {
           );
           let apart = (was - now).length();
 
-          worst = worst.max(apart);
-          assert!(
-            apart < TOLERANCE,
-            "{}: {name}: a corner on bone {bone} moved {apart} m",
-            kind.name()
-          );
+          // A corner that follows one bone only must land exactly where it always did. A
+          // corner that blends two bones lands between them by design, so it is not held to
+          // the old place: the blend is what the body's joints are made smooth with.
+          if vertex.weight_b == 0 {
+            worst = worst.max(apart);
+            assert!(
+              apart < TOLERANCE,
+              "{}: {name}: a corner on bone {bone} moved {apart} m",
+              kind.name()
+            );
+          }
         }
       }
     }
@@ -183,21 +188,42 @@ fn a_corner_that_follows_two_bones_lands_between_them() {
 
 #[test]
 fn a_corner_with_no_second_bone_is_where_one_bone_puts_it() {
-  // Every corner of every kind as built follows one bone only, so nothing looks different
-  // until a builder asks for a blend.
+  // A corner that follows one bone only says so: its second bone is its own and its share of
+  // it is nothing. A corner that blends says which other bone it follows and by how much.
+  // Every kind but a person follows one bone throughout; a person's body and clothes blend
+  // across the joints, which is what makes the skin smooth there.
   for kind in LifeKind::ALL {
     for rung in &kind.model(1.0, 0).rungs {
       for vertex in &rung.mesh.vertices {
-        assert_eq!(
-          vertex.bone_b,
-          vertex.bone,
-          "{}: a corner follows a second bone",
-          kind.name()
-        );
-        assert_eq!(vertex.weight_b, 0, "{}: a corner is blended", kind.name());
+        if vertex.weight_b == 0 {
+          assert_eq!(
+            vertex.bone_b,
+            vertex.bone,
+            "{}: a corner with no share follows another bone",
+            kind.name()
+          );
+        } else {
+          assert_ne!(
+            vertex.bone_b,
+            vertex.bone,
+            "{}: a blended corner follows its own bone twice",
+            kind.name()
+          );
+        }
       }
     }
   }
+
+  // A person's body does blend, at every joint.
+  let person = LifeKind::Person.model(1.0, 0);
+  let blended = person.rungs[0]
+    .mesh
+    .vertices
+    .iter()
+    .filter(|vertex| vertex.weight_b > 0)
+    .count();
+
+  assert!(blended > 0, "a person's body follows one bone throughout");
 }
 
 /// A corner as a builder makes it, for the size check below.

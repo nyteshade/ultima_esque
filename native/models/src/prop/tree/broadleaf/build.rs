@@ -48,12 +48,9 @@ const SHADED_LIGHT: f64 = 0.7;
 /// two fifths, well behind the sun leaves at the shoot's end.
 const SHADE_OUTWARD: f64 = 0.4;
 
-/// The share of what shows of a crown from outside that is its sun leaves, the rest
-/// being shade leaves seen between them: three fifths. The sun leaves are a fifth of
-/// the leaf area but stand in front. Measured by
-/// `trees_keep_their_colour_from_level_to_level`: painted the plain mean of all its
-/// leaves, the horizon's stand-in is a sixth darker than the far level.
-const SUN_SHOWS: f64 = 0.6;
+/// How much a leaf counts toward what shows of a crown from a side, whatever way it
+/// faces: a tenth, so that leaves turned away still show between the others.
+const SHOWS_FACING: f64 = 0.1;
 
 /// How finely the one shell that stands for a crown on the horizon is cut: 80
 /// triangles.
@@ -168,29 +165,11 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     let far = before_horizon(detail.quality);
     let mut ragged = Mesh::new();
 
-    let mut shows = [0.0; 3];
-
-    // The shell is painted the colour of the leaves it stands for as they show from
-    // outside: the sun leaves, which are in front, and between them the shade leaves.
-    for ((layer, seed), share) in kinds
-      .iter()
-      .zip(leaf_seed..)
-      .zip([1.0 - SUN_SHOWS, SUN_SHOWS])
-    {
-      let mut kind = Mesh::new();
-
-      add_leaves(&mut kind, &crown, &habit.leaves, layer, far, seed);
-
-      for (channel, of_kind) in shows.iter_mut().zip(mean_colour(&kind)) {
-        *channel += of_kind * share;
-      }
-
-      ragged.append(&kind);
+    for (layer, seed) in kinds.iter().zip(leaf_seed..) {
+      add_leaves(&mut ragged, &crown, &habit.leaves, layer, far, seed);
     }
 
     let foliage = ragged.clone();
-
-    let leaves = shows;
 
     // Its wood counts too: a thin crown's limbs are much of what it covers.
     add_skin(&mut ragged, &limbs(&nodes), &skin, far, |_| false);
@@ -285,8 +264,9 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
 
     let shell = drawn_in(east_west, upright, north_south);
 
-    // And it is lit as the leaves are.
-    let paint = Paint::linear(leaves, Surface::Leaf).blown(wind);
+    // And it is lit as the leaves are. (Its colour is set corner by corner below, from
+    // the leaves each corner stands for.)
+    let paint = Paint::linear([0.0; 3], Surface::Leaf).blown(wind);
 
     add_bole(&mut model.solid, &limbs(&nodes), center.y, &bark);
     // (A sheet, as the leaves it stands for are, so that the game lights it as it
@@ -306,14 +286,29 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     for vertex in &mut model.sheets.vertices {
       let toward = way(vertex.position);
       let (mut sum, mut count) = (Vec3::ZERO, 0_usize);
+      let (mut shown, mut weight) = ([0.0; 3], 0.0);
 
       for leaf in &foliage.vertices {
-        if way(leaf.position).dot(toward) >= within {
-          let [x, y, z] = leaf.normal.map(f64::from);
-
-          sum = sum + Vec3::new(x, y, z);
-          count += 1;
+        if way(leaf.position).dot(toward) < within {
+          continue;
         }
+
+        let [x, y, z] = leaf.normal.map(f64::from);
+        let normal = Vec3::new(x, y, z);
+
+        sum = sum + normal;
+        count += 1;
+
+        // What shows of a leaf from this side is its colour, weighed by how much of it
+        // faces that way: a leaf turned edge-on shows little, one facing the eye shows
+        // all of it.
+        let faces = normal.dot(toward).max(0.0) + SHOWS_FACING;
+
+        for (channel, total) in shown.iter_mut().enumerate() {
+          *total += f64::from(leaf.color[channel]) * faces;
+        }
+
+        weight += faces;
       }
 
       let (lit, agree) = if count > 0 {
@@ -324,10 +319,19 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
         (crown_normal(toward), 1.0)
       };
 
+      // The shell is painted the colour the leaves of its own side show, not one colour
+      // for the whole crown: a crown is brighter seen from above, where its sun leaves
+      // face the eye, than from the side, where its lower and inner leaves show between
+      // them. One colour for the whole shell cannot be both, and the level before the
+      // horizon is right from every side.
+      let shown = if weight > 0.0 {
+        shown.map(|channel| channel / weight)
+      } else {
+        mean_colour(&foliage)
+      };
+
       vertex.normal = [narrow(lit.x), narrow(lit.y), narrow(lit.z)];
-      vertex.color = vertex
-        .color
-        .map(|channel| narrow(f64::from(channel) * agree));
+      vertex.color = shown.map(|channel| narrow(channel * agree));
     }
   } else {
     add_skin(&mut model.solid, &limbs(&nodes), &skin, detail, |_| false);

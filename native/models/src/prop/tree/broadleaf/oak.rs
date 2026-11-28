@@ -29,13 +29,14 @@ pub(super) const HABIT: Habit = Habit {
   limb_share: 0.45,
   // A bole keeps about four fifths of its cross-section up to its first limbs.
   fork_taper: 0.8,
-  // Widest low, at under half its height, where the oldest limbs reach farthest.
-  crown_middle: 6.2,
-  // Half of the 15 m spread above: an oak in the open is wider than it is tall.
+  // Widest low in the crown, where the oldest limbs reach farthest.
+  crown_middle: 11.4,
+  // Half of the 15 m spread above: a mature open-grown oak's crown is 15 to 25 m across,
+  // and this one is 15 m, at the narrow end of that.
   crown_radius: 7.6,
-  // Grazed and shaded off to twice head height at the trunk; the boughs' ends sag
-  // lower.
-  crown_foot: 3.9,
+  // A mature oak's crown begins about a third of the way up, at 7 m on a 24 m tree; the
+  // boughs' ends sag lower.
+  crown_foot: 7.2,
   lumpiness: 0.28,
   // Leaves need about a fifth of full light; under a full oak crown that is passed
   // 2 to 3 m in, so the outer 45% of a 7 m crown is leafy and the rest bare.
@@ -75,15 +76,18 @@ pub(super) const HABIT: Habit = Habit {
   root_run: 3.0,
   bark_color: BROADLEAF_BARK,
   leaves: Leaves {
-    // 46,000 sun leaves of 78 cm² are 361 m² over a crown that shades 180 m²: a leaf area
-    // index of 2, and the shade leaves behind them nearly three times that, against the 4 to 5 of
-    // a real oak.
-    count: 46_000,
+    // 40,000 sun leaves of 78 cm² are 312 m² over a crown that shades 314 m²: a leaf area
+    // index of 1, and the shade leaves behind them nearly twice that, against the 4 to 5 of
+    // a real oak. A crown 20 m across needs more leaves than a 15 m one did, and each card
+    // stands for the leaves behind it that no budget could draw, so the cards are drawn
+    // larger (see `length`).
+    count: 40_000,
     // A pedunculate oak's leaf is 7 to 14 cm long and three fifths as wide, and its
     // lobed outline fills two thirds of that; the kite it is drawn as has the leaf's
-    // area, which makes it four fifths as wide as long.
-    // (Drawn at the large end of that.)
-    length: 0.14,
+    // area, which makes it four fifths as wide as long. Drawn at 24 cm: the large end of
+    // that, and two thirds over, because one card stands for the leaves behind it and the
+    // crown it closes is 15 m across and 17 m deep.
+    length: 0.24,
     slender: 0.8,
     // Oak leaves crowd at the ends of their shoots, five to nine together, on a short
     // spiral; drawn as rosettes of three, two or three to a shoot's end, so that the leaves of

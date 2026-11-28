@@ -45,7 +45,7 @@ pub struct Land {
   /// it is asked for, or why it could not be.
   sites: Vec<OnceLock<Result<Arc<LandmarkSite>, String>>>,
   /// Every marked point of each landmark's standing things, worked out once and kept.
-  markers: MarkerCache,
+  pub(super) markers: MarkerCache,
 }
 
 impl Land {

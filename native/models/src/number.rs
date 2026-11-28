@@ -24,6 +24,17 @@ pub(crate) fn real(count: usize) -> f64 {
   count as f64
 }
 
+/// A share of 255 as a byte, for a corner's weight on its second bone: `share` is 0–1, and
+/// anything outside that is taken to the nearer end.
+#[expect(
+  clippy::cast_possible_truncation,
+  clippy::cast_sign_loss,
+  reason = "the share is clamped to 0-1 and scaled to 0-255 before the cast"
+)]
+pub(crate) fn share_byte(share: f64) -> u8 {
+  (share.clamp(0.0, 1.0) * f64::from(u8::MAX)).round() as u8
+}
+
 /// The whole number of things that fit in `value`, rounded down; none for a negative or
 /// NaN value.
 #[expect(

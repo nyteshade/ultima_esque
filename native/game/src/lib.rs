@@ -55,7 +55,8 @@
 //! - `weather/`: [`WeatherRun`], the weather of a run, stepped frame by frame, with
 //!   [`WeatherNow`], what the light reads of it; [`ChimneySmoke`], the chimneys' smoke, and
 //!   [`HearthSmoke`], the smoke of the fires inside the rooms near the camera;
-//!   [`weather_frame`] and [`weather_ahead`], how every way of drawing a frame steps them.
+//!   [`weather_frame`] and [`weather_ahead`], how every way of drawing a frame steps them;
+//!   [`WeatherTimes`], how long each part of that step took.
 //! - `bench/`: [`BenchRoute`], [`Route`], [`WalkRoute`], [`BenchPilot`], [`RouteFlight`],
 //!   [`RouteWalk`], [`BenchFrame`], [`Followed`], [`FrameWater`], [`FrameLine`], [`FrameLog`],
 //!   [`FrameStats`], [`BenchRecord`] and [`offscreen_bench`]: following a fixed route and
@@ -141,7 +142,7 @@ pub use sound::{
 pub use standpoint::Standpoint;
 pub use starting_camera::starting_camera;
 pub use weather::{
-  ChimneySmoke, HearthSmoke, WeatherNow, WeatherRun, weather_ahead, weather_frame,
+  ChimneySmoke, HearthSmoke, WeatherNow, WeatherRun, WeatherTimes, weather_ahead, weather_frame,
 };
 pub use window::{
   BOOST_METERS_PER_SECOND, Command, FlyControls, FlyKey, FrameMeter, FrameSummary, HeldKeys, Key,

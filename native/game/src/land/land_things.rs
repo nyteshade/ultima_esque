@@ -73,6 +73,20 @@ impl ThingSource for Land {
       }
     }
 
+    // Every marked point of those things (a light, a chimney's top, a way in, a bed, a
+    // post) is worked out here too, with the rest of the chunk: a frame only reads them,
+    // and working a whole town's out on the frame's own thread stalled it for 297 ms the
+    // first time the avatar walked into a town.
+    for site in &near {
+      for (standing, stood) in site.site.standings.iter().enumerate() {
+        if inside(stood, site.shift) {
+          self
+            .markers
+            .keep(site.site.index, standing, stood, &self.book);
+        }
+      }
+    }
+
     // A hedge of a field that a settlement has since been built over is not grown
     // through its houses and its wall.
     for stood in &chunk_fixtures(&self.world, chunk)? {

@@ -1,5 +1,6 @@
-//! A person's trunk: the tunic over chest, waist and hips, the belt, the neck and the
-//! caps of the shoulders.
+//! A person's tunic: a shell over the body from the shoulders to mid-thigh, belted at the
+//! waist, loose below the belt and hanging in soft vertical folds. The belt and its buckle,
+//! and the neck, are here too.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
@@ -8,80 +9,107 @@ use crate::mesh::Shading;
 use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
-use super::super::sculpt::{NEAR_CUTS, egg, limb, turned};
-use super::parts::{BODY, SHOULDERS, SIDES, dyed_cloth, iron, leather, skin};
+use super::super::sculpt::{NEAR_CUTS, egg};
+use super::body::{hip_on, hip_share, trunk_at};
+use super::loft::{folded_ring, loft, ring};
+use super::parts::{BODY, dyed_cloth, iron, leather};
 
-/// The tunic's chest and waist as turned from the hips up: (radius, height) in metres,
-/// before it is widened across the shoulders and flattened front to back. A waist 1.0 m
-/// up, a chest at 1.3 m and the shoulders' slope closing in to the neck at 1.55 m.
-const TORSO: [(f64, f64); 9] = [
-  (0.175, 0.98),
-  (0.17, 1.05),
-  (0.164, 1.12),
-  (0.184, 1.22),
-  (0.195, 1.32),
-  (0.19, 1.4),
-  (0.165, 1.47),
-  (0.1, 1.52),
-  (0.06, 1.55),
-];
+/// How far the tunic stands off the body above the belt, in metres: 1.5 cm, enough for the
+/// cloth to clear the skin without looking padded.
+const ABOVE_BELT: f64 = 0.015;
 
-/// How much wider than deep the trunk is: it is widened by the first across and
-/// narrowed by the second front to back. A man's chest is about 40 cm across and 30 deep.
-const TRUNK_STRETCH: Vec3 = Vec3::new(1.12, 1.0, 0.78);
+/// How far it stands off at the hem, in metres: 3 cm, so the thighs swing inside it.
+const AT_HEM: f64 = 0.030;
 
-/// The tunic's skirts, from the belt down to mid-thigh, flaring: (radius, height).
-const HEM: [(f64, f64); 4] = [(0.222, 0.72), (0.224, 0.76), (0.2, 0.9), (0.175, 1.01)];
+/// How deep the folds below the belt are, in metres: 1.5 cm.
+const FOLD: f64 = 0.015;
 
-/// How the skirts of the tunic are stretched: a little less flattened than the chest, so
-/// the thighs swing inside them.
-const HEM_STRETCH: Vec3 = Vec3::new(1.08, 1.0, 0.86);
+/// How many folds go round the tunic below the belt.
+const FOLDS: usize = 9;
 
-/// The belt: radius, top and bottom heights in metres, as a band round the waist.
-const BELT: [(f64, f64); 2] = [(0.18, 1.0), (0.18, 1.048)];
+/// Where the tunic's hem is, in metres above the soles: mid-thigh.
+const HEM_AT: f64 = 0.72;
+
+/// Where the belt is, in metres above the soles: the narrowest part of the waist.
+const BELT_AT: f64 = 1.02;
+
+/// How tall the belt is, in metres.
+const BELT_HEIGHT: f64 = 0.048;
+
+/// How far the belt stands off the tunic, in metres.
+const BELT_OUT: f64 = 0.008;
 
 /// The buckle at the front of the belt: middle and half-size in metres.
-const BUCKLE_AT: Vec3 = Vec3::new(0.0, 1.024, 0.142);
+const BUCKLE_AT: Vec3 = Vec3::new(0.0, 1.02, 0.128);
 /// See [`BUCKLE_AT`].
 const BUCKLE: Vec3 = Vec3::new(0.022, 0.02, 0.008);
 
-/// The neck, from where it leaves the trunk to under the jaw: (point, radius).
-const NECK: [(Vec3, f64); 2] = [
-  (Vec3::new(0.0, 1.5, -0.012), 0.058),
-  (Vec3::new(0.0, 1.635, 0.0), 0.052),
+/// Sides round the tunic up close.
+const TUNIC_SIDES: usize = 32;
+
+/// Rings from the hem up to the collar, in metres: closer together where the shape changes
+/// most, so the folds and the waist read smoothly.
+const RINGS: [f64; 17] = [
+  0.72, 0.78, 0.84, 0.90, 0.96, 1.00, 1.02, 1.06, 1.12, 1.20, 1.30, 1.40, 1.46, 1.48, 1.50, 1.525,
+  1.545,
 ];
 
-/// Each shoulder's cap of muscle under the sleeve: middle (on the figure's +x side) and
-/// half-size, in metres.
-const SHOULDER_CAP_AT: Vec3 = Vec3::new(0.226, 1.462, 0.0);
-/// See [`SHOULDER_CAP_AT`].
-const SHOULDER_CAP: Vec3 = Vec3::new(0.058, 0.056, 0.062);
+/// How far the tunic stands off the body at `y` metres up, in metres: tight above the belt,
+/// loosening below it.
+fn offset_at(y: f64) -> f64 {
+  if y >= BELT_AT {
+    ABOVE_BELT
+  } else {
+    let down = (BELT_AT - y) / (BELT_AT - HEM_AT);
 
-/// Sides round the trunk up close: enough that its outline reads as smooth at a pace.
-const TRUNK_SIDES: usize = 28;
+    ABOVE_BELT + (AT_HEM - ABOVE_BELT) * down
+  }
+}
 
-/// Sides round the neck up close.
-const NECK_SIDES: usize = 14;
-
-/// The trunk, belt and neck on the body, and each shoulder's cap on its shoulder.
+/// The tunic, the belt and its buckle.
 pub(super) fn add_trunk(mesh: &mut LifeMesh, detail: &Detail) {
-  let tunic = Hung::on(BODY).dyed(Dye::Tunic);
-  let round = Shading::Round;
+  let sides = detail.sides(TUNIC_SIDES);
+  let rings: Vec<Vec<Vec3>> = RINGS
+    .iter()
+    .map(|&y| {
+      let (across, depth) = trunk_at(y);
+      let out = offset_at(y);
+      let at = Vec3::new(0.0, y, 0.0);
+
+      if y < BELT_AT {
+        // Below the belt the cloth hangs in folds, deeper toward the hem.
+        let down = (BELT_AT - y) / (BELT_AT - HEM_AT);
+
+        folded_ring(at, across + out, depth + out, sides, FOLDS, FOLD * down)
+      } else {
+        ring(at, across + out, depth + out, sides)
+      }
+    })
+    .collect();
+
+  // The hem follows the thighs by the same rule the body's own skin does, so that a sitter's
+  // tunic goes with the legs instead of standing off them.
+  mesh.add_by(&loft(&rings, false), &dyed_cloth(), Shading::Round, |at| {
+    Hung::on(BODY)
+      .with_blend(hip_on(at.x), hip_share(at.y))
+      .dyed(Dye::Tunic)
+  });
+
+  add_belt(mesh, detail);
+}
+
+/// The belt round the waist, and its buckle at the front.
+fn add_belt(mesh: &mut LifeMesh, detail: &Detail) {
+  let sides = detail.sides(TUNIC_SIDES);
+  let (across, depth) = trunk_at(BELT_AT);
+  let out = offset_at(BELT_AT) + BELT_OUT;
+  let rings: Vec<Vec<Vec3>> = [BELT_AT - BELT_HEIGHT / 2.0, BELT_AT + BELT_HEIGHT / 2.0]
+    .iter()
+    .map(|&y| ring(Vec3::new(0.0, y, 0.0), across + out, depth + out, sides))
+    .collect();
 
   mesh.add(
-    &turned(detail, &TORSO, TRUNK_SIDES, TRUNK_STRETCH, Vec3::ZERO),
-    &dyed_cloth(),
-    round,
-    tunic,
-  );
-  mesh.add(
-    &turned(detail, &HEM, TRUNK_SIDES, HEM_STRETCH, Vec3::ZERO),
-    &dyed_cloth(),
-    round,
-    tunic,
-  );
-  mesh.add(
-    &turned(detail, &BELT, TRUNK_SIDES, TRUNK_STRETCH, Vec3::ZERO),
+    &loft(&rings, false),
     &leather(),
     Shading::Soft,
     Hung::on(BODY),
@@ -93,28 +121,6 @@ pub(super) fn add_trunk(mesh: &mut LifeMesh, detail: &Detail) {
       &iron(),
       Shading::Soft,
       Hung::on(BODY),
-    );
-  }
-
-  mesh.add(
-    &limb(detail, &NECK, NECK_SIDES),
-    &skin(),
-    round,
-    Hung::on(BODY).dyed(Dye::Skin),
-  );
-
-  for (shoulder, side) in SHOULDERS.into_iter().zip(SIDES) {
-    let at = Vec3::new(
-      SHOULDER_CAP_AT.x * side,
-      SHOULDER_CAP_AT.y,
-      SHOULDER_CAP_AT.z,
-    );
-
-    mesh.add(
-      &egg(detail, at, SHOULDER_CAP, NEAR_CUTS - 1),
-      &dyed_cloth(),
-      round,
-      Hung::on(shoulder).dyed(Dye::Tunic),
     );
   }
 }

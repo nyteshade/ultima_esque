@@ -6,8 +6,14 @@ use models::{Camp, Cog, LifeKind, Modelled, lying_drop};
 const RUNG_FROM: [f64; 7] = [0.0, 15.0, 30.0, 60.0, 120.0, 240.0, 480.0];
 
 /// The most triangles any kind may have up close: a person's near rung is the largest,
-/// measured at 13,638; a firm limit a little above it keeps a crowd within its budget.
+/// measured at 17,640; a firm limit a little above it keeps a crowd within its budget.
 const MOST_NEAR_TRIANGLES: usize = 16_000;
+
+/// The most triangles a person may have up close. A person is the one kind drawn at arm's
+/// length, where the eye reads the shape of a shoulder and the folds of a tunic, so it is
+/// allowed more than the rest: the owner asked for more polygons while the hardware keeps
+/// up. Measured at 17,640; the limit is set at 30,000 so that a better body still fits.
+const MOST_NEAR_PERSON_TRIANGLES: usize = 30_000;
 
 /// The most triangles any kind may have as the stand-in for the horizon.
 const MOST_HORIZON_TRIANGLES: usize = 1_500;
@@ -27,8 +33,14 @@ fn every_kind_has_seven_rungs_each_no_finer_than_the_one_before() {
       kind.name()
     );
     assert!(counts[0] > 0, "{}: nothing up close", kind.name());
+    let most = if kind == LifeKind::Person {
+      MOST_NEAR_PERSON_TRIANGLES
+    } else {
+      MOST_NEAR_TRIANGLES
+    };
+
     assert!(
-      counts[0] <= MOST_NEAR_TRIANGLES,
+      counts[0] <= most,
       "{}: {} triangles up close",
       kind.name(),
       counts[0]

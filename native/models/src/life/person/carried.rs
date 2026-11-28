@@ -109,6 +109,12 @@ const THIN_SIDES: usize = 8;
 /// The satchel, its strap and the belt lantern; the hoe; the hand lantern; the rod; the
 /// spear.
 pub(super) fn add_carried(mesh: &mut LifeMesh, detail: &Detail) {
+  // A satchel, a lantern and a tool are smaller than a pixel on the horizon: they are
+  // built only where they can be seen.
+  if !detail.shows(SATCHEL[2]) {
+    return;
+  }
+
   let kit = Hung::on(BODY).of(LifePiece::Kit);
   let kit_leather = Paint::new(KIT_LEATHER, Surface::Plain);
   let [width, height, depth] = SATCHEL;

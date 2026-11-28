@@ -64,9 +64,11 @@ pub use export::{ply_bytes, write_ply};
 pub use furniture::{Extent, Piece, Standing};
 pub use landmark::{MILL_SAIL_LENGTH, Monument};
 pub use life::{
-  Bone, Camp, Cog, Dye, EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, HairStyle, Hand,
+  Bone, CHIN, Camp, Cog, Dye, EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, HairStyle, Hand,
   HandGrip, HandSize, Handle, HeadMeasure, Hung, LifeKind, LifeMesh, LifeModel, LifePiece,
-  LifeRung, LifeVertex, SKIN_TONES, SkinTone, Species, eye_colour_of, hair_colour_of, hand,
+  LifeRung, LifeVertex, MAN_CHEST, MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS,
+  MAN_WAIST, NECK, SKIN_TONES, SkinTone, Species, WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD,
+  WOMAN_HEIGHT, WOMAN_HIPS, WOMAN_SHOULDERS, WOMAN_WAIST, eye_colour_of, hair_colour_of, hand,
   head_of_style, head_only, head_skull, lying_drop, rest_offsets, skin_tone_of,
 };
 pub use math::{Frame, Vec3};

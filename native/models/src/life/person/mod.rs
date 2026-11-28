@@ -7,13 +7,16 @@
 //! - `head_shape.rs`: the skull and the face as one surface, pushed by landmarks.
 //! - `hair.rs`: the hair styles, as locks grown from a hairline.
 //! - `complexion.rs`: the skin tones, hair colours and eye colours people are.
-//! - `trunk.rs`: the tunic over chest and hips, the belt, the neck, the shoulders.
-//! - `limbs.rs`: legs, boots and arms.
+//! - `body.rs`: the body as one skin, lofted round the bones and blended at the joints.
+//! - `loft.rs`: rings of points round a bone, joined into one surface.
+//! - `trunk.rs`: the tunic over chest and hips, and the belt.
+//! - `limbs.rs`: hose, boots and sleeves.
 //! - `hand.rs`: [`Hand`], a palm, four fingers and a thumb, at rest or closed on a handle;
 //!   `hand_shape.rs` and `palm.rs`: the pieces it is made of.
 //! - `wear.rs`: a gown's skirt, the cloak, a hood, hats, an apron, a beard, a helm.
 //! - `carried.rs`: a traveller's kit, a hoe, a lantern, a rod, a spear.
 
+mod body;
 mod carried;
 mod complexion;
 mod hair;
@@ -23,12 +26,18 @@ mod head;
 mod head_measure;
 mod head_shape;
 mod limbs;
+mod loft;
 mod palm;
 mod parts;
 mod person;
 mod trunk;
 mod wear;
 
+pub use body::{
+  CHIN, MAN_CHEST, MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS, MAN_WAIST, NECK,
+  WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD, WOMAN_HEIGHT, WOMAN_HIPS, WOMAN_SHOULDERS,
+  WOMAN_WAIST,
+};
 pub use complexion::{
   EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, SKIN_TONES, SkinTone, eye_colour_of,
   hair_colour_of, skin_tone_of,

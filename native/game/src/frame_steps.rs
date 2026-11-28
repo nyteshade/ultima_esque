@@ -7,6 +7,7 @@ use std::time::Instant;
 use render::SceneReport;
 
 use crate::life::LifeTimes;
+use crate::weather::WeatherTimes;
 
 /// Milliseconds in a second.
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
@@ -91,6 +92,19 @@ impl FrameSteps {
     report: &SceneReport,
     life: Option<&LifeTimes>,
   ) -> String {
+    self.line_with_parts(index, report, life, None)
+  }
+
+  /// As [`FrameSteps::line_with_life`], with the parts of the weather and lights step named
+  /// too when `weather` is given: a frame that stalled there says which of its asks it was.
+  #[must_use]
+  pub fn line_with_parts(
+    &self,
+    index: u64,
+    report: &SceneReport,
+    life: Option<&LifeTimes>,
+    weather: Option<&WeatherTimes>,
+  ) -> String {
     let mut text = format!(
       "frame {index} took {:.1} ms on the program's thread:",
       self.milliseconds()
@@ -102,6 +116,10 @@ impl FrameSteps {
 
     if let Some(life) = life {
       let _ = write!(text, " ({})", life.line());
+    }
+
+    if let Some(weather) = weather {
+      let _ = write!(text, " (weather and lights: {})", weather.line());
     }
 
     let _ = write!(

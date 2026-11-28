@@ -53,6 +53,8 @@ mod life;
 #[cfg(test)]
 mod look;
 #[cfg(test)]
+mod person_body;
+#[cfg(test)]
 mod props_ground;
 #[cfg(test)]
 mod props_ground_rules;

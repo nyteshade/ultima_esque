@@ -151,7 +151,7 @@ pub fn render_sound(options: &crate::options::Options, output: &Path) -> Result<
     let view = view_of(&player);
     // The weather steps as the window steps it (`weather_frame`, the one place), which
     // also says whether the camera is under the sea.
-    let air = weather_frame(
+    let (air, _) = weather_frame(
       &world,
       &clock,
       &view,
