@@ -1,16 +1,18 @@
-//! Hair: locks that grow from a hairline and fall by the style, rather than a shell over
-//! the skull. Far off, where a head is a few pixels, each style is one broad lock instead.
+//! Hair: a shaped mass grown from a hairline, thickest at the crown and thin where it
+//! meets the brow, with grooves that run the way the hair grows. The mass is a closed
+//! shell over the skull (see `hair_shell`), and the long styles add the hair that falls
+//! (see `hair_fall`).
 
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::f64::consts::{PI, TAU};
 
-use crate::detail::{Detail, Lod};
+use crate::detail::Detail;
 use crate::math::Vec3;
-use crate::number::real;
-use crate::shape::{Shape, Station, sweep};
+use crate::shape::Shape;
 
 use super::super::life_piece::LifePiece;
+use super::hair_fall::falling_hair;
+use super::hair_shell::{groove_at, shell};
 use super::head_measure::HeadMeasure;
-use super::head_shape::surface_at;
 
 /// The styles a person's hair may be cut in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,13 +21,13 @@ pub enum HairStyle {
   Crop,
   /// Shoulder-length, loose.
   Loose,
-  /// Long, tied back.
+  /// Drawn back smooth, with a short tail at the nape.
   Tied,
-  /// A plait down the back.
+  /// Drawn back, with a braided rope down the back.
   Plait,
-  /// Receding, with a fringe left.
+  /// Receding, with hair at the sides and back only.
   Receding,
-  /// A coif or kerchief over the hair, under any hat.
+  /// A linen kerchief over the hair, tied at the nape.
   Coif,
 }
 
@@ -80,37 +82,6 @@ impl HairStyle {
     styles[usize::try_from(number % styles.len() as u64).unwrap_or(0)]
   }
 
-  /// How far down the back of the head the hairline runs, as a share of the half height
-  /// below the middle: a crop keeps it high, a long style lets it fall to the nape.
-  fn nape(self) -> f64 {
-    match self {
-      Self::Crop | Self::Receding => -0.35,
-      Self::Coif => -0.5,
-      Self::Loose | Self::Tied | Self::Plait => -0.72,
-    }
-  }
-
-  /// How far above the middle of the head the hairline sits, as a share of the half
-  /// height: a receding hairline has climbed, the others sit where a grown head's does.
-  fn hairline(self) -> f64 {
-    match self {
-      Self::Receding => 0.62,
-      _ => 0.42,
-    }
-  }
-
-  /// How far the hair falls below the head, in metres: to the shoulder for the long
-  /// styles, and not at all for a crop.
-  fn fall(self) -> f64 {
-    match self {
-      Self::Crop | Self::Receding => 0.0,
-      Self::Coif => 0.06,
-      Self::Loose => 0.24,
-      Self::Tied => 0.16,
-      Self::Plait => 0.30,
-    }
-  }
-
   /// The piece a style's hair is: the corners of the hair a person's model carries for
   /// this style. A hood or a helm takes it off the look, and the hair is then not drawn.
   #[must_use]
@@ -125,173 +96,152 @@ impl HairStyle {
     }
   }
 
-  /// How far a lock's end swings out from the head for each metre it falls: a plait is
-  /// gathered in, a loose style spreads.
-  fn swing(self) -> f64 {
+  /// The hairline as a run of stops, each a place round the head from the face in radians
+  /// and how far up the head the hair starts there, as a share of the half height.
+  ///
+  /// Every style but the coif starts high on the forehead, dips a little at the temples,
+  /// comes down to a short sideburn in front of each ear, rises over the ear so no hair
+  /// crosses it, and then falls away round the back of the head to the nape.
+  fn stops(self) -> &'static [(f64, f64)] {
     match self {
-      Self::Plait | Self::Tied => 0.04,
-      Self::Coif => 0.02,
-      _ => 0.16,
+      Self::Crop => &CROP_HAIRLINE,
+      Self::Loose => &LOOSE_HAIRLINE,
+      Self::Tied | Self::Plait => &DRAWN_HAIRLINE,
+      Self::Receding => &RECEDING_HAIRLINE,
+      Self::Coif => &COIF_HAIRLINE,
     }
   }
 }
 
-/// How many locks grow round the head up close. Eight, not the twenty-two a head of hair
-/// would have, because a person's near rung has to stay inside its triangle budget; each
-/// lock is made broad enough to cover its share of the head (see [`lock_thickness`]).
-const NEAR_LOCKS: usize = 8;
+/// Where a short crop's hairline runs from the brow round to the nape.
+const CROP_HAIRLINE: [(f64, f64); 9] = [
+  (0.0, 0.42),
+  (0.70, 0.40),
+  (1.05, 0.30),
+  (1.30, 0.14),
+  (1.62, 0.30),
+  (1.95, 0.22),
+  (2.45, 0.02),
+  (2.80, -0.28),
+  (PI, -0.35),
+];
 
-/// How many locks a coif is made of: a cloth, so fewer and broader.
-const COIF_LOCKS: usize = 7;
+/// A loose style's hairline: a touch lower over the ears, whose tops it falls over.
+const LOOSE_HAIRLINE: [(f64, f64); 9] = [
+  (0.0, 0.42),
+  (0.70, 0.38),
+  (1.05, 0.28),
+  (1.32, 0.12),
+  (1.62, 0.24),
+  (1.95, 0.18),
+  (2.45, 0.02),
+  (2.80, -0.28),
+  (PI, -0.72),
+];
 
-/// How much of the head's girth one lock covers, as a share: a little over one, so
-/// neighbouring locks overlap and no scalp shows between them.
-const LOCK_COVER: f64 = 1.15;
+/// The hairline of a style drawn back: the same line, with the temples kept smooth.
+const DRAWN_HAIRLINE: [(f64, f64); 9] = [
+  (0.0, 0.42),
+  (0.70, 0.41),
+  (1.05, 0.32),
+  (1.32, 0.16),
+  (1.62, 0.31),
+  (1.95, 0.23),
+  (2.45, 0.02),
+  (2.80, -0.28),
+  (PI, -0.72),
+];
 
-/// How far a lock's middle stands off the skull, in metres, over and above half its own
-/// thickness: a few millimetres, so it lies on the head rather than in it. A lock is a
-/// flat strip, and its edges are half its thickness either side of its middle, so the
-/// middle has to stand off by at least that much for no edge to sink into the skull.
-const LOCK_LIFT: f64 = 0.016;
+/// A receding hairline: high across the forehead, so the top is bare and the hair is left
+/// at the sides and the back.
+const RECEDING_HAIRLINE: [(f64, f64); 9] = [
+  (0.0, 0.66),
+  (0.75, 0.60),
+  (1.05, 0.42),
+  (1.32, 0.20),
+  (1.62, 0.32),
+  (1.95, 0.24),
+  (2.45, 0.02),
+  (2.80, -0.28),
+  (PI, -0.35),
+];
 
-/// How many stops a lock is swept through from the hairline to its end, up close.
-const LOCK_STOPS: usize = 4;
+/// A coif's hem: a linen kerchief sits lower on the brow than hair does, and its hem runs
+/// above the ears and round to a knot at the nape.
+const COIF_HAIRLINE: [(f64, f64); 8] = [
+  (0.0, 0.34),
+  (0.80, 0.31),
+  (1.15, 0.27),
+  (1.45, 0.33),
+  (1.75, 0.28),
+  (2.20, 0.0),
+  (2.60, -0.30),
+  (PI, -0.5),
+];
 
-/// How much a lock's thickness tapers from its root to its tip, as a share.
-const LOCK_TAPER: f64 = 0.5;
+/// How far the hairline wanders up and down as it runs round the head, as a share of the
+/// half height: a centimetre or so, so the edge reads as clumps of hair and not a cut.
+const CLUMP_WOBBLE: f64 = 0.011;
 
-/// How many stops the one broad lock of a far-off head is swept through: enough to arc
-/// over the crown rather than cut through it.
-const CAP_STOPS: usize = 2;
+/// How much of [`CLUMP_WOBBLE`] a coif's hem wanders: a hem is sewn, not grown.
+const HEM_WOBBLE: f64 = 0.35;
 
-/// How much of the head's width the one broad lock of a far-off head covers, as a share.
-const CAP_COVER: f64 = 1.1;
-
-/// The hair of one head, in `style`.
+/// How far round from the face a stop of the hairline is, and how far up the head the hair
+/// starts there: `from_face` is never negative, so a style's stops need only run from the
+/// face round to the nape.
 #[must_use]
-pub(super) fn hair(measure: &HeadMeasure, style: HairStyle, detail: &Detail) -> Shape {
-  if detail.lod >= Lod::Far {
-    return hair_cap(measure, style);
-  }
+pub(super) fn hairline_up(style: HairStyle, azimuth: f64) -> f64 {
+  let stops = style.stops();
+  let turn = azimuth.rem_euclid(TAU);
+  let from_face = if turn > PI { TAU - turn } else { turn };
+  let last = stops.len().saturating_sub(2);
+  let at = (0..=last)
+    .find(|&at| from_face <= stops[at + 1].0)
+    .unwrap_or(last);
+  let (first_angle, first_up) = stops[at];
+  let (next_angle, next_up) = stops[(at + 1).min(stops.len() - 1)];
+  let span = (next_angle - first_angle).max(LEAST_SPAN);
+  let share = ((from_face - first_angle) / span).clamp(0.0, 1.0);
+  // A smooth step, so the hairline has no corners where two stops meet.
+  let smooth = share * share * (3.0 - 2.0 * share);
+  let wobble = clump(azimuth)
+    * if style == HairStyle::Coif {
+      HEM_WOBBLE
+    } else {
+      1.0
+    };
 
-  let near = if style == HairStyle::Coif {
-    COIF_LOCKS
-  } else {
-    NEAR_LOCKS
-  };
-  let locks = detail.sides(near);
-  let thickness = lock_thickness(measure, locks);
-  let lift = LOCK_LIFT + thickness / 2.0;
-  let stops = detail.bands(LOCK_STOPS).max(2);
-  let mut shape = Shape::new();
-
-  for lock in 0..locks {
-    // Round from the face: the locks start at the hairline and run back over the crown.
-    let azimuth = TAU * real(lock) / real(locks);
-    let path: Vec<Station> = (0..stops)
-      .map(|stop| {
-        let share = real(stop) / real(stops - 1);
-
-        Station {
-          at: lock_at(measure, style, azimuth, share, lift),
-          scale: 1.0 - LOCK_TAPER * share,
-        }
-      })
-      .collect();
-
-    shape.merge(&sweep(&lock_outline(thickness), &path, Vec3::Y, false));
-  }
-
-  shape
+  first_up + (next_up - first_up) * smooth + CLUMP_WOBBLE * wobble
 }
 
-/// The hair of a head seen from far off, where it is a coloured cap a few pixels across:
-/// one broad lock over the crown and down the back, in the style's own colour and piece.
-fn hair_cap(measure: &HeadMeasure, style: HairStyle) -> Shape {
-  let path: Vec<Station> = (0..CAP_STOPS)
-    .map(|stop| {
-      let share = real(stop) / real(CAP_STOPS - 1);
+/// The least gap between two stops of a hairline, in radians.
+const LEAST_SPAN: f64 = 1e-6;
 
-      Station {
-        at: lock_at(measure, style, 0.0, share, LOCK_LIFT + CAP_THICKNESS / 2.0),
-        scale: 1.0,
-      }
-    })
-    .collect();
-
-  sweep(&cap_outline(measure), &path, Vec3::Y, false)
+/// A number from -1 to 1 that runs round the head with `azimuth`: the clumps of hair that
+/// make the hairline uneven. Two waves of different lengths, so the pattern has no
+/// obvious repeat, both with a whole number of wavelengths round the head so it closes.
+fn clump(azimuth: f64) -> f64 {
+  0.6 * (7.0 * azimuth + 0.4).sin() + 0.4 * (11.0 * azimuth + 2.2).sin()
 }
 
-/// How thick a lock is, in metres, so that `locks` of them cover the head's girth.
-fn lock_thickness(measure: &HeadMeasure, locks: usize) -> f64 {
-  TAU * measure.half_width / real(locks.max(1)) * LOCK_COVER
+/// The hair of one head, in `style`, and how much of the paint's colour each corner of it
+/// keeps: the grooves between the strands are darkened there.
+pub(super) fn hair(
+  measure: &HeadMeasure,
+  style: HairStyle,
+  detail: &Detail,
+) -> (Shape, impl Fn(Vec3) -> f64) {
+  let mut shape = shell(measure, style, detail);
+
+  shape.merge(&falling_hair(measure, style, detail));
+
+  let head = *measure;
+
+  (shape, move |point| {
+    1.0 - GROOVE_DARKNESS * groove_at(&head, style, point)
+  })
 }
 
-/// Where a lock is at `share` of the way from the hairline to its end, stood off the
-/// skull so that it lies on the head rather than in it.
-fn lock_at(measure: &HeadMeasure, style: HairStyle, azimuth: f64, share: f64, lift: f64) -> Vec3 {
-  // Over the crown first, then down the back to the nape, and on past it by the style's
-  // fall.
-  let (round, up) = over_the_crown(style, azimuth, share);
-  let over = surface_at(measure, round, up);
-  let below = (share - 1.0).max(0.0) * style.fall();
-  let away = Vec3::new(over.x, 0.0, over.z).unit_or(Vec3::Z);
-  let at = Vec3::new(
-    over.x + away.x * style.swing() * below,
-    over.y - below,
-    over.z + away.z * style.swing() * below,
-  );
-
-  at + (at - measure.centre).unit_or(Vec3::Y) * lift
-}
-
-/// Where a lock is at `share` of the way from the hairline to its end: how far round the
-/// head it has gone from the face, and how far up the head it is. A lock climbs from the
-/// hairline over the crown, where every lock meets, and then falls down the back.
-fn over_the_crown(style: HairStyle, own: f64, share: f64) -> (f64, f64) {
-  let hairline = style.hairline();
-  let nape = style.nape();
-
-  if share <= HALF {
-    // Up the forehead and over the crown, swinging round toward the back of the head.
-    let climb = (share / HALF * FRAC_PI_2).sin();
-    let round = own + (PI - own) * (share / HALF).powf(ROUND_TURN);
-
-    (round, hairline + (1.0 - hairline) * climb)
-  } else {
-    // Down the back of the head to the nape.
-    let down = (share - HALF) / HALF;
-
-    (PI, 1.0 - (1.0 - nape) * down.powf(NAPE_FALL))
-  }
-}
-
-/// Half of a whole.
-const HALF: f64 = 0.5;
-
-/// How a lock turns from its own place on the head round to the back as it climbs: a
-/// power over one keeps it where it grew until it is near the crown.
-const ROUND_TURN: f64 = 1.6;
-
-/// How a lock falls down the back of the head: a power under one lets it drop quickly
-/// from the crown and then lie along the skull.
-const NAPE_FALL: f64 = 0.8;
-
-/// The outline of one lock, as a flat strip `thickness` metres across.
-fn lock_outline(thickness: f64) -> Vec<(f64, f64)> {
-  let half = thickness / 2.0;
-
-  vec![(-half, -half), (half, -half), (half, half), (-half, half)]
-}
-
-/// The outline of the one broad lock of a far-off head: a flat triangle as wide as the
-/// head, which is the cheapest closed outline a sweep can carry.
-fn cap_outline(measure: &HeadMeasure) -> Vec<(f64, f64)> {
-  let half = measure.half_width * CAP_COVER;
-
-  vec![(-half, 0.0), (half, 0.0), (0.0, CAP_THICKNESS)]
-}
-
-/// How thick the one broad lock of a far-off head is, in metres: a cap's depth, not a
-/// lock's.
-const CAP_THICKNESS: f64 = 0.02;
+/// How much darker the bottom of a groove is than the ridge beside it: a seventh, which
+/// reads as a shadow between strands without looking painted on.
+const GROOVE_DARKNESS: f64 = 0.14;

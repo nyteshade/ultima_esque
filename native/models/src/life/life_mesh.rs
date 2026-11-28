@@ -36,9 +36,23 @@ impl LifeMesh {
   /// Adds `shape`, lit by `shading` and painted with `paint`, as a part hung as `hung`
   /// says. Where faces round a point light alike they share a corner (see `Mesh::add`).
   pub fn add(&mut self, shape: &Shape, paint: &Paint, shading: Shading, hung: Hung) {
+    self.add_shaded(shape, paint, shading, hung, |_| 1.0);
+  }
+
+  /// As [`LifeMesh::add`], with the colour of each corner shaded by `shade`: it is given
+  /// the corner's place in the thing's own space and answers how much of the paint's
+  /// colour to keep, 0–1. A hair's grooves are darkened this way.
+  pub fn add_shaded(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    hung: Hung,
+    shade: impl Fn(Vec3) -> f64,
+  ) {
     let mut painted = Mesh::new();
 
-    painted.add(shape, paint, shading);
+    painted.add_shaded(shape, paint, shading, |_| paint.along, shade);
 
     let first = self.vertices.len();
     // A thing has a few dozen bones at most: the place fits a byte.

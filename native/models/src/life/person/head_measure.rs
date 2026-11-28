@@ -15,11 +15,13 @@ const MAN_WIDTH: f64 = 0.152;
 /// A grown woman's head across at its widest, in metres.
 const WOMAN_WIDTH: f64 = 0.146;
 
-/// A grown man's head from the brow to the back of the skull, in metres. Adult heads
-/// measure 19 to 20 cm.
-const MAN_DEPTH: f64 = 0.200;
-/// A grown woman's head from the brow to the back of the skull, in metres.
-const WOMAN_DEPTH: f64 = 0.198;
+/// A grown man's head from the brow to the back of the skull, in metres, before the brow
+/// ridge and the back of the skull are pushed out: with those the head measures 20 cm,
+/// which is what adult heads measure.
+const MAN_DEPTH: f64 = 0.194;
+/// A grown woman's head from the brow to the back of the skull, in metres, before those
+/// pushes.
+const WOMAN_DEPTH: f64 = 0.192;
 
 /// Where the chin is above the soles, in metres: the neck's top, less a little, so the
 /// head sits on the shoulders as the figure's own does.

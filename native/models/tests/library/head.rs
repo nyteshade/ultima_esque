@@ -1,9 +1,10 @@
 //! Tests of a person's head: that it is built to the measurements a grown head has, that
-//! its features sit where they should, and that its hair grows from a hairline rather than
-//! sitting on the skull as a cap.
+//! its features sit where they should, and that its hair is a closed mass grown from a
+//! hairline rather than a few flat locks laid over the brow.
 
 use models::{
   Detail, HairStyle, HeadMeasure, LifeKind, LifePiece, Lod, head_of_style, head_only, head_skull,
+  skull_distance,
 };
 
 /// The shortest a grown head is from chin to crown, in metres.
@@ -28,11 +29,27 @@ const EYE_LINE_MOST: f64 = 0.55;
 /// How near the brow line an ear's top must be, in metres.
 const EAR_TOP_NEAR_BROW: f64 = 0.012;
 
-/// How far above the brow line the hairline must be, in metres.
-const HAIRLINE_ABOVE_BROW: f64 = 0.005;
+/// How far above the brow line the hairline must be, in metres: a centimetre and a half,
+/// which is about where a grown hairline runs. Measured at 27 mm on the styles that have
+/// hair at the brow; a coif's hem is lower by design, so the coif is not held to it.
+const HAIRLINE_ABOVE_BROW: f64 = 0.015;
 
-/// The most triangles the head and its hair may have up close.
-const MOST_NEAR_TRIANGLES: usize = 6_000;
+/// How far in front of the face no hair may come below the brow, in metres: a centimetre
+/// of slack over the brow line itself.
+const NO_HAIR_BELOW_BROW: f64 = 0.010;
+
+/// How far across the head the face reaches, as a share of the half width: beyond this the
+/// head is its side, not the face, and a sideburn may come down there.
+const FACE_ACROSS: f64 = 0.75;
+
+/// The most triangles a style's own hair may have up close.
+const MOST_NEAR_HAIR: usize = 3_000;
+
+/// The most triangles the head and its hair may have up close. The hair is a shaped mass
+/// now rather than eight flat locks, and a crop's comes to 2,160 of them; the head alone
+/// is 4,368, and the whole comes to 6,528. A person's own limit is 30,000 up close (see
+/// `life.rs`), so this only keeps the head from swelling unnoticed.
+const MOST_NEAR_TRIANGLES: usize = 8_000;
 
 /// The box a mesh fits in, as low and high corners.
 fn box_of(mesh: &models::LifeMesh) -> ([f64; 3], [f64; 3]) {
@@ -156,6 +173,10 @@ fn an_ears_top_is_near_the_brow_line() {
 #[test]
 fn the_hairline_sits_above_the_brow() {
   for style in HairStyle::ALL {
+    if style == HairStyle::Coif {
+      continue;
+    }
+
     let measure = HeadMeasure::of(0, true);
     let mesh = head_of_style(&Detail::stock(Lod::Near), 0, true, style);
     let hair = hair_vertices(&mesh, style);
@@ -181,20 +202,134 @@ fn the_hairline_sits_above_the_brow() {
 #[test]
 fn no_hair_lies_inside_the_skull() {
   for style in HairStyle::ALL {
+    let measure = HeadMeasure::of(0, true);
     let mesh = head_of_style(&Detail::stock(Lod::Near), 0, true, style);
-    let skull = head_skull(&Detail::stock(Lod::Near), 0, true);
-    let hair = hair_vertices(&mesh, style);
-    let mut inside = 0;
+    let mut nearest = f64::MAX;
 
-    for at in &hair {
-      if within_skull(&skull, *at) {
-        inside += 1;
+    for at in hair_vertices(&mesh, style) {
+      let apart = skull_distance(&measure, models::Vec3::new(at[0], at[1], at[2]));
+
+      nearest = nearest.min(apart);
+    }
+
+    println!(
+      "{style:?}: the nearest hair stands {:.1} mm off the skull",
+      nearest * 1000.0
+    );
+    assert!(
+      nearest > 0.0,
+      "{style:?}: a hair corner lies {:.1} mm inside the skull",
+      -nearest * 1000.0
+    );
+  }
+}
+
+#[test]
+fn no_hair_is_in_front_of_the_face_below_the_brow() {
+  for style in HairStyle::ALL {
+    let measure = HeadMeasure::of(0, true);
+    let mesh = head_of_style(&Detail::stock(Lod::Near), 0, true, style);
+
+    for at in hair_vertices(&mesh, style) {
+      let on_the_face = at[2] > measure.centre.z && at[0].abs() < measure.half_width * FACE_ACROSS;
+
+      if on_the_face {
+        assert!(
+          at[1] > measure.brow_line + NO_HAIR_BELOW_BROW,
+          "{style:?}: hair at {at:?} hangs in front of the face, below the brow at {:.3} m",
+          measure.brow_line
+        );
+      }
+    }
+  }
+}
+
+#[test]
+fn the_hair_is_a_closed_shell_at_the_near_level() {
+  for style in HairStyle::ALL {
+    let mesh = head_of_style(&Detail::stock(Lod::Near), 0, true, style);
+    let piece = style.piece().number();
+    let triangles: Vec<[usize; 3]> = mesh
+      .indices
+      .as_chunks::<3>()
+      .0
+      .iter()
+      .map(|corners| corners.map(|corner| usize::try_from(corner).unwrap_or(0)))
+      .filter(|corners| {
+        corners
+          .iter()
+          .all(|&corner| mesh.vertices[corner].piece == piece)
+      })
+      .collect();
+    let mut edges: std::collections::BTreeMap<([u32; 3], [u32; 3]), i32> =
+      std::collections::BTreeMap::new();
+    let mut volume = 0.0;
+
+    for corners in &triangles {
+      let points = corners.map(|corner| {
+        mesh.vertices[corner]
+          .position
+          .map(|part| (part + 0.0).to_bits())
+      });
+      let [a, b, c] = corners.map(|corner| {
+        let [x, y, z] = mesh.vertices[corner].position.map(f64::from);
+
+        models::Vec3::new(x, y, z)
+      });
+
+      volume += a.dot(b.cross(c)) / 6.0;
+
+      for side in 0..3 {
+        let (from, to) = (points[side], points[(side + 1) % 3]);
+
+        // An edge is the same edge whichever way it is run round.
+        *edges
+          .entry(if from <= to { (from, to) } else { (to, from) })
+          .or_insert(0) += 1;
       }
     }
 
+    let open = edges.values().filter(|&&count| count != 2).count();
+
+    println!(
+      "{style:?}: {} triangles, {open} edges not shared by two, volume {volume:.2e} m³",
+      triangles.len()
+    );
+    assert!(
+      triangles.len() >= 4,
+      "{style:?}: only {} hair triangles",
+      triangles.len()
+    );
     assert_eq!(
-      inside, 0,
-      "{style:?}: {inside} hair corners inside the skull"
+      open, 0,
+      "{style:?}: {open} hair edges are not shared by two"
+    );
+    assert!(volume > 0.0, "{style:?}: the hair faces inward");
+  }
+}
+
+/// The style's own hair, up close, within its share of the near rung's budget.
+#[test]
+fn each_styles_hair_fits_its_budget() {
+  for style in HairStyle::ALL {
+    let mesh = head_of_style(&Detail::stock(Lod::Near), 0, true, style);
+    let piece = style.piece().number();
+    let count = mesh
+      .indices
+      .as_chunks::<3>()
+      .0
+      .iter()
+      .filter(|corners| {
+        corners
+          .iter()
+          .all(|&corner| mesh.vertices[usize::try_from(corner).unwrap_or(0)].piece == piece)
+      })
+      .count();
+
+    println!("{style:?}: {count} triangles of hair up close");
+    assert!(
+      count <= MOST_NEAR_HAIR,
+      "{style:?}: {count} triangles of hair up close"
     );
   }
 }
@@ -209,81 +344,6 @@ fn hair_vertices(mesh: &models::LifeMesh, style: HairStyle) -> Vec<[f64; 3]> {
     .filter(|vertex| vertex.piece == piece)
     .map(|vertex| vertex.position.map(f64::from))
     .collect()
-}
-
-/// True when `at` is inside the skull: nearer the skull's surface than a hair's
-/// thickness, on the inward side of it.
-fn within_skull(skull: &models::LifeMesh, at: [f64; 3]) -> bool {
-  let point = models::Vec3::new(at[0], at[1], at[2]);
-  let mut nearest = f64::MAX;
-  let mut inward = false;
-
-  for triangle in skull.indices.as_chunks::<3>().0 {
-    let corner = |at: usize| {
-      let vertex = &skull.vertices[usize::try_from(triangle[at]).unwrap_or(0)];
-
-      models::Vec3::new(
-        f64::from(vertex.position[0]),
-        f64::from(vertex.position[1]),
-        f64::from(vertex.position[2]),
-      )
-    };
-    let (a, b, c) = (corner(0), corner(1), corner(2));
-    let normal = (b - a).cross(c - a).unit_or(models::Vec3::Y);
-    let closest = closest_on_triangle(point, a, b, c);
-    let apart = (point - closest).length();
-
-    if apart < nearest {
-      nearest = apart;
-      inward = (point - closest).dot(normal) < 0.0;
-    }
-  }
-
-  inward && nearest > HAIR_INSIDE_SKULL
-}
-
-/// How far inside the skull a hair corner may be before it counts as buried: a
-/// millimetre, which is under the hair's own thickness.
-const HAIR_INSIDE_SKULL: f64 = 0.001;
-
-/// The point of the triangle `a`, `b`, `c` nearest `point`.
-fn closest_on_triangle(
-  point: models::Vec3,
-  a: models::Vec3,
-  b: models::Vec3,
-  c: models::Vec3,
-) -> models::Vec3 {
-  let edge = b - a;
-  let other = c - a;
-  let from_a = point - a;
-  let along = edge.dot(edge);
-  let across = edge.dot(other);
-  let down = other.dot(other);
-  let to_point = from_a.dot(edge);
-  let to_other = from_a.dot(other);
-  let scale = along * down - across * across;
-  let mut u = if scale.abs() < 1e-12 {
-    0.0
-  } else {
-    (down * to_point - across * to_other) / scale
-  };
-  let mut v = if scale.abs() < 1e-12 {
-    0.0
-  } else {
-    (along * to_other - across * to_point) / scale
-  };
-
-  u = u.clamp(0.0, 1.0);
-  v = v.clamp(0.0, 1.0);
-
-  if u + v > 1.0 {
-    let sum = u + v;
-
-    u /= sum;
-    v /= sum;
-  }
-
-  a + edge * u + other * v
 }
 
 #[test]

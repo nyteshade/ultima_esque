@@ -84,11 +84,14 @@ pub(super) fn add_head(
     add_ears(mesh, detail, &measure);
   }
 
-  mesh.add(
-    &hair(&measure, style, detail),
+  let (shaped, shade) = hair(&measure, style, detail);
+
+  mesh.add_shaded(
+    &shaped,
     &dyed_hair(),
     round,
     Hung::on(BODY).dyed(Dye::Hair).of(style.piece()),
+    shade,
   );
 }
 
@@ -114,9 +117,15 @@ const WARM_SHADE: [f64; 3] = [1.04, 0.94, 0.9];
 /// The near-white hair is painted, which the hair dye is multiplied by.
 const HAIR_SHADE: [f64; 3] = [0.94, 0.94, 0.94];
 
+/// How much darker hair is underneath than on top, 0–1. Less than cloth's: hair is a
+/// closed mass now, so its underside is hidden, and the little that faces down (the ends
+/// of a curtain, the bottom of a plait) must not read as a black band. Warmed by the sun
+/// at its crown, it thins to a shadow under the strands.
+const HAIR_UNDER_SHADE: f64 = 0.12;
+
 /// Paint for hair, which takes its colour from the hair dye.
 fn dyed_hair() -> Paint {
-  Paint::linear(HAIR_SHADE, Surface::Cloth).shaded(0.3)
+  Paint::linear(HAIR_SHADE, Surface::Cloth).shaded(HAIR_UNDER_SHADE)
 }
 
 /// The white of an eye, as sRGB bytes: an off-white, a little warm.

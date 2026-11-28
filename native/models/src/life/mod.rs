@@ -46,6 +46,7 @@ pub use person::{
   MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS, MAN_WAIST, NECK, SKIN_TONES,
   SkinTone, WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD, WOMAN_HEIGHT, WOMAN_HIPS, WOMAN_SHOULDERS,
   WOMAN_WAIST, eye_colour_of, hair_colour_of, head_of_style, head_only, head_skull, skin_tone_of,
+  skull_distance,
 };
 pub use person::{Hand, HandGrip, HandSize, Handle, hand};
 pub use quadruped::lying_drop;
