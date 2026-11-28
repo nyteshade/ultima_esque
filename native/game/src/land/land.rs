@@ -6,6 +6,7 @@ use render::RenderError;
 use world::World;
 use world::wrap::nearest_wrapped_delta;
 
+use super::dungeon_levels::DungeonLevels;
 use super::found::Found;
 use super::ground::Ground;
 use super::landmark_site::LandmarkSite;
@@ -46,6 +47,9 @@ pub struct Land {
   sites: Vec<OnceLock<Result<Arc<LandmarkSite>, String>>>,
   /// Every marked point of each landmark's standing things, worked out once and kept.
   pub(super) markers: MarkerCache,
+  /// Every dungeon level laid out, kept once under the name its model is kept under,
+  /// so that a thread that draws only reads it.
+  dungeons: DungeonLevels,
 }
 
 impl Land {
@@ -63,6 +67,7 @@ impl Land {
       book: ModelBook::new(quality),
       sites,
       markers: MarkerCache::new(),
+      dungeons: DungeonLevels::new(),
     }
   }
 
@@ -70,6 +75,16 @@ impl Land {
   #[must_use]
   pub fn book(&self) -> &ModelBook {
     &self.book
+  }
+
+  /// The dungeon levels laid out and kept, by the name their models are kept under.
+  /// A thread that may build lays one out with
+  /// [`DungeonLevels::laid_out`](super::DungeonLevels::laid_out); a thread that
+  /// draws only reads one with
+  /// [`DungeonLevels::kept`](super::DungeonLevels::kept).
+  #[must_use]
+  pub fn dungeons(&self) -> &DungeonLevels {
+    &self.dungeons
   }
 
   /// The world whose land this is.

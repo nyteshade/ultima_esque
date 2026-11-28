@@ -13,6 +13,8 @@
 //! - `landmark_view.rs`: [`at_landmark`] and [`list_landmarks`], `--landmark NAME`.
 //! - `chunk_props.rs`: the props of one chunk, from the world's prop records.
 //! - `chunk_fixtures.rs`: the hedges, signposts and bridge decks of one chunk.
+//! - `dungeon_levels.rs`: [`DungeonLevels`], each dungeon level laid out once and kept,
+//!   by the name its model is kept under, so that a thread that draws only reads it.
 //! - `landmark_site.rs`: [`LandmarkSite`], everything that stands for one landmark, and
 //!   `near_site.rs`: [`NearSite`], the same as seen from a place on a map that repeats.
 //! - `site_fitter.rs`: standing a landmark's things on the ground, each only where the
@@ -41,6 +43,7 @@ mod built;
 mod chunk_fixtures;
 mod chunk_props;
 mod chunk_work;
+mod dungeon_levels;
 mod footing;
 mod footing_report;
 mod found;
@@ -73,6 +76,7 @@ mod standing;
 mod subject;
 
 pub use built::{BridgeDeck, DoorSteps, Plinth, WallStretch};
+pub use dungeon_levels::DungeonLevels;
 pub use footing::{DRY_ABOVE_SEA, FOOTING_STONE, Flight, Footing, MOST_FALL, PLINTH_PROUD, Unfit};
 pub use footing_report::FootingReport;
 pub use found::Found;

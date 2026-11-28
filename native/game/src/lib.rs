@@ -21,7 +21,8 @@
 //!   [`HudFacts`], [`HELP_TEXT`], [`PICTURE_SCALE`], [`room_path`], [`room_word`] and
 //!   [`building_words`].
 //! - `land/`: [`Land`], what stands in each chunk of a world, [`ModelBook`], the models it is
-//!   drawn from, [`new_scene`], the scene with the land on it, and [`model_view`] with
+//!   drawn from, [`DungeonLevels`], each dungeon level laid out once and kept, [`new_scene`],
+//!   the scene with the land on it, and [`model_view`] with
 //!   [`ModelView`], one model looked at alone; [`shared_land`], the one land a run draws and
 //!   walks, and [`LandSolids`] with [`land_solids`], [`SolidChunk`], [`SolidOutline`],
 //!   [`SolidHit`] and [`Walker`]: where that land is solid to someone walking, and [`BuiltGround`],
@@ -112,9 +113,9 @@ pub use gates::{GateFrame, GateSight, GateWalk};
 pub use grass_focus::grass_focus;
 pub use hud::{GameHud, HELP_TEXT, HudFacts, PICTURE_SCALE, building_words, room_path, room_word};
 pub use land::{
-  BridgeDeck, BuiltGround, DRY_ABOVE_SEA, DoorSteps, FOOTING_STONE, Flight, Footing, FootingReport,
-  Found, GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, Making, ModelBook, ModelView,
-  Mover, MoverKey, MoverTurns, NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth,
+  BridgeDeck, BuiltGround, DRY_ABOVE_SEA, DoorSteps, DungeonLevels, FOOTING_STONE, Flight, Footing,
+  FootingReport, Found, GroundSpan, Land, LandSolids, LandmarkSite, MOST_FALL, Making, ModelBook,
+  ModelView, Mover, MoverKey, MoverTurns, NearSite, PLINTH_PROUD, PROP_CLEAR, PlacedMarker, Plinth,
   SITE_REACH, SolidChunk, SolidHit, SolidOutline, Standing, Subject, Unfit, Walker, WallStretch,
   at_landmark, land_solids, list_landmarks, model_view, new_scene, shared_land,
 };

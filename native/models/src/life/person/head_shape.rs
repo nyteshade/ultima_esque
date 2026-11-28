@@ -1,5 +1,5 @@
 //! The skull and the face as one surface: a grid of rings and segments, pushed into
-//! shape by named landmarks, and cut into the few colour regions the face has.
+//! shape by named landmarks, cut fine where the face is.
 
 use std::f64::consts::TAU;
 
@@ -9,16 +9,17 @@ use crate::number::real;
 use crate::shape::Shape;
 
 use super::super::sculpt::outward;
+use super::face_grid::{azimuth, fine, rings as rings_of, segments as segments_of, up};
 use super::head_landmarks::{Landmark, landmarks, share};
 use super::head_measure::HeadMeasure;
 
-/// Rings from chin to crown up close: enough that the brow, the lips and the chin each
-/// fall on a ring of their own.
-const NEAR_RINGS: usize = 30;
+/// Rings from chin to crown at a level built by halving: enough that the brow, the lips
+/// and the chin each fall on a ring of their own.
+const COARSE_RINGS: usize = 30;
 
-/// Segments round the head up close: enough that the nose and the eyes are not cut by a
-/// segment's edge.
-const NEAR_SEGMENTS: usize = 56;
+/// Segments round the head at a level built by halving: enough that the nose and the eyes
+/// are not cut by a segment's edge.
+const COARSE_SEGMENTS: usize = 56;
 
 /// How flat the front of the face is: the power the cosine of the angle round from the
 /// face is raised to on its way into the depth. One is a ball; under it the face is
@@ -28,17 +29,6 @@ const FACE_FLATNESS: f64 = 0.62;
 /// How round the back of the skull is, as the same power: over one it is fuller than a
 /// ball.
 const SKULL_ROUNDNESS: f64 = 0.85;
-
-/// Which colour region a triangle of the face belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Region {
-  /// The skin of the face and skull.
-  Skin,
-  /// The lips, a little redder than the skin.
-  Lips,
-  /// The cheeks and the tip of the nose, a touch warmer than the rest.
-  Warm,
-}
 
 /// The point on the head's surface at `azimuth` radians round from the face and `up` as a
 /// share of the half height, pushed by the landmarks: the skull, the face and the jaw as
@@ -155,65 +145,32 @@ fn signed(step: i32) -> f64 {
   f64::from(step)
 }
 
-/// Which region a point of the face belongs to, from where it lies.
-fn region_of(measure: &HeadMeasure, point: Vec3) -> Region {
-  let up = (point.y - measure.centre.y) / measure.half_height;
-  let across = point.x / measure.half_width;
-  let mouth = (measure.mouth_line - measure.centre.y) / measure.half_height;
-  let nose = (measure.nose_base - measure.centre.y) / measure.half_height;
-  let eye = (measure.eye_line - measure.centre.y) / measure.half_height;
-  let half_mouth = measure.mouth_width / 2.0 / measure.half_width;
-  let on_face = point.z > measure.centre.z;
-
-  if on_face
-    && (up - mouth).abs() < 0.075
-    && across.abs() < half_mouth
-    && point.z > measure.centre.z + measure.half_depth * 0.5
-  {
-    return Region::Lips;
-  }
-
-  if on_face && (up - nose).abs() < 0.06 && across.abs() < 0.16 {
-    return Region::Warm;
-  }
-
-  if on_face && (up - (eye - 0.2)).abs() < 0.16 && (0.35..0.85).contains(&across.abs()) {
-    return Region::Warm;
-  }
-
-  Region::Skin
-}
-
-/// The skull and the face, as one closed surface cut into its colour regions: each
-/// region is a shape of its own, and the three share their edges exactly.
+/// The skull and the face, as one closed surface. Up close the bands that cross the face
+/// are finer than those round the back of the skull, so a lid crease and a nostril are
+/// not lost between two rings.
 #[must_use]
-pub(super) fn skull(measure: &HeadMeasure, detail: &Detail) -> [Shape; 3] {
+pub(super) fn skull(measure: &HeadMeasure, detail: &Detail) -> Shape {
   let marks = landmarks(measure);
-  let rings = detail.bands(NEAR_RINGS).max(2);
-  let segments = detail.sides(NEAR_SEGMENTS);
-  let mut shapes = [Shape::new(), Shape::new(), Shape::new()];
-  // The corner each region gives each point of the grid, ring by ring.
-  let mut placed: [Vec<Vec<u32>>; 3] = [
-    vec![Vec::new(); rings + 1],
-    vec![Vec::new(); rings + 1],
-    vec![Vec::new(); rings + 1],
-  ];
-  let mut grid: Vec<Vec<Vec3>> = Vec::with_capacity(rings + 1);
+  let fine = fine(detail);
+  let rings = rings_of(detail, COARSE_RINGS);
+  let segments = segments_of(detail, COARSE_SEGMENTS);
+  let mut shape = Shape::new();
+  let mut grid: Vec<Vec<u32>> = Vec::with_capacity(rings + 1);
 
   for ring in 0..=rings {
-    let up = real(ring) / real(rings) * 2.0 - 1.0;
+    let height = up(fine, rings, ring);
     let count = if ring == 0 || ring == rings {
       1
     } else {
       segments
     };
-    let row: Vec<Vec3> = (0..count)
-      .map(|segment| surface(measure, TAU * real(segment) / real(segments), up, &marks))
-      .collect();
+    let row: Vec<u32> = (0..count)
+      .map(|segment| {
+        let round = azimuth(fine, segments, segment);
 
-    for (shape, rows) in shapes.iter_mut().zip(placed.iter_mut()) {
-      rows[ring] = row.iter().map(|point| shape.point(*point)).collect();
-    }
+        shape.point(surface(measure, round, height, &marks))
+      })
+      .collect();
 
     grid.push(row);
   }
@@ -223,42 +180,19 @@ pub(super) fn skull(measure: &HeadMeasure, detail: &Detail) -> [Shape; 3] {
 
     for segment in 0..segments {
       let next = (segment + 1) % segments;
-      let corners: [Vec3; 4] = if near.len() == 1 {
-        [near[0], far[next], far[segment], far[segment]]
-      } else if far.len() == 1 {
-        [near[segment], near[next], far[0], far[0]]
-      } else {
-        [near[segment], near[next], far[next], far[segment]]
-      };
-      let middle = (corners[0] + corners[1] + corners[2] + corners[3]) * QUARTER;
-      let which = match region_of(measure, middle) {
-        Region::Skin => 0,
-        Region::Lips => 1,
-        Region::Warm => 2,
-      };
-      let rows = &placed[which];
-      let shape = &mut shapes[which];
 
       if near.len() == 1 {
-        shape.triangle(rows[ring][0], rows[ring + 1][next], rows[ring + 1][segment]);
+        shape.triangle(near[0], far[next], far[segment]);
       } else if far.len() == 1 {
-        shape.triangle(rows[ring][segment], rows[ring][next], rows[ring + 1][0]);
+        shape.triangle(near[segment], near[next], far[0]);
       } else {
-        shape.quad(
-          rows[ring][segment],
-          rows[ring][next],
-          rows[ring + 1][next],
-          rows[ring + 1][segment],
-        );
+        shape.quad(near[segment], near[next], far[next], far[segment]);
       }
     }
   }
 
-  shapes.map(outward)
+  outward(shape)
 }
-
-/// A quarter, for the middle of four corners.
-const QUARTER: f64 = 0.25;
 
 /// A half, for the share of a landmark that is held at each place round the head.
 const HALF: f64 = 0.5;

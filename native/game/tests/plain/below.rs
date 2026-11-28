@@ -175,6 +175,100 @@ fn asking_at_a_cave_mouth_takes_a_built_level_and_never_builds_one() {
 }
 
 #[test]
+fn a_level_laid_out_once_is_kept_and_the_ask_that_draws_lays_nothing_out() {
+  let (player, land) = at_the_mouth_with_land();
+
+  assert_eq!(
+    land.dungeons().layouts(),
+    0,
+    "a level was laid out before anyone asked for one"
+  );
+  // The worker's ask lays the level out and keeps it.
+  let built = player
+    .below_view_by(cave(), Making::Build)
+    .unwrap()
+    .expect("a level under it");
+
+  assert_eq!(land.dungeons().layouts(), 1, "the build ask laid it out");
+  // The window's own ask, on the thread that draws: it reads what is kept, and lays
+  // nothing out.
+  let kept = player.below_view(cave()).unwrap().expect("the kept level");
+
+  assert_eq!(
+    land.dungeons().layouts(),
+    1,
+    "the ask that draws laid the level out again"
+  );
+  assert_eq!(kept.model.0, built.model.0, "a different model came back");
+  assert_eq!(
+    *kept.life.level(),
+    *built.life.level(),
+    "a different level came back"
+  );
+}
+
+#[test]
+fn two_build_asks_in_a_row_lay_the_level_out_once() {
+  let (player, land) = at_the_mouth_with_land();
+  let first = player
+    .below_view_by(cave(), Making::Build)
+    .unwrap()
+    .expect("a level under it");
+  let second = player
+    .below_view_by(cave(), Making::Build)
+    .unwrap()
+    .expect("a level under it");
+
+  assert_eq!(
+    land.dungeons().layouts(),
+    1,
+    "the second build ask laid the level out again"
+  );
+  // The same level, not a copy of it: one layout serves every ask.
+  assert!(
+    std::ptr::eq(first.life.level(), second.life.level()),
+    "the two asks were given two levels"
+  );
+}
+
+#[test]
+fn the_vermin_are_made_fresh_on_each_ask_though_the_level_is_kept() {
+  let (player, land) = at_the_mouth_with_land();
+  let mut first = player
+    .below_view_by(cave(), Making::Build)
+    .unwrap()
+    .expect("a level under it");
+  let mut draws = || 0.5;
+  // Where the vermin start, before any frame has moved them.
+  let mut at_first = Vec::new();
+
+  first.life.step(0.0, &mut draws, &mut at_first);
+  // A while down in the level: the bats have circled and the rats have run.
+  for _ in 0..120 {
+    let mut living = Vec::new();
+
+    first.life.step(FRAME, &mut draws, &mut living);
+  }
+
+  // A second visit, from what is kept: its vermin start where the level's seed puts
+  // them, not where the first visit left them.
+  let mut second = player.below_view(cave()).unwrap().expect("the kept level");
+  let mut at_second = Vec::new();
+
+  second.life.step(0.0, &mut draws, &mut at_second);
+
+  assert_eq!(
+    at_second, at_first,
+    "the second visit's vermin carried on from the first visit's"
+  );
+  assert!(
+    std::ptr::eq(first.life.level(), second.life.level()),
+    "the second visit was given a level of its own"
+  );
+  assert_eq!(land.dungeons().layouts(), 1, "the second visit laid it out");
+}
+
+#[test]
 fn walking_into_a_dungeon_wall_stops_the_avatar() {
   let mut player = at_the_mouth();
 

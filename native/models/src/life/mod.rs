@@ -42,11 +42,11 @@ pub use life_piece::LifePiece;
 pub use life_rung::LifeRung;
 pub use life_vertex::LifeVertex;
 pub use person::{
-  CHIN, EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, HairStyle, HeadMeasure, MAN_CHEST,
-  MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS, MAN_WAIST, NECK, SKIN_TONES,
-  SkinTone, WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD, WOMAN_HEIGHT, WOMAN_HIPS, WOMAN_SHOULDERS,
-  WOMAN_WAIST, eye_colour_of, hair_colour_of, head_of_style, head_only, head_skull, skin_tone_of,
-  skull_distance,
+  CHIN, EYE_COLOURS, EyeColour, EyeFit, HAIR_COLOURS, HairColour, HairStyle, HeadMeasure,
+  MAN_CHEST, MAN_CHEST_DEPTH, MAN_HEAD, MAN_HEIGHT, MAN_HIPS, MAN_SHOULDERS, MAN_WAIST, NECK,
+  SKIN_TONES, SkinTone, WOMAN_CHEST, WOMAN_CHEST_DEPTH, WOMAN_HEAD, WOMAN_HEIGHT, WOMAN_HIPS,
+  WOMAN_SHOULDERS, WOMAN_WAIST, eye_colour_of, eye_fit, hair_colour_of, head_of_style, head_only,
+  head_skull, skin_tone_of, skull_distance,
 };
 pub use person::{Hand, HandGrip, HandSize, Handle, hand};
 pub use quadruped::lying_drop;

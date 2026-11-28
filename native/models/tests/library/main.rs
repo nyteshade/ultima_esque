@@ -24,6 +24,8 @@ mod building_standing;
 #[cfg(test)]
 mod dungeons;
 #[cfg(test)]
+mod face;
+#[cfg(test)]
 mod families;
 #[cfg(test)]
 mod furniture;

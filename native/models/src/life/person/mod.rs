@@ -19,8 +19,12 @@
 //! - `carried.rs`: a traveller's kit, a hoe, a lantern, a rod, a spear.
 
 mod body;
+mod brow;
 mod carried;
 mod complexion;
+mod eye_shape;
+mod face_grid;
+mod face_paint;
 mod hair;
 mod hair_fall;
 mod hair_shell;
@@ -47,6 +51,7 @@ pub use complexion::{
   EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, SKIN_TONES, SkinTone, eye_colour_of,
   hair_colour_of, skin_tone_of,
 };
+pub use eye_shape::{EyeFit, eye_fit};
 pub use hair::HairStyle;
 pub use hand::{Hand, HandGrip, HandSize, Handle, hand};
 pub use head::{head_of_style, head_only, head_skull};

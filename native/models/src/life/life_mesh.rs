@@ -50,9 +50,24 @@ impl LifeMesh {
     hung: Hung,
     shade: impl Fn(Vec3) -> f64,
   ) {
+    self.add_tinted(shape, paint, shading, hung, move |at| [shade(at); 3]);
+  }
+
+  /// As [`LifeMesh::add_shaded`], with the colour of each corner tinted by `tint`: it is
+  /// given the corner's place and answers how much of the paint's red, green and blue to
+  /// keep, each 0–1. A face's lips are redder than its skin, and its sockets darker, on
+  /// one shape that blends between them.
+  pub fn add_tinted(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    hung: Hung,
+    tint: impl Fn(Vec3) -> [f64; 3],
+  ) {
     let mut painted = Mesh::new();
 
-    painted.add_shaded(shape, paint, shading, |_| paint.along, shade);
+    painted.add_tinted(shape, paint, shading, |_| paint.along, tint);
 
     let first = self.vertices.len();
     // A thing has a few dozen bones at most: the place fits a byte.

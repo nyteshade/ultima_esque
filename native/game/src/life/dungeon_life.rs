@@ -2,9 +2,10 @@
 //! roof of each chamber and rats scurrying along the floor (`rules::interiors::dungeon::
 //! VerminRun`, the port of vermin-run.js).
 
-use models::{DungeonKind, DungeonLevel, LifeKind};
+use std::sync::Arc;
+
+use models::{DungeonLevel, LifeKind};
 use render::{BoneTurn, Living, LivingPose};
-use rules::interiors::DungeonStyle;
 use rules::interiors::dungeon::{LevelPlan, VerminRun};
 use rules::interiors::furnishing::ItemLight;
 
@@ -14,31 +15,31 @@ const UNDYED: [f64; 4] = [1.0, 1.0, 1.0, 0.0];
 /// One dungeon level as it stands somewhere on the map, with its vermin.
 #[derive(Debug, Clone)]
 pub struct DungeonLife {
-  /// The level: its layout, its rock and what lies about.
-  level: DungeonLevel,
-  /// Its bats and rats.
+  /// The level: its layout, its rock and what lies about. The land keeps it once laid
+  /// out (`land/dungeon_levels.rs`), so asking for a level again reads this rather
+  /// than laying it out again.
+  level: Arc<DungeonLevel>,
+  /// The plan the level was laid out from: its torches, its chambers and its seed for
+  /// the vermin. Kept with the level, and never changed.
+  plan: Arc<LevelPlan>,
+  /// Its bats and rats. These move while the avatar is down, so each entry makes its
+  /// own from the plan's dens and seed.
   vermin: VerminRun,
-  /// Its torches and glowing growths, from the browser's plan of the level.
-  lights: Vec<ItemLight>,
   /// Where the middle of its floor is, in metres east, up and south.
   origin: [f64; 3],
 }
 
 impl DungeonLife {
-  /// Level `number` (from 1) of the dungeon of `style` with `seed`, its floor's middle at
-  /// `origin`, with its vermin in their chambers.
+  /// The life of a level laid out already: `plan` and `level` are what the land keeps
+  /// (they never change), and only the vermin are made here, cheaply, the same way every
+  /// time: `VerminRun::new` seeds from the plan alone. `origin` is where the middle of
+  /// the level's floor lies under the mouth asked for.
   #[must_use]
-  pub fn new(style: DungeonStyle, seed: u32, number: u32, origin: [f64; 3]) -> Self {
-    let plan = LevelPlan::new(style, seed, number);
-    let kind = match style {
-      DungeonStyle::Cave => DungeonKind::Cave,
-      DungeonStyle::Crypt => DungeonKind::Crypt,
-    };
-
+  pub fn of(plan: Arc<LevelPlan>, level: Arc<DungeonLevel>, origin: [f64; 3]) -> Self {
     Self {
-      level: DungeonLevel::new(kind, seed, number),
+      level,
       vermin: VerminRun::new(&plan.dens, plan.vermin_seed),
-      lights: plan.lights,
+      plan,
       origin,
     }
   }
@@ -52,7 +53,7 @@ impl DungeonLife {
   /// Its torches and glowing growths, in metres from the middle of its floor.
   #[must_use]
   pub fn lights(&self) -> &[ItemLight] {
-    &self.lights
+    &self.plan.lights
   }
 
   /// Where the middle of its floor is, in metres east, up and south.

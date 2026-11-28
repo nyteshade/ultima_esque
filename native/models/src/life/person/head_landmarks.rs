@@ -8,7 +8,7 @@ use super::head_measure::HeadMeasure;
 /// How far the brow ridge stands out, in metres.
 const BROW_PUSH: f64 = 0.009;
 /// How far an eye socket is set in, in metres.
-const SOCKET_IN: f64 = 0.012;
+const SOCKET_IN: f64 = 0.010;
 /// How far the lid above an eye stands out, in metres.
 const LID_PUSH: f64 = 0.005;
 /// How far a cheekbone stands out, in metres.
@@ -201,15 +201,15 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       across: eye_across * side,
       up: eye + 0.075,
       spread_across: 0.17,
-      spread_up: 0.05,
-      push: Vec3::new(0.0, 0.0, LID_PUSH),
+      spread_up: 0.08,
+      push: Vec3::new(0.0, 0.0, LID_PUSH * 0.6),
     });
     marks.push(Landmark {
       across: eye_across * side,
       up: eye - 0.07,
       spread_across: 0.17,
-      spread_up: 0.04,
-      push: Vec3::new(0.0, 0.0, LID_PUSH * 0.6),
+      spread_up: 0.07,
+      push: Vec3::new(0.0, 0.0, LID_PUSH * 0.4),
     });
   }
 

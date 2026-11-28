@@ -1,7 +1,5 @@
 //! Lighting and painting a bare shape into a mesh.
 
-use rules::color::scale;
-
 use crate::math::Vec3;
 use crate::number::{index, narrow, place};
 use crate::shape::{Shape, scatter};
@@ -55,6 +53,21 @@ impl Mesh {
     along: impl Fn(Vec3) -> Vec3,
     shade: impl Fn(Vec3) -> f64,
   ) {
+    self.add_tinted(shape, paint, shading, along, move |at| [shade(at); 3]);
+  }
+
+  /// As [`Mesh::add_shaded`], with the colour of each corner tinted by `tint` instead of
+  /// only darkened by `shade`: it answers how much of the paint's red, green and blue to
+  /// keep, each 0–1. A face's lips are redder than its skin this way, and its eye sockets
+  /// darker, on one shape that blends across both.
+  pub fn add_tinted(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    along: impl Fn(Vec3) -> Vec3,
+    tint: impl Fn(Vec3) -> [f64; 3],
+  ) {
     let facing: Vec<Vec3> = shape
       .triangles
       .iter()
@@ -105,7 +118,7 @@ impl Mesh {
         } else {
           self
             .vertices
-            .push(paint.vertex(point, normal, along(point), shade(point)));
+            .push(paint.vertex(point, normal, along(point), tint(point)));
           known.push((normal, index(self.vertices.len() - 1)));
 
           index(self.vertices.len() - 1)
@@ -120,7 +133,7 @@ impl Mesh {
 impl Paint {
   /// One corner at `point`, facing along `normal`, in this paint, on a part that runs
   /// along `along` there.
-  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3, shade: f64) -> Vertex {
+  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3, tint: [f64; 3]) -> Vertex {
     let along = along.unit_or(Vec3::ZERO);
     let downward = (1.0 - normal.y) / 2.0;
     let wander = if self.mottle == 0.0 {
@@ -128,7 +141,12 @@ impl Paint {
     } else {
       1.0 + self.mottle * scatter(point, MOTTLE_SEED)
     };
-    let color = scale(self.color, (1.0 - self.shade * downward) * wander * shade);
+    let lit = (1.0 - self.shade * downward) * wander;
+    let color = [
+      self.color[0] * lit * tint[0],
+      self.color[1] * lit * tint[1],
+      self.color[2] * lit * tint[2],
+    ];
 
     Vertex {
       position: [narrow(point.x), narrow(point.y), narrow(point.z)],

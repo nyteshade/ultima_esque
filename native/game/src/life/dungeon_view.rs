@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use models::{LodChain, Modelled};
+use models::{DungeonKind, DungeonLevel, LodChain, Modelled};
 use render::{Camera, Lamp, LitRoom, LooseThing, ModelId};
 use rules::color::srgb_to_linear;
 use rules::interiors::climate::climate_around;
-use rules::interiors::dungeon::{CELL, GRID, WALL_HEIGHT};
+use rules::interiors::dungeon::{CELL, GRID, LevelPlan, WALL_HEIGHT};
 use rules::interiors::{DungeonStyle, PlaceKey, entry_for};
 use world::{World, WorldSampler};
 
@@ -99,8 +99,9 @@ pub fn level_model_name(style: DungeonStyle, seed: u32, level: u32) -> String {
 /// `None` where that landmark has no dungeon.
 ///
 /// A level not built yet is built here, on the thread that asks, and waited for: that is
-/// a few hundred milliseconds in a debug build and a few tens in a release one. A thread
-/// that draws asks [`below_landmark_by`] with [`Making::OnlyBuilt`] instead.
+/// a few hundred milliseconds in a debug build and a few tens in a release one. It is
+/// then kept, so a second ask lays nothing out. A thread that draws asks
+/// [`below_landmark_by`] with [`Making::OnlyBuilt`] instead.
 ///
 /// # Errors
 ///
@@ -152,17 +153,40 @@ pub fn below_landmark_by(
     return Ok(None);
   }
 
+  // The level itself is laid out once and kept by the land, under the same name as its
+  // model: a second visit reads what is kept rather than laying the level out again on
+  // the thread that asks.
+  let (plan, laid) = match making {
+    Making::Build => land.dungeons().laid_out(&model_name, || {
+      let kind = match style {
+        DungeonStyle::Cave => DungeonKind::Cave,
+        DungeonStyle::Crypt => DungeonKind::Crypt,
+      };
+
+      (
+        LevelPlan::new(style, seed, level),
+        DungeonLevel::new(kind, seed, level),
+      )
+    }),
+    // A model is only ever built after its level is kept, so nothing can have been
+    // laid out between the check above and here; giving up all the same rather than
+    // laying a level out on the thread that asked.
+    Making::OnlyBuilt => match land.dungeons().kept(&model_name) {
+      Some(kept) => kept,
+      None => return Ok(None),
+    },
+  };
+
   let tile = manifest.tile_size_meters;
   let ground = sampler.height_at(landmark.x, landmark.y) * tile;
   let origin = [landmark.x * tile, ground - UNDERGROUND, landmark.y * tile];
-  let life = DungeonLife::new(style, seed, level, origin);
+  let life = DungeonLife::of(plan, laid, origin);
   let style_name = match style {
     DungeonStyle::Cave => "cavern",
     DungeonStyle::Crypt => "crypt",
   };
-  let level_model = life.level().clone();
   let model = match making {
-    Making::Build => Some(book.extra(&model_name, |quality| level_model.lods(quality))),
+    Making::Build => Some(book.extra(&model_name, |quality| life.level().lods(quality))),
     // Nothing can have been built between the check above and here, since the book never
     // forgets a model; giving up all the same rather than unwrapping.
     Making::OnlyBuilt => book.extra_built(&model_name),

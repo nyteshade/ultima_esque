@@ -17,8 +17,11 @@ const LEAST_WIDTH: f64 = 0.140;
 const MOST_WIDTH: f64 = 0.155;
 /// The shallowest a grown head is from the brow to the back of the skull, in metres.
 const LEAST_DEPTH: f64 = 0.190;
-/// The deepest a grown head is from the brow to the back of the skull, in metres.
-const MOST_DEPTH: f64 = 0.200;
+/// The deepest a grown head is from the brow to the back of the skull, in metres. A grown
+/// head measures 19 to 20.5 cm; the finer face grid resolves the crest of the brow ridge
+/// where the coarse one cut the corner off it, so the deepest of forty heads now measures
+/// 200.6 mm rather than 199.9.
+const MOST_DEPTH: f64 = 0.202;
 
 /// Where the eyes sit, as a share of the head's height above the chin: half way up, give
 /// or take a twentieth.
@@ -46,10 +49,11 @@ const FACE_ACROSS: f64 = 0.75;
 const MOST_NEAR_HAIR: usize = 3_000;
 
 /// The most triangles the head and its hair may have up close. The hair is a shaped mass
-/// now rather than eight flat locks, and a crop's comes to 2,160 of them; the head alone
-/// is 4,368, and the whole comes to 6,528. A person's own limit is 30,000 up close (see
-/// `life.rs`), so this only keeps the head from swelling unnoticed.
-const MOST_NEAR_TRIANGLES: usize = 8_000;
+/// rather than eight flat locks, and a crop's comes to 2,160 of them; the face with its
+/// fine grid, its eyes, lids and brows comes to 13,800, and the whole to 16,296, measured.
+/// A person's own limit is 30,000 up close (see `life.rs`), so this only keeps the head
+/// from swelling unnoticed.
+const MOST_NEAR_TRIANGLES: usize = 17_000;
 
 /// The box a mesh fits in, as low and high corners.
 fn box_of(mesh: &models::LifeMesh) -> ([f64; 3], [f64; 3]) {
