@@ -24,3 +24,4 @@ The point is to make Fina stronger.
 16. **A job cut off by a connection error still lands in review** (de545bb2): 117 tool calls, an uncompiled 5-file diff, and a summary that is one unfinished sentence. See `2026-11-28-gpu-slot.md`, which also covers items 14 and 15.
 17. **A repeat warning does not stop a loop** (de545bb2): the worker ran a command Fina had flagged as "failed 11 times in a row" again. Fina could refuse the call, or steer the worker, after N identical failures.
 18. **A refused delegation answers `"status": "dispatched"`, `"ok": true`**, with the refusal only inside `result`.
+19. **Rejecting a job deletes its branch at once** (de545bb2): the unfinished work could not be handed on by branch name. Its commit (246dcbf) was found among git's loose commits and saved as `gpu-half-done/de545bb2`. Rejecting could keep the branch for a while, or offer "hand on to another worker".
