@@ -16,3 +16,5 @@ The point is to make Fina stronger.
 8. **Worker sandboxes have no GPU** (182967c2): workers cannot run the game, take pictures or run frame-time benches, so every visual or speed change must be checked by the orchestrator after merge.
 9. **A shared cargo build folder is unsafe** (measured by job f5929940): cargo then reported success for a worker whose own code had a syntax error (5 of 5 runs), and incremental builds were about 4 times slower. Workers should keep their own build folders.
 10. **A worker committed thousands of build files** (d50d03bd): 5,537 incremental-build files in a build folder `.gitignore` did not cover, which my brief had named. Fina could warn when a commit adds a great many files or build-output paths.
+11. **A worker's claim about its commit was false** (4335681a): it said its logs were not committed when they were. Fina could check such claims against the branch.
+12. **A job ended in review with a failing test** (3eb02076), handed back as "out of scope" though the fix followed from its own change. A RED/GREEN flag from the worker's last test run would help, and so would a brief rule on fixing what the change itself breaks.
