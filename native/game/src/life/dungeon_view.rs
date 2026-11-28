@@ -15,7 +15,7 @@ use super::dungeon_life::DungeonLife;
 use super::look::hex_color;
 use super::sea_life::turned_yxz;
 use crate::game_error::GameError;
-use crate::land::Land;
+use crate::land::{Land, Making};
 
 /// How far under its mouth's ground a dungeon's first level lies, in metres: deep enough
 /// that no hill over it reaches down into its chambers.
@@ -87,8 +87,20 @@ impl DungeonView {
   }
 }
 
+/// The name the land's book keeps a dungeon level's model under. The same level always
+/// gives the same name, so two mouths over one dungeon are drawn from one model, and a
+/// caller can ask whether a level is built without laying it out.
+#[must_use]
+pub fn level_model_name(style: DungeonStyle, seed: u32, level: u32) -> String {
+  format!("dungeon/{}/{seed}/{level}", style.id())
+}
+
 /// The first level under the landmark named `name` (whole, without regard to case), or
 /// `None` where that landmark has no dungeon.
+///
+/// A level not built yet is built here, on the thread that asks, and waited for: that is
+/// a few hundred milliseconds in a debug build and a few tens in a release one. A thread
+/// that draws asks [`below_landmark_by`] with [`Making::OnlyBuilt`] instead.
 ///
 /// # Errors
 ///
@@ -98,6 +110,23 @@ pub fn below_landmark(
   world: &World,
   land: &Land,
   name: &str,
+) -> Result<Option<DungeonView>, GameError> {
+  below_landmark_by(world, land, name, Making::Build)
+}
+
+/// As [`below_landmark`], laying a level out and building its model only if `making`
+/// lets it: with [`Making::OnlyBuilt`], a level that is not built yet gives `None` and
+/// nothing is built, so the asker can take it once a worker thread has built it.
+///
+/// # Errors
+///
+/// [`GameError::Argument`] for a name no landmark has, [`GameError::World`] or
+/// [`GameError::Rules`] when the world cannot be read where the landmark is.
+pub fn below_landmark_by(
+  world: &World,
+  land: &Land,
+  name: &str,
+  making: Making,
 ) -> Result<Option<DungeonView>, GameError> {
   let manifest = &world.manifest;
   let wanted = name.to_lowercase();
@@ -113,6 +142,16 @@ pub fn below_landmark(
   else {
     return Ok(None);
   };
+  let model_name = level_model_name(style, seed, level);
+  let book = land.book();
+
+  // The level's model is what a worker thread has built, so its being in the book is how
+  // a thread that must not build knows the level is ready. Laying a level out costs as
+  // much as building its model, so this is asked before the level is laid out at all.
+  if making == Making::OnlyBuilt && book.extra_built(&model_name).is_none() {
+    return Ok(None);
+  }
+
   let tile = manifest.tile_size_meters;
   let ground = sampler.height_at(landmark.x, landmark.y) * tile;
   let origin = [landmark.x * tile, ground - UNDERGROUND, landmark.y * tile];
@@ -122,10 +161,16 @@ pub fn below_landmark(
     DungeonStyle::Crypt => "crypt",
   };
   let level_model = life.level().clone();
-  let model = land.book().extra(
-    &format!("dungeon/{}/{seed}/{level}", style.id()),
-    |quality| level_model.lods(quality),
-  );
+  let model = match making {
+    Making::Build => Some(book.extra(&model_name, |quality| level_model.lods(quality))),
+    // Nothing can have been built between the check above and here, since the book never
+    // forgets a model; giving up all the same rather than unwrapping.
+    Making::OnlyBuilt => book.extra_built(&model_name),
+  };
+  let Some(model) = model else {
+    return Ok(None);
+  };
+
   let [ix, iy, iz] = life.way_in();
   let (down_x, down_z) = life.level().way_down;
   let eye = [ix, iy + EYE_HEIGHT, iz];

@@ -121,7 +121,7 @@ pub use land::{
 pub use life::{
   CampFire, DungeonLife, DungeonView, FigureGaits, Hail, Households, LifeMoment, LifeRun,
   LifeTimes, Look, RoadLife, SeaLife, TownLife, WaterMarks, WildLife, WorkingLife, below_landmark,
-  hex_color, turned_yxz,
+  below_landmark_by, hex_color, level_model_name, turned_yxz,
 };
 pub use lights::RoomLights;
 pub use main_display::main_display_millihertz;

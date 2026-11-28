@@ -12,7 +12,8 @@ use world::WorldSampler;
 
 use super::player::Player;
 use crate::game_error::GameError;
-use crate::life::{DungeonView, below_landmark};
+use crate::land::Making;
+use crate::life::{DungeonView, below_landmark_by};
 
 /// How far above the level's floor the avatar's eyes are, in meters. The same as the eye
 /// height of the look round a level (`dungeon_view.rs`), so that going down does not move
@@ -276,16 +277,16 @@ impl Player {
 
   /// Takes the avatar down into the first level of the dungeon under the landmark whose
   /// place in the manifest's list is `mouth`, standing where someone coming down the way
-  /// in stands. The level is built here, on the thread that asks: it takes a few tens of
-  /// milliseconds, so a window asks for it a frame before it is needed
-  /// (`Player::wants_below`).
+  /// in stands. The level is laid out and its model built here, on the thread that asks:
+  /// a few tens of milliseconds, so a window does not do this on its frame thread but
+  /// asks a worker for the level first (`Pending::start` in `window/app/use_key.rs`).
   ///
   /// # Errors
   ///
   /// [`GameError::World`] or [`GameError::Rules`] when the world cannot be read where the
   /// landmark is.
   pub fn enter_below(&mut self, mouth: usize) -> Result<(), GameError> {
-    let Some(view) = self.below_view(mouth)? else {
+    let Some(view) = self.below_view_by(mouth, Making::Build)? else {
       return Ok(());
     };
 
@@ -295,15 +296,31 @@ impl Player {
   }
 
   /// The first level of the dungeon under the mouth whose place in the manifest's list is
-  /// `mouth`, built here on the thread that asks: a few tens of milliseconds, which a
-  /// window does not spend on its frame (`Player::enter_below_with` takes the level a
-  /// worker thread has built).
+  /// `mouth`, taken from what is built already: `None` while a worker thread is still
+  /// building it, and nothing is built or laid out here. The window's frame asks this,
+  /// because laying a level out and building its model takes a few tens of milliseconds,
+  /// which is more than a frame has (`Player::enter_below_with` takes the level a worker
+  /// thread has built).
   ///
   /// # Errors
   ///
   /// [`GameError::World`] or [`GameError::Rules`] when the world cannot be read where the
   /// landmark is.
   pub fn below_view(&self, mouth: usize) -> Result<Option<DungeonView>, GameError> {
+    self.below_view_by(mouth, Making::OnlyBuilt)
+  }
+
+  /// As [`Player::below_view`], laying the level out and building its model only if
+  /// `making` lets it.
+  ///
+  /// # Errors
+  ///
+  /// As [`Player::below_view`].
+  pub fn below_view_by(
+    &self,
+    mouth: usize,
+    making: Making,
+  ) -> Result<Option<DungeonView>, GameError> {
     let Some(land) = self.obstacles.land() else {
       return Ok(None);
     };
@@ -311,7 +328,7 @@ impl Player {
       return Ok(None);
     };
 
-    below_landmark(&self.world, land, &landmark.name)
+    below_landmark_by(&self.world, land, &landmark.name, making)
   }
 
   /// Takes the avatar down into a level already built, standing where someone coming down

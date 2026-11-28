@@ -41,7 +41,7 @@ mod wild_life;
 mod working_life;
 
 pub use dungeon_life::DungeonLife;
-pub use dungeon_view::{DungeonView, below_landmark};
+pub use dungeon_view::{DungeonView, below_landmark, below_landmark_by, level_model_name};
 pub use figure_gaits::FigureGaits;
 pub use households::Households;
 pub use life_moment::LifeMoment;

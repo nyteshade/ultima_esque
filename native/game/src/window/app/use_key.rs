@@ -115,8 +115,9 @@ pub(in crate::window) fn use_key(
         return Ok(());
       };
 
-      // A level already built is taken at once; one that is not is asked for and waited
-      // for at the mouth.
+      // A level a worker has already built is taken at once. One that is not built yet
+      // is asked for and waited for at the mouth: `below_view` takes what is built and
+      // never builds one itself, because a level costs more than a frame has.
       if let Some(view) = player.below_view(mouth)? {
         player.enter_below_with(view, mouth);
         *below = player

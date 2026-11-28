@@ -4,10 +4,12 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use game::{Land, Player, Use, land_solids};
+use game::{Land, Making, Player, Use, land_solids, level_model_name};
 use rules::Look;
 use rules::avatar::AvatarInput;
+use rules::interiors::climate::climate_around;
 use rules::interiors::dungeon::WALL_HEIGHT;
+use rules::interiors::{PlaceKey, entry_for};
 
 use super::meridian::meridian;
 
@@ -35,6 +37,12 @@ fn cave() -> usize {
 
 /// A player standing at the mouth of the cave, on the ground there.
 fn at_the_mouth() -> Player {
+  at_the_mouth_with_land().0
+}
+
+/// The same player and the land it is drawn from, whose book holds the models that have
+/// been built.
+fn at_the_mouth_with_land() -> (Player, Arc<Land>) {
   let world = meridian();
   let (x, y) = {
     let landmark = &world.manifest.landmarks[cave()];
@@ -43,8 +51,25 @@ fn at_the_mouth() -> Player {
   };
   let land = Arc::new(Land::new(Arc::clone(&world), 1.0));
   let solids = land_solids(&world, Some(&land));
+  let player = Player::new(world, solids, x, y, ASPECT, MEAN_TIDE).unwrap();
 
-  Player::new(world, solids, x, y, ASPECT, MEAN_TIDE).unwrap()
+  (player, land)
+}
+
+/// The name the land's book keeps the cave's first level under, worked out the way
+/// `below_landmark_by` works it out: the level is in the book once somebody has built it.
+fn cave_level_name() -> String {
+  let world = meridian();
+  let landmark = &world.manifest.landmarks[cave()];
+  let sampler = world::WorldSampler::new(&world).unwrap();
+  let climate = climate_around(&world.manifest, &sampler, landmark.x, landmark.y).unwrap();
+  let Some(PlaceKey::Dungeon { style, seed, level }) =
+    entry_for(&landmark.model, landmark.x, landmark.y, climate)
+  else {
+    panic!("{CAVE} has no dungeon under it");
+  };
+
+  level_model_name(style, seed, level)
 }
 
 /// Holding forward at a walk.
@@ -63,8 +88,11 @@ fn standing_at_a_cave_mouth_e_goes_down_into_the_first_level_and_the_avatar_stan
   assert_eq!(player.use_at(None), Use::Enter);
 
   let began = Instant::now();
+  // The build ask, the way the window's worker thread makes it: `Player::below_view` on
+  // its own takes what is built and builds nothing, so this test asks for the level with
+  // `Making::Build` to time a build at all.
   let view = player
-    .below_view(cave())
+    .below_view_by(cave(), Making::Build)
     .unwrap()
     .expect("a level under it");
 
@@ -108,6 +136,42 @@ fn standing_at_a_cave_mouth_e_goes_down_into_the_first_level_and_the_avatar_stan
   assert!(player.followed().indoors);
   // E at the way in comes back out.
   assert_eq!(player.use_at(None), Use::Leave);
+}
+
+#[test]
+fn asking_at_a_cave_mouth_takes_a_built_level_and_never_builds_one() {
+  let (player, land) = at_the_mouth_with_land();
+  let name = cave_level_name();
+
+  assert!(
+    land.book().extra_built(&name).is_none(),
+    "the cave's level was built before anyone asked for it"
+  );
+  // The window's own ask, made on the thread that draws: a level that is not built yet
+  // gives nothing, and nothing is built by the asking. The window hands the job to a
+  // worker thread instead (`Pending::start`).
+  assert!(
+    player.below_view(cave()).unwrap().is_none(),
+    "below_view answered with a level that was not built yet"
+  );
+  assert!(
+    land.book().extra_built(&name).is_none(),
+    "below_view built the level's model on the thread that asked"
+  );
+  // The worker's ask builds it.
+  let view = player
+    .below_view_by(cave(), Making::Build)
+    .unwrap()
+    .expect("a level under it");
+
+  assert!(
+    land.book().extra_built(&name).is_some(),
+    "the build ask left nothing in the book"
+  );
+  // A second visit takes the built level at once, from the same model.
+  let again = player.below_view(cave()).unwrap().expect("the built level");
+
+  assert_eq!(again.model.0, view.model.0);
 }
 
 #[test]
