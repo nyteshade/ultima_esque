@@ -62,6 +62,11 @@ impl PlayerPilot {
     self.player.doors_open()
   }
 
+  /// The avatar and its camera, to be moved or asked what E does.
+  pub(super) fn player_mut(&mut self) -> &mut Player {
+    &mut self.player
+  }
+
   /// The avatar and its camera, for those who only look: the sound listens from it.
   pub(super) fn player(&self) -> &Player {
     &self.player

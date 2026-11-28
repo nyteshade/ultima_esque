@@ -5,6 +5,7 @@
 //!
 //! - `life_run.rs`: [`LifeRun`], all of it, stepped once a frame.
 //! - `life_times.rs`: [`LifeTimes`], how long each part of that step took.
+//! - `life_report.rs`: a further `impl LifeRun`: what a frame of life holds, for a report.
 //! - `life_models.rs`: the ship's and the camp's models.
 //! - `life_moment.rs`: [`LifeMoment`], what it is told of a frame.
 //! - `look.rs`: [`Look`], what a person wears, as dyes and pieces.
@@ -15,6 +16,7 @@
 //! - `working_life.rs`: [`WorkingLife`], farmhands, millers, keepers, anglers, gulls.
 //! - `town_life.rs`: [`TownLife`], the townsfolk and a village's hens and sheep.
 //! - `households.rs`: [`Households`], the people of the buildings near the camera.
+//! - `water_marks.rs`: [`WaterMarks`], the rings fish, rain and ships leave on the water.
 //! - `talk.rs`: [`Hail`], who the use key speaks to.
 //! - `dungeon_life.rs`: [`DungeonLife`], a dungeon level with its bats and rats, and
 //!   `dungeon_view.rs`: [`DungeonView`] and [`below_landmark`], `--below`.
@@ -25,6 +27,7 @@ mod figure_gaits;
 mod households;
 mod life_models;
 mod life_moment;
+mod life_report;
 mod life_run;
 mod life_times;
 mod look;
@@ -32,6 +35,7 @@ mod road_life;
 mod sea_life;
 mod talk;
 mod town_life;
+mod water_marks;
 mod wild_life;
 mod working_life;
 
@@ -47,5 +51,6 @@ pub use road_life::{CampFire, RoadLife};
 pub use sea_life::{SeaLife, turned_yxz};
 pub use talk::Hail;
 pub use town_life::TownLife;
+pub use water_marks::WaterMarks;
 pub use wild_life::WildLife;
 pub use working_life::WorkingLife;

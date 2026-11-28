@@ -18,12 +18,13 @@ pub const HEDGE_THICK: f64 = 1.3;
 /// Same value as `HEDGE_SINK` in hedge-runs.js.
 pub const HEDGE_SINK: f64 = 0.1;
 
-/// The lowest a hedge is clipped, in meters. Same value as `HEDGE_LOW` in hedge-runs.js.
-pub const HEDGE_LOW: f64 = 1.1;
+/// The lowest a hedge is clipped, in meters: a laid and trimmed field hedgerow in
+/// northern Europe stands 1.5 to 2.5 m. Same value as `HEDGE_LOW` in hedge-runs.js.
+pub const HEDGE_LOW: f64 = 1.5;
 
 /// How much taller than that the tallest hedge stands, in meters. Same value as
 /// `HEDGE_GROWTH` in hedge-runs.js.
-pub const HEDGE_GROWTH: f64 = 0.5;
+pub const HEDGE_GROWTH: f64 = 1.0;
 
 /// How bright the lowest hedge's leaf is. Same value as `HEDGE_SHADE` in hedge-runs.js.
 pub const HEDGE_SHADE: f64 = 0.85;

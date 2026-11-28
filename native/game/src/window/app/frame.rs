@@ -6,6 +6,12 @@ use std::time::Instant;
 use render::{GroundReadiness, SceneFrame};
 
 use super::app::App;
+use super::below_steps::{step_below, use_and_build};
+use super::detail::choose_detail;
+use super::drawn_below::drawn_below;
+use super::missed::say_missed;
+use super::present::present;
+use super::use_key::UseParts;
 use crate::bench::FIXED_STEP_SECONDS;
 use crate::day_passes::day_passes;
 use crate::frame_steps::{FrameSteps, LOGGED_FROM_MILLISECONDS};
@@ -17,16 +23,10 @@ use crate::weather::{WeatherRun, weather_ahead, weather_frame};
 use crate::window::pilot::Pilot;
 
 /// Milliseconds in a second, for the frame times in the log.
-const MILLISECONDS_PER_SECOND: f64 = 1000.0;
+pub(super) const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
 /// Nanoseconds in a millisecond, for the GPU pass time in the log.
 const NANOSECONDS_PER_MILLISECOND: f64 = 1_000_000.0;
-
-/// The share of its time a frame is taken to fill when nothing measures it and it did not
-/// miss its refresh: between the governor's two lines, so the detail neither rises on no
-/// evidence nor falls.
-const UNMEASURED_LOAD: f64 =
-  (crate::DetailGovernor::FULL_FROM + crate::DetailGovernor::ROOM_UNDER) / 2.0;
 
 /// How one due frame went.
 pub(super) enum FrameOutcome {
@@ -91,22 +91,13 @@ impl App<'_> {
 
     steps.end("view");
 
-    // A frame that missed its refresh is said as it happens, with what the frame before it
-    // did: the wait for it is what made this one late.
-    if let Some(seconds) = since_last
-      && budget.missed_refresh(seconds * MILLISECONDS_PER_SECOND)
-    {
-      println!(
-        "frame {} missed its refresh: {:.2} ms against {:.2} ms, {waited:.2} ms of it waiting \
-         for the display to hand over the frame; the frame before took {:.2} ms of CPU and \
-         uploaded {} chunks",
-        self.frames,
-        seconds * MILLISECONDS_PER_SECOND,
-        budget.milliseconds(),
-        self.last_work.0,
-        self.last_work.1
-      );
-    }
+    say_missed(
+      &self.budget,
+      self.frames,
+      self.last_work,
+      since_last,
+      waited,
+    );
 
     // Whether the text on screen changed this frame and must be shown again.
     let mut text_changed = false;
@@ -195,14 +186,40 @@ impl App<'_> {
     let flying = self.pilot.flying();
 
     self.life.step(&moment)?;
+    // The rings fish, rain and ships leave on the water are drawn with the swimmer's.
+    view.water.rings.extend_from_slice(self.life.water_rings());
 
-    if std::mem::take(&mut self.speak) {
-      self.life.speak(&moment, flying);
-    }
+    use_and_build(
+      UseParts {
+        pilot: &mut self.pilot,
+        life: &mut self.life,
+        below: &mut self.below,
+        pending: &mut self.pending,
+        world: &self.world,
+        land: self.land.as_ref(),
+      },
+      &moment,
+      flying,
+      std::mem::take(&mut self.speak),
+    )?;
 
-    let words = [self.life.words(&moment, flying), view.gate.notice.clone()].concat();
+    // Down in a dungeon nobody of the open world is spoken to, and the readout says what
+    // the level is called instead of a room's way in.
+    let words = if self.below.is_some() {
+      view.gate.notice.clone()
+    } else {
+      [self.life.words(&moment, flying), view.gate.notice.clone()].concat()
+    };
 
     self.life.add_models(&session.gpu, &mut session.scene)?;
+
+    step_below(
+      &mut self.below,
+      weather_step,
+      &session.gpu,
+      &mut session.scene,
+    )?;
+
     self.moment = Some(moment);
     steps.end("life");
     // The readout is rewritten five times a second, as the browser version's is.
@@ -257,7 +274,13 @@ impl App<'_> {
 
     loose.extend_from_slice(self.life.loose());
 
-    let lamps = self.life.lamps(session.lights.lamps(), view.camera.place());
+    let (lamps, rooms, living) = drawn_below(
+      self.below.as_ref(),
+      &self.life,
+      &session.lights,
+      view.camera.place(),
+      &mut loose,
+    );
     let gates = session.gates.frame(&self.world, &self.clock, &view)?;
     steps.end("movers and gates");
     let report = session.scene.prepare(
@@ -273,30 +296,25 @@ impl App<'_> {
           session.smoke.scene(session.hearths.puffs()),
         ),
         figure: view.figure.as_ref(),
-        life: self.life.living(),
+        life: living,
         loose: &loose,
         gates: &gates,
         dark: view.gate.dark,
-        grass: grass_focus(&self.world, &self.options.land, &view)?,
+        // No grass grows under the ground.
+        grass: if self.below.is_some() {
+          None
+        } else {
+          grass_focus(&self.world, &self.options.land, &view)?
+        },
         ground,
         lamps: &lamps,
-        rooms: session.lights.rooms(),
+        rooms: &rooms,
       },
     )?;
     steps.end("prepare");
-    let window = &session.window;
 
-    // The first view: the GPU stood idle while the ground was built and has just been
-    // handed all of it. It is drawn until the GPU is up to speed before it is shown, so
-    // that the frames a player sees move are ordinary ones (`warm`).
-    let shown = session.surface.draw_and_present(
-      &session.gpu,
-      &session.scene,
-      session.timer.as_mut(),
-      self.frames == 0,
-      || window.pre_present_notify(),
-    )?;
-    let waited_now = shown.map_or(0.0, |waited| waited.as_secs_f64());
+    let shown = present(session, self.frames == 0)?;
+    let waited_now = shown.unwrap_or(0.0);
 
     steps.end("draw, wait for the display and present");
     self.last_waited = waited_now * MILLISECONDS_PER_SECOND;
@@ -312,22 +330,15 @@ impl App<'_> {
 
     self.last_work = (cpu_seconds * MILLISECONDS_PER_SECOND, report.chunks_built);
 
-    // The detail for the next frame, from this frame's work: the CPU's, and the GPU's as
-    // last measured (its times arrive a few frames late). Where the GPU cannot time
-    // passes, only a missed refresh says a frame was over.
-    if let (Some(governor), Some(seconds)) = (self.governor.as_mut(), since_last) {
-      let work = match self.last_gpu {
-        Some(gpu) => gpu + self.last_work.0,
-        None if budget.missed_refresh(seconds * MILLISECONDS_PER_SECOND) => {
-          seconds * MILLISECONDS_PER_SECOND
-        }
-        None => budget.milliseconds() * UNMEASURED_LOAD,
-      };
+    choose_detail(
+      self.governor.as_mut(),
+      self.last_gpu,
+      self.last_work.0,
+      since_last,
+      &budget,
+      session,
+    );
 
-      session
-        .scene
-        .set_detail(governor.frame(work, &budget, seconds));
-    }
     session.gpu.poll()?;
 
     let times = match session.timer.as_mut() {

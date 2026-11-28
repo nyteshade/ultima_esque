@@ -107,7 +107,7 @@ pub(in super::super) fn cottage(seed: u32, style: &BuildingStyle) -> BuildingPla
       WallRef::Partition(0),
       0,
       south - 1.4,
-      DoorSize::HOUSE,
+      DoorSize::INNER,
     ));
     plan.rooms.push(Room {
       storey: 0,

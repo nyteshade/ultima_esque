@@ -271,7 +271,7 @@ fn gulls(land: Option<&Arc<Land>>, moment: &LifeMoment, living: &mut Vec<Living>
         turn: [turn + gull_turn(number), 0.0, shift.tip],
         size: [1.0; 3],
         pose: LivingPose::Bones(Vec::new()),
-        dyes: [[1.0, 1.0, 1.0, 0.0]; 6],
+        dyes: [[1.0, 1.0, 1.0, 0.0]; 7],
         pieces: 0,
       });
     }

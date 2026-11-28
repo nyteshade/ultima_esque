@@ -35,14 +35,15 @@
 //!   [`list_landmarks`] is `--landmark`.
 //! - `life/`: [`LifeRun`], everything alive in the world, stepped once a frame from a
 //!   [`LifeMoment`]: [`WildLife`], [`RoadLife`] with its [`CampFire`]s, [`SeaLife`],
-//!   [`WorkingLife`], [`TownLife`], [`Households`], [`DungeonLife`]; [`LifeTimes`], how long
+//!   [`WorkingLife`], [`TownLife`], [`Households`], [`DungeonLife`], [`WaterMarks`];
+//!   [`LifeTimes`], how long
 //!   each part of that step took; [`Look`] and [`hex_color`], what a
 //!   person wears; [`FigureGaits`]; [`Hail`], who E speaks to; [`turned_yxz`].
 //! - `options/`: [`Options`], [`LandOptions`], [`SoundOptions`], [`Mode`], [`ViewKind`], [`WeatherOptions`] and [`USAGE`]: the command
 //!   line.
 //! - `starting_camera.rs`: [`starting_camera`], where the free camera starts.
 //! - `player/`: [`Player`], the avatar with its pose and its camera, one frame at a time;
-//!   [`Obstacles`], what stands in its way; [`NearBuildings`], [`NearBuilding`] and [`NearDoor`],
+//!   [`Below`], the avatar down in a dungeon level; [`Obstacles`], what stands in its way; [`NearBuildings`], [`NearBuilding`] and [`NearDoor`],
 //!   the buildings and doors near it; [`DoorSwings`], doors opening as it comes up;
 //!   [`IndoorCamera`], the camera kept inside its room; [`find_open_spot`], [`starting_place`], [`start_player`] and
 //!   [`pose_for_picture`].
@@ -118,8 +119,8 @@ pub use land::{
 };
 pub use life::{
   CampFire, DungeonLife, DungeonView, FigureGaits, Hail, Households, LifeMoment, LifeRun,
-  LifeTimes, Look, RoadLife, SeaLife, TownLife, WildLife, WorkingLife, below_landmark, hex_color,
-  turned_yxz,
+  LifeTimes, Look, RoadLife, SeaLife, TownLife, WaterMarks, WildLife, WorkingLife, below_landmark,
+  hex_color, turned_yxz,
 };
 pub use lights::RoomLights;
 pub use main_display::main_display_millihertz;
@@ -129,7 +130,7 @@ pub use options::{
 pub use outdoors::outdoors;
 pub use picture::Picture;
 pub use player::{
-  DoorSwings, IndoorCamera, NearBuilding, NearBuildings, NearDoor, Obstacles, Player,
+  Below, DoorSwings, IndoorCamera, NearBuilding, NearBuildings, NearDoor, Obstacles, Player, Use,
   find_open_spot, pose_for_picture, start_player, starting_place,
 };
 pub use run::run;

@@ -12,12 +12,12 @@ const HORIZON_SUMMED: f64 = 3.4;
 /// How far a horizon billow reaches up from its middle, as a share of its top: flatter
 /// than a far level's, so that the stand-in shows the hedge's outline and not a row of
 /// bright domes.
-const HORIZON_UP: f64 = 0.55;
+const HORIZON_UP: f64 = 0.62;
 
 /// How far a horizon billow reaches along the hedge, as a share of the spacing between
 /// them: shorter than a far level's, so that three rounded masses read as a hedge and
 /// not as one long loaf.
-const HORIZON_LONG: f64 = 0.55;
+const HORIZON_LONG: f64 = 0.52;
 
 /// The billows that stand for a stretch of hedgerow on the horizon: the far level's
 /// billows summed into a few, each larger and flatter. A single ridge was tried and

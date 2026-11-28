@@ -8,6 +8,8 @@ mod building_chimneys;
 #[cfg(test)]
 mod building_climbs;
 #[cfg(test)]
+mod building_door_placement;
+#[cfg(test)]
 mod building_doors;
 #[cfg(test)]
 mod building_fit;
@@ -31,6 +33,9 @@ mod furniture_flames;
 mod furniture_pieces;
 #[cfg(test)]
 mod grain;
+#[cfg(test)]
+mod hand;
+mod head;
 #[cfg(test)]
 mod house_ways;
 #[cfg(test)]

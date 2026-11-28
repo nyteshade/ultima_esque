@@ -11,7 +11,7 @@ use super::door_swings::DoorSwings;
 use super::ground_collision::ground_collision;
 use super::near_buildings::{NearBuilding, NearBuildings};
 use crate::game_error::GameError;
-use crate::land::{LandSolids, MoverKey, SolidHit, Walker};
+use crate::land::{Land, LandSolids, MoverKey, SolidHit, Walker};
 
 /// How far clear of an outline a walker sliding along it is set, in meters: a micron.
 /// A place in meters is good to about a millionth of that (a double holds sixteen
@@ -76,6 +76,12 @@ impl Obstacles {
       solids,
       tile: world.manifest.tile_size_meters,
     })
+  }
+
+  /// The land whose outlines stop the avatar, or `None` on bare ground.
+  #[must_use]
+  pub fn land(&self) -> Option<&Arc<Land>> {
+    self.solids.as_ref().and_then(|solids| solids.settled())
   }
 
   /// The ground's part: what can be stood on and how high it is, with nothing on it.

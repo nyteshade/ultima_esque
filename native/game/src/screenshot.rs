@@ -219,6 +219,11 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
     }
   }
 
+  // The rings fish, rain and ships leave on the water are drawn with the swimmer's.
+  let mut view = view;
+
+  view.water.rings.extend_from_slice(life.water_rings());
+
   let living: Vec<Living> = life.living().iter().chain(&vermin).cloned().collect();
 
   let mut movers = MoverTurns::new(land.clone());

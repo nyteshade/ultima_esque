@@ -5,11 +5,11 @@ use glam::{Mat4, Vec3};
 use models::{FIELD_OF_VIEW_DEGREES, SCREEN_PIXELS_TALL};
 use world::wrap::nearest_wrapped_delta;
 
-use super::bone_matrices::bone_matrices;
 use super::life_instance::LifeInstance;
 use super::life_pipelines::LifePipelines;
 use super::life_store::LifeStore;
 use super::living::Living;
+use super::rest_matrices::rest_matrices;
 use crate::camera::{Camera, Frustum};
 use crate::detail::{HazeClarity, ViewScale};
 use crate::gpu::Gpu;
@@ -207,7 +207,7 @@ impl LifeRenderer {
           * Mat4::from_rotation_x(pitch)
           * Mat4::from_rotation_z(roll)
           * Mat4::from_scale(Vec3::from(thing.size.map(narrow)));
-      let matrices: Vec<Mat4> = bone_matrices(&kind.bones, &thing.pose)
+      let matrices: Vec<Mat4> = rest_matrices(&kind.bones, &thing.pose)
         .iter()
         .map(|bone| root * *bone)
         .collect();

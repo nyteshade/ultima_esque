@@ -12,6 +12,9 @@ use crate::land::{about, after};
 pub struct SeaLife<'world> {
   /// The rule that sails them.
   ships: ShipCourses<'world>,
+  /// The points astern of the ships that should spread a wake ring this frame, in meters
+  /// east and south, kept from frame to frame so that no frame allocates one.
+  wakes: Vec<[f64; 2]>,
 }
 
 /// A turn of `heading` about the vertical, then a tip of `pitch` about the thing's own x
@@ -32,20 +35,21 @@ impl<'world> SeaLife<'world> {
   pub fn new(manifest: &'world Manifest, sampler: &'world WorldSampler<'world>) -> Self {
     Self {
       ships: ShipCourses::new(manifest, sampler),
+      wakes: Vec::new(),
     }
   }
 
   /// Sails every ship on by the moment's frame and gives each as a thing drawn from
   /// `cog`, the ship's model.
   pub fn step(&mut self, moment: &LifeMoment, cog: ModelId) -> Vec<LooseThing> {
-    // The wakes the ships leave are rings on the water, which this renderer does not yet
-    // spread from anything but a swimmer.
-    let _wakes = self.ships.step(
+    // The wakes the ships leave are rings on the water, which `WaterMarks` spreads.
+    self.wakes.clear();
+    self.wakes.extend(self.ships.step(
       moment.dt,
       [moment.avatar[0], moment.avatar[1]],
       moment.wind,
       &moment.sea,
-    );
+    ));
 
     self
       .ships
@@ -61,5 +65,12 @@ impl<'world> SeaLife<'world> {
         level: None,
       })
       .collect()
+  }
+
+  /// The points astern of the ships under way that should spread a wake ring this frame,
+  /// in meters east and south, as the last [`SeaLife::step`] left them.
+  #[must_use]
+  pub fn wakes(&self) -> &[[f64; 2]] {
+    &self.wakes
   }
 }

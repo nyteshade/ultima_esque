@@ -160,7 +160,7 @@ pub(in super::super) fn town_house(seed: u32, style: &BuildingStyle) -> Building
       WallRef::Partition(wall),
       storey,
       door_x,
-      DoorSize::HOUSE,
+      DoorSize::INNER,
     ));
     plan.stairs.push(side_stair(&plan, storey));
   }

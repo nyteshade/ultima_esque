@@ -17,6 +17,8 @@ use crate::land::Land;
 use crate::life::{LifeMoment, LifeRun};
 use crate::options::Options;
 use crate::sound::GameSound;
+use crate::window::app::use_key::Pending;
+use crate::window::below_frame::BelowFrame;
 use crate::window::frame_meter::FrameMeter;
 use crate::window::mouse::MouseHold;
 use crate::window::pilot::Pilot;
@@ -93,6 +95,11 @@ pub(in crate::window) struct App<'world> {
   pub(super) moment: Option<LifeMoment>,
   /// Whether E has been pressed since the last frame.
   pub(super) speak: bool,
+  /// The dungeon level the avatar is down in, as the frame draws it: its model, its
+  /// torches, its room and its vermin. `None` out in the world.
+  pub(super) below: Option<BelowFrame>,
+  /// A dungeon level being built on a worker thread, and the mouth it is under.
+  pub(super) pending: Option<Pending>,
 }
 
 impl<'world> App<'world> {
@@ -137,6 +144,8 @@ impl<'world> App<'world> {
       life,
       moment: None,
       speak: false,
+      below: None,
+      pending: None,
     }
   }
 

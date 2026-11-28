@@ -11,7 +11,7 @@ mod fit;
 mod leaf;
 mod leaf_tint;
 mod limb;
-mod palette;
+pub(crate) mod palette;
 mod palm;
 mod sizes;
 mod stance;

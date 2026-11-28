@@ -1,15 +1,20 @@
-//! What a person looks like, as the renderer is told it: six dyes and the pieces worn.
+//! What a person looks like, as the renderer is told it: seven dyes and the pieces worn.
 
-use models::LifePiece;
+use models::{LifePiece, eye_colour_of, hair_colour_of, skin_tone_of};
 use rules::color::srgb_to_linear;
 use rules::interiors::furnishing::Palette;
 use rules::{FigureLook, Hat};
 
-/// Skin and hair a figure has when its look gives none: the browser figure's own,
-/// `#d9a07a` and `#4a3324` (`createCharacter` in character.js).
-const SKIN: [u8; 3] = [0xd9, 0xa0, 0x7a];
-/// See [`SKIN`].
-const HAIR: [u8; 3] = [0x4a, 0x33, 0x24];
+/// The skin tone, hair colour and eye colour of the person whose number is `number`, as
+/// linear light: the person's own, unless their look names a colour.
+fn complexion(number: u64) -> ([f64; 3], [f64; 3], [f64; 3]) {
+  (
+    skin_tone_of(number).linear,
+    hair_colour_of(number).linear,
+    eye_colour_of(number).linear,
+  )
+}
+
 /// The tunic, hose and cloak a figure has when its look gives none: the traveller's.
 const TUNIC: [u8; 3] = [0x3f, 0x6b, 0x8a];
 /// See [`TUNIC`].
@@ -29,7 +34,7 @@ const BEARDED_ONE_IN: u64 = 3;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
   /// Skin, hair, tunic, hose, cloak and accent, each linear red, green, blue and glow.
-  pub dyes: [[f64; 4]; 6],
+  pub dyes: [[f64; 4]; 7],
   /// The pieces worn, as `LifePiece::mask`.
   pub pieces: u32,
   /// How stout: 1 is the ordinary build.
@@ -85,14 +90,17 @@ impl Look {
       pieces.push(LifePiece::Beard);
     }
 
+    let (skin, hair, eyes) = complexion(number);
+
     Self {
       dyes: [
-        dye(SKIN),
-        dye(look.hair.unwrap_or(HAIR)),
+        [skin[0], skin[1], skin[2], 0.0],
+        look.hair.map_or([hair[0], hair[1], hair[2], 0.0], dye),
         dye(look.tunic),
         dye(look.hose),
         dye(look.cloak),
         dye(LINEN),
+        [eyes[0], eyes[1], eyes[2], 0.0],
       ],
       pieces: LifePiece::mask(&pieces),
       girth: look.girth.unwrap_or(1.0),
@@ -124,14 +132,28 @@ impl Look {
       pieces.push(LifePiece::Beard);
     }
 
+    let (skin, hair, eyes) = complexion(number);
+    let named = |text: Option<&str>, fallback: [f64; 3]| {
+      text.and_then(hex_color).map_or(fallback, srgb_to_linear)
+    };
+
     Self {
       dyes: [
-        dye(color(palette.skin, SKIN)),
-        dye(color(palette.hair, HAIR)),
+        {
+          let [red, green, blue] = named(palette.skin, skin);
+
+          [red, green, blue, 0.0]
+        },
+        {
+          let [red, green, blue] = named(palette.hair, hair);
+
+          [red, green, blue, 0.0]
+        },
         dye(color(palette.tunic, TUNIC)),
         dye(color(palette.hose, HOSE)),
         dye(color(palette.cloak, CLOAK)),
         dye(LINEN),
+        [eyes[0], eyes[1], eyes[2], 0.0],
       ],
       pieces: LifePiece::mask(&pieces),
       girth: palette.girth.unwrap_or(1.0),

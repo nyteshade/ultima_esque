@@ -85,35 +85,35 @@ impl CameraRig {
     self.focus[1] < self.sea_level * self.tile_meters - UNDER_BY
   }
 
-  /// Lowest height the line of sight may pass at over a point, in meters. Only the ground
-  /// is in its way. The sea is not: the line starts at the avatar's eyes and rises from
-  /// there, so it never meets a surface the eyes are above, and the eyes of someone
-  /// swimming or wading are nearer the surface than the camera may sit. Held to the
-  /// camera's clearance over the sea, the line was "blocked" from its first step and the
-  /// camera driven overhead. The sea still sets how low the camera sits
-  /// ([`CameraRig::clearance_at`]). `sightClearanceAt` in camera.js.
-  fn sight_clearance_at(&self, sampler: &WorldSampler<'_>, x: f64, z: f64) -> f64 {
-    let ts = self.tile_meters;
-
-    sampler.height_at(x / ts, z / ts) * ts + CLEARANCE
+  /// Lowest height the line of sight may pass at over a point, in meters, over ground
+  /// whose height is `ground` (in meters). Only the ground is in its way. The sea is not:
+  /// the line starts at the avatar's eyes and rises from there, so it never meets a
+  /// surface the eyes are above, and the eyes of someone swimming or wading are nearer the
+  /// surface than the camera may sit. Held to the camera's clearance over the sea, the line
+  /// was "blocked" from its first step and the camera driven overhead. The sea still sets
+  /// how low the camera sits ([`CameraRig::clearance_over`]). `sightClearanceAt` in
+  /// camera.js.
+  fn sight_clearance_over(&self, ground: f64) -> f64 {
+    ground + CLEARANCE
   }
 
-  /// Lowest height the camera itself may be at over a point, in meters: clear of the
-  /// ground, and of the sea unless it is following a diver.
-  fn clearance_at(&self, sampler: &WorldSampler<'_>, x: f64, z: f64) -> f64 {
-    let ts = self.tile_meters;
+  /// Lowest height the camera itself may be at over a point, in meters, over ground whose
+  /// height is `ground`: clear of the ground, and of the sea unless it is following a
+  /// diver.
+  fn clearance_over(&self, ground: f64) -> f64 {
     let sea = if self.submerged() {
       f64::NEG_INFINITY
     } else {
       self.sea_level
     };
 
-    max(sea, sampler.height_at(x / ts, z / ts)) * ts + CLEARANCE
+    max(sea * self.tile_meters, ground) + CLEARANCE
   }
 
-  /// Walks the line from the focus toward the camera and finds where terrain blocks it:
+  /// Walks the line from the focus toward the camera and finds where the ground blocks it:
   /// the distance to the last clear sample, or `length` if the whole line is clear.
-  fn blocked_along(&self, sampler: &WorldSampler<'_>, at_pitch: f64, length: f64) -> f64 {
+  /// `ground` gives the height of the ground at a point, in meters east and south.
+  fn blocked_along(&self, ground: impl Fn(f64, f64) -> f64, at_pitch: f64, length: f64) -> f64 {
     let dir_x = sin(self.yaw) * cos(at_pitch);
     let dir_y = sin(at_pitch);
     let dir_z = cos(self.yaw) * cos(at_pitch);
@@ -124,7 +124,7 @@ impl CameraRig {
       let along = length * f64::from(step) / steps;
 
       if fy + dir_y * along
-        < self.sight_clearance_at(sampler, fx + dir_x * along, fz + dir_z * along)
+        < self.sight_clearance_over(ground(fx + dir_x * along, fz + dir_z * along))
       {
         return length * f64::from(step - 1) / steps;
       }
@@ -149,6 +149,23 @@ impl CameraRig {
     dt: f64,
     look: &Look,
     target: [f64; 3],
+  ) -> CameraView {
+    let ts = self.tile_meters;
+
+    self.update_over(dt, look, target, |x, z| {
+      sampler.height_at(x / ts, z / ts) * ts
+    })
+  }
+
+  /// The same frame as [`CameraRig::update`], over ground whose height at a point, in
+  /// meters east and south, is `ground`: a dungeon level's floor, which is not the ground
+  /// the world's grids hold, is walked under with this.
+  pub fn update_over(
+    &mut self,
+    dt: f64,
+    look: &Look,
+    target: [f64; 3],
+    ground: impl Fn(f64, f64) -> f64,
   ) -> CameraView {
     let dt = frame_length(dt);
     let lowest = if self.first_person {
@@ -197,7 +214,7 @@ impl CameraRig {
     // tried does not drift from a multiple of the step above where the drag left it.
     let mut step: u32 = 0;
 
-    while clear_pitch < MAX_PITCH && self.blocked_along(sampler, clear_pitch, span) < span {
+    while clear_pitch < MAX_PITCH && self.blocked_along(&ground, clear_pitch, span) < span {
       step += 1;
       clear_pitch = self.pitch + f64::from(step) * PITCH_STEP;
     }
@@ -205,7 +222,7 @@ impl CameraRig {
     if clear_pitch >= MAX_PITCH {
       reach = max(
         NEAREST_BLOCKED,
-        self.blocked_along(sampler, MAX_PITCH, span),
+        self.blocked_along(&ground, MAX_PITCH, span),
       );
     }
 
@@ -217,7 +234,7 @@ impl CameraRig {
     let dir_z = cos(self.yaw) * cos(used);
     let [fx, fy, fz] = self.focus;
     let (x, z) = (fx + dir_x * reach, fz + dir_z * reach);
-    let mut y = max(fy + dir_y * reach, self.clearance_at(sampler, x, z));
+    let mut y = max(fy + dir_y * reach, self.clearance_over(ground(x, z)));
     let surface = self.sea_level * self.tile_meters;
 
     // The camera never sits in the surface of the sea, where the water would be cut away

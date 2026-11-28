@@ -20,9 +20,9 @@ impl YardItem {
         ..
       } => "hedge",
       Self::Hedge {
-        growth: HedgeGrowth::Grown { stretch },
+        growth: HedgeGrowth::Grown { stretch, height },
         ..
-      } => hedgerow_name(*stretch),
+      } => hedgerow_name(*stretch, *height),
       Self::Paving { .. } => "paving",
       Self::Plot { .. } => "plot",
       Self::Washing { .. } => "washing",

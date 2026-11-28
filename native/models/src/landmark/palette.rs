@@ -53,6 +53,18 @@ pub(crate) const EARTH: [u8; 3] = [0x5a, 0x46, 0x32];
 /// Hedge green. Same value as the hedge's body in `renderer/interiors/yard/hedge.js`.
 pub(crate) const HEDGE_GREEN: [u8; 3] = [0x3f, 0x6a, 0x34];
 
+/// The leaf of a field hedgerow: the broadleaf trees' leaf (`OAK_LEAF`, 0x5a9a42) an
+/// eighth darker, 0x4f873a. A laid and trimmed hedge stands in its own shade and its
+/// leaves are older and dustier than a tree's, so it reads a little darker than the
+/// trees round it, and never near black.
+pub(crate) const HEDGE_LEAF: [u8; 3] = [0x4f, 0x87, 0x3a];
+
+/// Blackthorn's leaf: the hedge's leaf moved a tenth toward blue and a tenth darker.
+pub(crate) const HEDGE_LEAF_DARK: [u8; 3] = [0x45, 0x76, 0x3c];
+
+/// Hazel's leaf: the hedge's leaf moved a tenth toward yellow and a tenth paler.
+pub(crate) const HEDGE_LEAF_PALE: [u8; 3] = [0x5f, 0x93, 0x3c];
+
 /// How far natural stone wanders in colour from place to place, as a share.
 pub(crate) const STONE_MOTTLE: f64 = 0.08;
 

@@ -1,6 +1,6 @@
 //! What a person may wear over the tunic and hose, each a piece some have and others
-//! not: a gown's skirt, a cloak, a hood, a straw hat, a cap, an apron, long hair, a
-//! beard and a helm.
+//! not: a gown's skirt, a cloak, a hood, a straw hat, a cap, an apron, a beard and a
+//! helm.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
@@ -114,18 +114,6 @@ const APRON_FALL: f64 = 0.06;
 /// See [`APRON`].
 const APRON_CURVE: f64 = 1.4;
 
-/// Long hair: the fuller back of the head and the plait that hangs from it.
-const HAIR_BACK_AT: Vec3 = Vec3::new(0.0, 1.665, -0.058);
-/// See [`HAIR_BACK_AT`].
-const HAIR_BACK: Vec3 = Vec3::new(0.088, 0.098, 0.07);
-/// See [`HAIR_BACK_AT`].
-const PLAIT: [(Vec3, f64); 4] = [
-  (Vec3::new(0.0, 1.66, -0.11), 0.034),
-  (Vec3::new(0.0, 1.52, -0.135), 0.03),
-  (Vec3::new(0.0, 1.36, -0.14), 0.02),
-  (Vec3::new(0.0, 1.31, -0.138), 0.0),
-];
-
 /// A beard over the jaw and the moustache above the lips.
 const BEARD_AT: Vec3 = Vec3::new(0.0, 1.622, 0.068);
 /// See [`BEARD_AT`].
@@ -154,8 +142,8 @@ const NASAL: Vec3 = Vec3::new(0.008, 0.035, 0.007);
 /// Sides round anything turned that is worn, up close.
 const WORN_SIDES: usize = 28;
 
-/// Sides round a plait up close.
-const PLAIT_SIDES: usize = 10;
+/// Sides round a moustache up close.
+const MOUSTACHE_SIDES: usize = 10;
 
 /// The skirt, cloak, hood, hats, apron, hair and helm, each as its own piece.
 pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
@@ -228,18 +216,6 @@ pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
   );
   add_apron(mesh, detail);
   mesh.add(
-    &egg(detail, HAIR_BACK_AT, HAIR_BACK, NEAR_CUTS - 1),
-    &cloth,
-    round,
-    Hung::on(BODY).dyed(Dye::Hair).of(LifePiece::LongHair),
-  );
-  mesh.add(
-    &limb(detail, &PLAIT, PLAIT_SIDES),
-    &cloth,
-    round,
-    Hung::on(BODY).dyed(Dye::Hair).of(LifePiece::LongHair),
-  );
-  mesh.add(
     &egg(detail, BEARD_AT, BEARD, NEAR_CUTS - 1),
     &cloth,
     round,
@@ -248,7 +224,7 @@ pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
 
   if detail.shows(MOUSTACHE[1].1) {
     mesh.add(
-      &limb(detail, &MOUSTACHE, PLAIT_SIDES),
+      &limb(detail, &MOUSTACHE, MOUSTACHE_SIDES),
       &cloth,
       round,
       Hung::on(BODY).dyed(Dye::Hair).of(LifePiece::Beard),

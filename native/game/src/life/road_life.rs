@@ -150,7 +150,7 @@ impl<'world> RoadLife<'world> {
           turn: [mule.turn, 0.0, 0.0],
           size: [1.0; 3],
           pose: LivingPose::Bones(beast_bones(legs, MULE_NECK, 0.0)),
-          dyes: [coat, belly, UNDYED, UNDYED, UNDYED, UNDYED],
+          dyes: [coat, belly, UNDYED, UNDYED, UNDYED, UNDYED, UNDYED],
           pieces: LifePiece::mask(&[LifePiece::Pack]),
         });
       }

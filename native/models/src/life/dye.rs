@@ -22,20 +22,23 @@ pub enum Dye {
   /// Whatever else a figure carries in its own colour: an apron, a lantern's glass, a
   /// bird's back.
   Accent,
+  /// The iris of an eye, which each person has in their own colour.
+  Eye,
 }
 
 impl Dye {
   /// Every slot a drawn thing gives a colour for, in the order of their numbers from 1.
-  pub const SLOTS: [Self; 6] = [
+  pub const SLOTS: [Self; 7] = [
     Self::Skin,
     Self::Hair,
     Self::Tunic,
     Self::Hose,
     Self::Cloak,
     Self::Accent,
+    Self::Eye,
   ];
 
-  /// The dye's number, as a vertex carries it: 0 for the part's own colour, then 1 to 6
+  /// The dye's number, as a vertex carries it: 0 for the part's own colour, then 1 to 7
   /// in the order of [`Dye::SLOTS`].
   #[must_use]
   pub fn number(self) -> u8 {
@@ -47,6 +50,7 @@ impl Dye {
       Self::Hose => 4,
       Self::Cloak => 5,
       Self::Accent => 6,
+      Self::Eye => 7,
     }
   }
 }

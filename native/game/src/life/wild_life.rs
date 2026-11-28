@@ -52,8 +52,8 @@ fn dyed(srgb: [u8; 3]) -> [f64; 4] {
 }
 
 /// The dyes of an animal whose coat and underparts are `coat` and `belly`.
-fn coated(coat: [f64; 4], belly: [f64; 4]) -> [[f64; 4]; 6] {
-  [coat, belly, UNDYED, UNDYED, UNDYED, UNDYED]
+fn coated(coat: [f64; 4], belly: [f64; 4]) -> [[f64; 4]; 7] {
+  [coat, belly, UNDYED, UNDYED, UNDYED, UNDYED, UNDYED]
 }
 
 /// The bones of a beast as the herd and yard rules pose it: each leg's upper part
@@ -238,7 +238,15 @@ impl<'world> WildLife<'world> {
           BoneTurn::about_z(-bat.wing),
           BoneTurn::about_z(bat.wing),
         ]),
-        dyes: [dyed(BAT_COLOR), UNDYED, UNDYED, UNDYED, UNDYED, UNDYED],
+        dyes: [
+          dyed(BAT_COLOR),
+          UNDYED,
+          UNDYED,
+          UNDYED,
+          UNDYED,
+          UNDYED,
+          UNDYED,
+        ],
         pieces: 0,
       });
     }
@@ -346,6 +354,7 @@ impl<'world> WildLife<'world> {
             UNDYED,
             UNDYED,
             [1.0, 1.0, 1.0, FIREFLY_GLOW],
+            UNDYED,
           ],
           pieces: 0,
         }

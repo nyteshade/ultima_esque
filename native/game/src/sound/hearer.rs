@@ -114,7 +114,7 @@ impl Hearer {
     if let Some(room) = self.room {
       return Ok(listen_indoors(&IndoorListener {
         outdoor: false,
-        title: room.kind.name(),
+        title: room.dungeon.unwrap_or_else(|| room.kind.name()),
         speed: self.speed * manifest.tile_size_meters,
         fall: conditions.fall,
         wind: conditions.wind,

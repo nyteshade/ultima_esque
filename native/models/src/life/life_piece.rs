@@ -37,11 +37,21 @@ pub enum LifePiece {
   Spear,
   /// A pack animal's load.
   Pack,
+  /// Hair grown long and tied back.
+  HairTied,
+  /// Hair worn as a plait down the back.
+  HairPlait,
+  /// A receding hairline with a fringe left.
+  HairReceding,
+  /// A coif or kerchief over the hair, under any hat.
+  Coif,
+  /// Hair cut short, close to the head.
+  HairCrop,
 }
 
 impl LifePiece {
   /// Every piece, in the order of their bits.
-  pub const ALL: [Self; 16] = [
+  pub const ALL: [Self; 21] = [
     Self::Always,
     Self::Skirt,
     Self::Hood,
@@ -58,6 +68,11 @@ impl LifePiece {
     Self::Helm,
     Self::Spear,
     Self::Pack,
+    Self::HairTied,
+    Self::HairPlait,
+    Self::HairReceding,
+    Self::Coif,
+    Self::HairCrop,
   ];
 
   /// The piece's number, as a vertex carries it: its place in [`LifePiece::ALL`], 0 for
@@ -69,7 +84,7 @@ impl LifePiece {
       .position(|piece| *piece == self)
       .unwrap_or(0);
 
-    // Sixteen pieces: the place fits a byte.
+    // Twenty-one pieces: the place fits a byte.
     u8::try_from(place).unwrap_or(0)
   }
 

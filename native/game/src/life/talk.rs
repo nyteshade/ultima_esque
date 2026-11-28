@@ -5,6 +5,7 @@ use rules::interiors::Air;
 use rules::interiors::small_talk::small_talk;
 use rules::keys::{Met, spoken_to, working_daylight};
 use rules::place_rule::{person_at, talk_key};
+use world::js_number::hypot;
 use world::{World, WorldSampler};
 
 use super::life_moment::LifeMoment;
@@ -17,6 +18,9 @@ pub struct Hail {
   pub who: f64,
   /// Their post or calling, if they have one.
   pub trade: Option<&'static str>,
+  /// How far they stand from the avatar, in meters: what decides whether E speaks to them
+  /// or goes through the entrance at hand.
+  pub away: f64,
 }
 
 impl Hail {
@@ -55,6 +59,7 @@ pub(super) fn hail_near(
   }
 
   let manifest = &world.manifest;
+  let tile = manifest.tile_size_meters;
   let [x, y, _] = moment.avatar;
   let traveller = road.near(x, y).map(|spot| Met {
     x: spot.x,
@@ -71,14 +76,20 @@ pub(super) fn hail_near(
       })
   };
 
-  if let Some(hailed) = spoken_to(false, flying, false, traveller, bystander) {
+  let met = traveller.or_else(bystander);
+
+  if let Some(hailed) = spoken_to(false, flying, false, met, || None) {
+    let away = met.map_or(f64::INFINITY, |met| {
+      hypot((met.x - x) * tile, (met.y - y) * tile)
+    });
+
     return Some(Hail {
       who: hailed.who,
       trade: Some(hailed.trade),
+      away,
     });
   }
 
-  let tile = manifest.tile_size_meters;
   let people: Vec<(f64, f64)> = talkers.iter().map(|([px, pz], _)| (*px, *pz)).collect();
   let found = person_at(&people, &[], x * tile, y * tile)?;
   let ([px, pz], trade) = talkers.get(found).copied()?;
@@ -86,5 +97,6 @@ pub(super) fn hail_near(
   Some(Hail {
     who: talk_key(px, pz),
     trade,
+    away: hypot(px - x * tile, pz - y * tile),
   })
 }

@@ -9,6 +9,10 @@ use super::solid::Solid;
 use crate::narrow::narrow;
 use crate::render_error::RenderError;
 
+/// The traveller's eyes, as sRGB bytes: a mid brown, as most people of a northern country
+/// have.
+const TRAVELLER_EYES: [u8; 3] = [0x5a, 0x3f, 0x28];
+
 /// A figure ready to upload: plain data, built without a GPU. Each vertex is given in the
 /// frame of the joint it moves with, so posing the figure moves no vertex data, only the
 /// joints.
@@ -41,14 +45,15 @@ impl FigureMesh {
   /// [`RenderError::UnsupportedWorld`] if the person has more corners than 16-bit vertex
   /// numbers reach. It has about ten thousand.
   pub fn traveller() -> Result<Self, RenderError> {
-    let model = LifeKind::Person.model(1.0);
+    let model = LifeKind::Person.model(1.0, 0);
     let Some(near) = model.rungs.first() else {
       return Ok(Self {
         vertices: Vec::new(),
         indices: Vec::new(),
       });
     };
-    // In the order of `models::Dye::SLOTS`: skin, hair, tunic, hose, cloak, the lantern.
+    // In the order of `models::Dye::SLOTS`: skin, hair, tunic, hose, cloak, the lantern,
+    // and the traveller's own eye colour.
     let dyes = [
       Material::Skin,
       Material::Hair,
@@ -57,7 +62,10 @@ impl FigureMesh {
       Material::Cloak,
       Material::LampGlass,
     ]
-    .map(|material| srgb_to_linear(material.color()));
+    .map(|material| srgb_to_linear(material.color()))
+    .into_iter()
+    .chain([srgb_to_linear(TRAVELLER_EYES)])
+    .collect::<Vec<_>>();
 
     Self::of_living(
       &near.mesh,
@@ -73,11 +81,7 @@ impl FigureMesh {
   /// # Errors
   ///
   /// As [`FigureMesh::traveller`].
-  pub fn of_living(
-    mesh: &LifeMesh,
-    dyes: &[[f64; 3]; 6],
-    pieces: u32,
-  ) -> Result<Self, RenderError> {
+  pub fn of_living(mesh: &LifeMesh, dyes: &[[f64; 3]], pieces: u32) -> Result<Self, RenderError> {
     let shown = |piece: u8| piece == 0 || pieces & (1 << (piece - 1)) != 0;
     let mut renumbered: Vec<Option<u16>> = Vec::with_capacity(mesh.vertices.len());
     let mut figure = Self {

@@ -15,9 +15,12 @@ export const HEDGE_THICK = 1.3
 /** How far a hedge's foot is sunk into the ground, in meters, so none floats on a slope. */
 export const HEDGE_SINK = 0.1
 
-/** The lowest a hedge is clipped, in meters, and how much taller the tallest stands. */
-export const HEDGE_LOW = 1.1
-export const HEDGE_GROWTH = 0.5
+/**
+ * The lowest a hedge is clipped, in meters, and how much taller the tallest stands: a
+ * laid and trimmed field hedgerow in northern Europe stands 1.5 to 2.5 m.
+ */
+export const HEDGE_LOW = 1.5
+export const HEDGE_GROWTH = 1.0
 
 /** How bright the lowest hedge's leaf is, and how much brighter each meter of height. */
 export const HEDGE_SHADE = 0.85

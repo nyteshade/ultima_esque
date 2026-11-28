@@ -279,7 +279,7 @@ fn yard_animals(
         turn: [heading, animal.nod, 0.0],
         size: [1.0; 3],
         pose: LivingPose::Bones(Vec::new()),
-        dyes: [[red, green, blue, 0.0]; 6],
+        dyes: [[red, green, blue, 0.0]; 7],
         pieces: 0,
       }
     } else {
@@ -304,6 +304,7 @@ fn yard_animals(
         dyes: [
           [wool[0], wool[1], wool[2], 0.0],
           [face[0], face[1], face[2], 0.0],
+          [1.0; 4],
           [1.0; 4],
           [1.0; 4],
           [1.0; 4],

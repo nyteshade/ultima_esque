@@ -5,10 +5,11 @@
 //! - `life_kind.rs`: [`LifeKind`], every kind there is; `species.rs`: [`Species`].
 //! - `life_model.rs`: [`LifeModel`], a kind at every step of detail with its bones;
 //!   `life_rung.rs`: [`LifeRung`]; `life_mesh.rs`: [`LifeMesh`]; `life_vertex.rs`:
-//!   [`LifeVertex`]; `bone.rs`: [`Bone`].
+//!   [`LifeVertex`]; `bone.rs`: [`Bone`]; `rest_offsets.rs`: [`rest_offsets`].
 //! - `hung.rs`: [`Hung`], what a part hangs on; `dye.rs`: [`Dye`]; `piece.rs`: [`LifePiece`].
 //! - `sculpt.rs`: the forms living things are shaped from.
-//! - `person/`, `quadruped/`, `small/`: the builders.
+//! - `person/`, `quadruped/`, `small/`: the builders. A person's hand is `person`'s
+//!   [`Hand`], built by [`hand`].
 //! - `cog.rs`: [`Cog`], a ship; `camp.rs`: [`Camp`], a camp for the night.
 
 mod bone;
@@ -24,6 +25,7 @@ mod life_rung;
 mod life_vertex;
 mod person;
 mod quadruped;
+mod rest_offsets;
 mod sculpt;
 mod small;
 mod species;
@@ -39,5 +41,11 @@ pub use life_model::LifeModel;
 pub use life_piece::LifePiece;
 pub use life_rung::LifeRung;
 pub use life_vertex::LifeVertex;
+pub use person::{
+  EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, HairStyle, HeadMeasure, SKIN_TONES, SkinTone,
+  eye_colour_of, hair_colour_of, head_of_style, head_only, head_skull, skin_tone_of,
+};
+pub use person::{Hand, HandGrip, HandSize, Handle, hand};
 pub use quadruped::lying_drop;
+pub use rest_offsets::rest_offsets;
 pub use species::Species;

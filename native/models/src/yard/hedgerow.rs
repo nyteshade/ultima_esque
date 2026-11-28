@@ -9,7 +9,8 @@ use crate::model::{Collider, Model};
 use crate::number::{index, nearest, real, whole};
 
 use crate::landmark::kit::{Chance, Kit, THIN_SIDES};
-use crate::landmark::palette::DARK_TIMBER;
+use crate::landmark::palette::{DARK_TIMBER, HEDGE_LEAF, HEDGE_LEAF_DARK, HEDGE_LEAF_PALE};
+use crate::prop::tree::palette::OAK_LEAF;
 
 use super::billow::Billow;
 use super::hedge_growth::HedgeGrowth;
@@ -35,8 +36,10 @@ const STEM_SPREAD: f64 = 0.3;
 /// How much thinner a stem is at its top than at its foot.
 const STEM_TAPER: f64 = 0.5;
 
-/// How far apart the billows the far level sums the hedge into stand, in metres.
-const SUMMED: f64 = 0.8;
+/// How far apart the billows the far level sums the hedge into stand, in metres: one
+/// billow for each metre of hedge, so that the stand-in's top is as uneven as the hedge's
+/// own and covers as much of it seen from above.
+const SUMMED: f64 = 1.0;
 
 /// How many leaves cover each square metre of a billow's outside, up close: each 9 by
 /// 6 cm leaf (a sprig of several) covers 27 cm², and they overlap a little.
@@ -63,15 +66,11 @@ const SHADE: f64 = 0.35;
 /// How much darker the twigs and shade inside the billows are than the leaves.
 const INNER_TONE: f64 = 0.65;
 
-/// The leaves of the hedge's shrubs: hawthorn's fresh green, blackthorn's darker and
-/// bluer leaf, hazel's paler one, and the leaf of a hedgerow tree (field maple, ash).
-/// The hawthorn's is the clipped hedge's new growth.
-const SHRUBS: [[u8; 3]; 4] = [
-  [0x4f, 0x7d, 0x3c],
-  [0x3c, 0x62, 0x37],
-  [0x68, 0x8e, 0x46],
-  [0x5b, 0x8c, 0x3f],
-];
+/// The leaves of the hedge's shrubs: hawthorn's green, blackthorn's darker and bluer
+/// leaf, hazel's paler one, and the leaf of a hedgerow tree (field maple, ash), which is
+/// the broadleaf trees' own leaf. The first is the hedge's base leaf, an eighth darker
+/// than the trees' so that a hedge reads a little darker than the trees round it.
+const SHRUBS: [[u8; 3]; 4] = [HEDGE_LEAF, HEDGE_LEAF_DARK, HEDGE_LEAF_PALE, OAK_LEAF];
 
 /// Which of [`SHRUBS`] a billow of the hedge itself may be: the first three.
 const HEDGE_SHRUBS: usize = 3;
@@ -127,24 +126,76 @@ pub(crate) fn stray(stretch: u8) -> (f64, f64, f64, f64) {
     .unwrap_or(STRAYS[0])
 }
 
-/// The plain name of stretch `stretch` of a field's hedgerow, by what stands out of
-/// it.
-pub(super) fn hedgerow_name(stretch: u8) -> &'static str {
-  match STANDOUTS.get(usize::from(stretch)) {
-    Some(Standout::Gap) => "hedgerow-gap",
-    Some(Standout::Hawthorn) => "hedgerow-hawthorn",
-    Some(Standout::Tree) => "hedgerow-tree",
-    _ => "hedgerow",
-  }
+/// The plain name of stretch `stretch` of a field's hedgerow standing `height` steps of
+/// [`HEIGHT_STEP`] metres tall, by what stands out of it and how tall it is: the model
+/// book keeps one model per name, so the five heights are five models and not one per
+/// stretch.
+///
+/// [`HEIGHT_STEP`]: super::hedge_growth::HEIGHT_STEP
+pub(super) fn hedgerow_name(stretch: u8, height: u8) -> &'static str {
+  let step = usize::from(height).clamp(
+    usize::from(HedgeGrowth::LOWEST),
+    usize::from(HedgeGrowth::HIGHEST),
+  ) - usize::from(HedgeGrowth::LOWEST);
+  let kind = match STANDOUTS.get(usize::from(stretch)) {
+    Some(Standout::Gap) => 1,
+    Some(Standout::Hawthorn) => 2,
+    Some(Standout::Tree) => 3,
+    _ => 0,
+  };
+
+  NAMES
+    .get(step)
+    .and_then(|of_height| of_height.get(kind))
+    .copied()
+    .unwrap_or("hedgerow")
 }
 
+/// The names of a field's hedgerow, by height step (1.5 m first) and then by what stands
+/// out of it: nothing, a gap, a tall hawthorn, a tree.
+const NAMES: [[&str; 4]; HedgeGrowth::HEIGHTS] = [
+  [
+    "hedgerow-1.5",
+    "hedgerow-gap-1.5",
+    "hedgerow-hawthorn-1.5",
+    "hedgerow-tree-1.5",
+  ],
+  [
+    "hedgerow-1.75",
+    "hedgerow-gap-1.75",
+    "hedgerow-hawthorn-1.75",
+    "hedgerow-tree-1.75",
+  ],
+  [
+    "hedgerow-2",
+    "hedgerow-gap-2",
+    "hedgerow-hawthorn-2",
+    "hedgerow-tree-2",
+  ],
+  [
+    "hedgerow-2.25",
+    "hedgerow-gap-2.25",
+    "hedgerow-hawthorn-2.25",
+    "hedgerow-tree-2.25",
+  ],
+  [
+    "hedgerow-2.5",
+    "hedgerow-gap-2.5",
+    "hedgerow-hawthorn-2.5",
+    "hedgerow-tree-2.5",
+  ],
+];
+
 /// Builds stretch `stretch` of a field's hedgerow, `width` metres along x and `depth`
-/// thick along z. It blocks a walker all along, gap and all: a gap is a thin place,
-/// not a way through; the rule's gateways are those.
-pub(super) fn build(width: f64, depth: f64, stretch: u8, detail: Detail) -> Model {
+/// thick along z, standing `height` steps of [`HEIGHT_STEP`] metres tall. It blocks a
+/// walker all along, gap and all: a gap is a thin place, not a way through; the rule's
+/// gateways are those.
+///
+/// [`HEIGHT_STEP`]: super::hedge_growth::HEIGHT_STEP
+pub(super) fn build(width: f64, depth: f64, stretch: u8, height: u8, detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
   let seed = SEED + u32::from(stretch);
-  let height = HedgeGrowth::height_of(stretch);
+  let height = HedgeGrowth::height_of(height);
   let standout = STANDOUTS
     .get(usize::from(stretch))
     .copied()
@@ -172,8 +223,12 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, detail: Detail) -> Mode
 
   billows.extend(crown);
 
+  // Up close the billow is the dark body under the leaves; from far off it is all that
+  // is drawn, so it is painted the leaves' own colour.
+  let tone = if kit.is_close() { INNER_TONE } else { 1.0 };
+
   for billow in &billows {
-    billow.add(&mut kit, &body(billow.shrub));
+    billow.add(&mut kit, &body(billow.shrub, tone));
   }
 
   if kit.is_close() {
@@ -187,14 +242,17 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, detail: Detail) -> Mode
   kit.finish()
 }
 
-/// The paint of the twigs and shade inside a billow of `shrub`.
-fn body(shrub: usize) -> Paint {
+/// The paint of the twigs and shade inside a billow of `shrub`, `tone` times the leaf's
+/// colour. Up close the billow is the dark body under the leaves; from far off it is all
+/// that is drawn, so it is painted the leaves' own colour, which is what a hedge seen
+/// across a field shows.
+fn body(shrub: usize, tone: f64) -> Paint {
   Paint::new(
     SHRUBS.get(shrub).copied().unwrap_or(SHRUBS[0]),
     Surface::Leaf,
   )
   .shaded(SHADE)
-  .toned(INNER_TONE)
+  .toned(tone)
 }
 
 /// The bare stems that show in a gap at `place` metres along.

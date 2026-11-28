@@ -8,7 +8,7 @@ struct LifeInstance {
   pieces: u32,
   spare: vec2<u32>,
   // Linear red, green and blue of each dye slot, and how strongly what glows glows.
-  dyes: array<vec4<f32>, 6>,
+  dyes: array<vec4<f32>, 7>,
 }
 
 // Takes a point given from a bone's pivot to where it stands relative to the camera's

@@ -53,6 +53,8 @@ mod grass_reach;
 #[cfg(test)]
 mod horizon;
 #[cfg(test)]
+mod life_skinning;
+#[cfg(test)]
 mod lighting;
 #[cfg(test)]
 mod meridian;

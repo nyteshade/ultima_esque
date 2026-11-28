@@ -12,8 +12,9 @@ pub(super) const JUNGLE_BARK: [u8; 3] = [0x6a, 0x5a, 0x44];
 /// Bark of an acacia. Same value as `acacia_a`'s bark in index.js.
 pub(super) const ACACIA_BARK: [u8; 3] = [0x6b, 0x5a, 0x48];
 
-/// Leaves of the oak. Same value as `broadleaf_a`'s crown in index.js.
-pub(super) const OAK_LEAF: [u8; 3] = [0x5a, 0x9a, 0x42];
+/// Leaves of the oak. Same value as `broadleaf_a`'s crown in index.js. A field
+/// hedgerow's tree is a broadleaf too, and takes this leaf.
+pub(crate) const OAK_LEAF: [u8; 3] = [0x5a, 0x9a, 0x42];
 
 /// The youngest leaves of the oak, at the ends of its shoots: the mature leaf's green
 /// moved a third of the way to yellow, as new growth is until it hardens.

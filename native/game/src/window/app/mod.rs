@@ -6,8 +6,14 @@
 //! - `mouse.rs`: carrying out what the mouse rule decides: taking the cursor and letting it go.
 
 mod app;
+mod below_steps;
+mod detail;
+mod drawn_below;
 mod events;
 mod frame;
+mod missed;
 mod mouse;
+mod present;
+mod use_key;
 
 pub(in crate::window) use app::App;

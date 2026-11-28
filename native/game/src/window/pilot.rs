@@ -7,6 +7,7 @@ use crate::bench::{BenchFrame, BenchPilot, BenchRecord};
 use crate::game_error::GameError;
 use crate::hud::HudFacts;
 use crate::land::MoverKey;
+use crate::player::Player;
 use crate::sound::Hearer;
 
 /// What moves the avatar and the camera from frame to frame in the window.
@@ -49,6 +50,14 @@ impl Pilot {
     match self {
       Self::Player(player) => player.keep_time(clock),
       Self::Route { pilot, .. } => pilot.keep_time(clock),
+    }
+  }
+
+  /// The player at the controls, if this is a player and not a route.
+  pub(super) fn player_mut(&mut self) -> Option<&mut Player> {
+    match self {
+      Self::Player(player) => Some(player.player_mut()),
+      Self::Route { .. } => None,
     }
   }
 

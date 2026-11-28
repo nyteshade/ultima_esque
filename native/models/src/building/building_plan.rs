@@ -149,8 +149,9 @@ impl BuildingPlan {
 
   /// The frame an opening's door or window is built in: its origin at the middle of the
   /// opening's foot, x along the wall (to the right, seen from outside), y up, z out of
-  /// the building. For an outside wall the origin lies on the wall's middle plane; for a
-  /// round tower, on the chord across the inside face, where a flat door meets both
+  /// the building. For an outside wall the origin lies on the wall's middle plane, or
+  /// for an outside door near the outside face (see [`BuildingPlan::frame_shift`]); for
+  /// a round tower, on the chord across the inside face, where a flat door meets both
   /// jambs. For a partition, "out" is south or east. `None` if the opening names a
   /// partition the plan does not have, or a kind of wall the outline does not have.
   #[must_use]
@@ -158,8 +159,9 @@ impl BuildingPlan {
     let foot = self.floor_level(opening.storey) + opening.sill;
     let (out, origin) = match (opening.wall, self.footprint) {
       (WallRef::Outer(side), Footprint::Rect { width, depth }) => {
-        let reach =
-          if side.runs_along_x() { depth } else { width } / 2.0 - self.wall_thickness / 2.0;
+        let reach = if side.runs_along_x() { depth } else { width } / 2.0
+          - self.wall_thickness / 2.0
+          + self.frame_shift(opening);
         let middle = side.outward() * reach;
         let along = if side.runs_along_x() {
           Vec3::X

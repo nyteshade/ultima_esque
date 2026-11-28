@@ -34,12 +34,13 @@ pub(crate) fn person_bones() -> Vec<Bone> {
 
 /// A person at one level of detail, every piece included (see `LifePiece`): standing on
 /// y = 0, facing +z, 1.83 m to the crown at the ordinary build. A renderer shows the
-/// pieces each one has and dyes the parts in their colours.
+/// pieces each one has and dyes the parts in their colours. `number` tells one person
+/// from the next: it picks the head's proportions, its hair and its eye colour.
 #[must_use]
-pub(crate) fn person(detail: Detail) -> LifeMesh {
+pub(crate) fn person(detail: Detail, number: u64, woman: bool) -> LifeMesh {
   let mut mesh = LifeMesh::new();
 
-  add_head(&mut mesh, &detail);
+  add_head(&mut mesh, &detail, number, woman);
   add_trunk(&mut mesh, &detail);
   add_limbs(&mut mesh, &detail);
   add_wear(&mut mesh, &detail);

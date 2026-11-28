@@ -12,5 +12,5 @@ pub(super) struct LifeInstance {
   /// Unused: keeps the dyes on a 16-byte boundary, as WGSL lays a `vec4` out.
   pub(super) spare: [u32; 2],
   /// Each dye: linear red, green, blue and glow, in the order of `Dye::SLOTS`.
-  pub(super) dyes: [[f32; 4]; 6],
+  pub(super) dyes: [[f32; 4]; 7],
 }

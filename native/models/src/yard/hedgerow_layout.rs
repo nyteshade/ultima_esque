@@ -1,7 +1,7 @@
 //! Where the billows of a stretch of hedgerow stand: a low body along it, the uneven
 //! top over it, let down where a gap has opened; and fewer, longer ones for far off.
 
-use rules::hedge_runs::{HEDGE_GROWTH, HEDGE_LOW, HEDGE_THICK};
+use rules::hedge_runs::HEDGE_THICK;
 
 use crate::math::Vec3;
 use crate::number::{index, nearest, real, whole};
@@ -9,6 +9,7 @@ use crate::number::{index, nearest, real, whole};
 use crate::landmark::kit::Chance;
 
 use super::billow::Billow;
+use super::hedge_growth::HedgeGrowth;
 
 /// How far apart the low billows of the hedge's body stand, in metres: one laid
 /// pleacher's spread.
@@ -76,6 +77,16 @@ const GAP_TUFT: (f64, f64) = (0.5, 0.3);
 /// the spacing between them: each overlaps its neighbours, as the hedge is one mass.
 const SUMMED_LONG: f64 = 0.85;
 
+/// How far a summed billow's top sits from the mean of the tops it stands for toward the
+/// highest of them, as a share: a little over halfway, so that it neither covers the gaps
+/// they leave nor falls short of the hedge's own outline.
+const SUMMED_TOP: f64 = 0.55;
+
+/// How far a summed billow reaches up from its middle, as a share of its top: a little
+/// more than a billow of the hedge itself, so that the stand-in's top is as broad and as
+/// bright seen from above as the crowd of billows it stands for.
+const SUMMED_UP: f64 = 0.55;
+
 /// How much thicker a summed billow is than the billows it stands for reach: an
 /// ellipse's cross-section is under four fifths of the box round it, and the crowd of
 /// billows up close fills more of theirs.
@@ -93,8 +104,10 @@ pub(super) fn hedge_billows(
   shrubs: usize,
   chance: &mut Chance,
 ) -> Vec<Billow> {
-  // Every stretch is this high at its ends, where it meets the next.
-  let joint = HEDGE_LOW + HEDGE_GROWTH / 2.0;
+  // Every stretch is this high at its ends, where it meets the next: the middle of the
+  // rule's range, so that stretches of different heights still meet, but never above the
+  // stretch's own height, which would make a low hedge stand taller than the rule says.
+  let joint = HedgeGrowth::height_of(HedgeGrowth::steps_at(0.5)).min(height);
   let eased = |x: f64, top: f64| {
     let share = ((width / 2.0 - x.abs()) / EASE).clamp(0.0, 1.0);
 
@@ -162,7 +175,7 @@ pub(super) fn hedge_billows(
 /// each as long as its span, reaching the highest top and the farthest sides within
 /// it, the first and the last as far as the billows they stand for. A hedge seen across a field is its outline, and its outline is its top.
 pub(super) fn summed_billows(billows: &[Billow], depth: f64, spacing: f64) -> Vec<Billow> {
-  summed_billows_up(billows, depth, spacing, UP.0, SUMMED_LONG)
+  summed_billows_up(billows, depth, spacing, SUMMED_UP, SUMMED_LONG)
 }
 
 /// The hedge's billows summed as [`summed_billows`] does, each reaching `up_share` times
@@ -195,14 +208,16 @@ pub(super) fn summed_billows_up(
       let within = billows
         .iter()
         .filter(|billow| (billow.middle.x - x).abs() <= step / 2.0 + billow.reach.x / 2.0);
-      // Halfway between the highest top and the mean: one billow stands for several,
-      // and as high as the highest it would cover what they leave open between them.
+      // Between the highest top and the mean: one billow stands for several, and as
+      // high as the highest it would cover what they leave open between them.
       let tops: Vec<f64> = within.clone().map(Billow::top).collect();
       let highest = tops.iter().copied().fold(GAP_TUFT.0, f64::max);
       let top = if tops.is_empty() {
         highest
       } else {
-        f64::midpoint(highest, tops.iter().sum::<f64>() / real(tops.len()))
+        let mean = tops.iter().sum::<f64>() / real(tops.len());
+
+        mean + (highest - mean) * SUMMED_TOP
       };
       let north = within
         .clone()

@@ -5,7 +5,7 @@ use super::yard_item::YardItem;
 
 impl YardItem {
   /// One of each at a usual size, for lists and sweeps.
-  pub const SAMPLES: [Self; 63] = [
+  pub const SAMPLES: [Self; 64] = [
     Self::Well,
     Self::Fountain,
     Self::Stall {
@@ -19,27 +19,47 @@ impl YardItem {
       depth: 1.2,
       growth: HedgeGrowth::Clipped,
     },
-    // A field's hedgerow, one tile long, as the rule lays it: plain, with a gap, with a
-    // tall hawthorn and with a tree.
+    // A field's hedgerow, one tile long, as the rule lays it: one at each of the five
+    // heights it is built at, plain, with a gap, with a tall hawthorn and with a tree.
     Self::Hedge {
       width: 10.0,
       depth: 1.3,
-      growth: HedgeGrowth::Grown { stretch: 0 },
+      growth: HedgeGrowth::Grown {
+        stretch: 0,
+        height: 6,
+      },
     },
     Self::Hedge {
       width: 10.0,
       depth: 1.3,
-      growth: HedgeGrowth::Grown { stretch: 2 },
+      growth: HedgeGrowth::Grown {
+        stretch: 2,
+        height: 7,
+      },
     },
     Self::Hedge {
       width: 10.0,
       depth: 1.3,
-      growth: HedgeGrowth::Grown { stretch: 6 },
+      growth: HedgeGrowth::Grown {
+        stretch: 6,
+        height: 8,
+      },
     },
     Self::Hedge {
       width: 10.0,
       depth: 1.3,
-      growth: HedgeGrowth::Grown { stretch: 4 },
+      growth: HedgeGrowth::Grown {
+        stretch: 4,
+        height: 9,
+      },
+    },
+    Self::Hedge {
+      width: 10.0,
+      depth: 1.3,
+      growth: HedgeGrowth::Grown {
+        stretch: 0,
+        height: 10,
+      },
     },
     Self::Paving {
       width: 9.0,

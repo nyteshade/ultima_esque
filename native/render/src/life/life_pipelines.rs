@@ -2,7 +2,7 @@
 
 use models::Dye;
 
-use super::life_gpu_vertex::{LifeGpuVertex, TAG_BITS};
+use super::life_gpu_vertex::{LifeGpuVertex, TAG_BITS, WEIGHT_ONE};
 use crate::gpu::Gpu;
 use crate::scene::{
   DepthBuffer, FRAME_WGSL, FrameUniform, GLOSSY_WGSL, HdrTarget, LIT_WGSL, gloss_constants,
@@ -29,6 +29,7 @@ fn constants() -> Vec<WgslConstant> {
   vec![
     WgslConstant::U32("TAG_BITS", TAG_BITS),
     WgslConstant::U32("TAG_MASK", (1 << TAG_BITS) - 1),
+    WgslConstant::F32("WEIGHT_ONE", WEIGHT_ONE),
     // The accent is the last of the six slots, numbered from 1 on a vertex.
     WgslConstant::U32("ACCENT_SLOT", u32::from(Dye::Accent.number()) - 1),
   ]

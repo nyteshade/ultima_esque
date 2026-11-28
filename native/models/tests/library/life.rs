@@ -15,7 +15,7 @@ const MOST_HORIZON_TRIANGLES: usize = 1_500;
 #[test]
 fn every_kind_has_seven_rungs_each_no_finer_than_the_one_before() {
   for kind in LifeKind::ALL {
-    let model = kind.model(1.0);
+    let model = kind.model(1.0, 0);
     let from: Vec<f64> = model.rungs.iter().map(|rung| rung.from_metres).collect();
     let counts = model.triangle_counts();
 
@@ -45,7 +45,7 @@ fn every_kind_has_seven_rungs_each_no_finer_than_the_one_before() {
 #[test]
 fn every_corner_hangs_on_a_bone_the_kind_has_and_every_bone_after_its_parent() {
   for kind in LifeKind::ALL {
-    let model = kind.model(1.0);
+    let model = kind.model(1.0, 0);
 
     for (at, bone) in model.bones.iter().enumerate() {
       if let Some(parent) = bone.parent {
@@ -86,7 +86,7 @@ fn every_corner_hangs_on_a_bone_the_kind_has_and_every_bone_after_its_parent() {
 fn a_person_reaches_no_further_from_a_bone_than_a_rod_held_out() {
   // A rod reaches 3 m ahead of the hand it is held in; nothing else of a person goes so
   // far from its bone. Measured: under 3.2 m.
-  let reach = LifeKind::Person.model(1.0).reach();
+  let reach = LifeKind::Person.model(1.0, 0).reach();
 
   assert!(reach > 1.0 && reach < 3.2, "a person reaches {reach} m");
 }

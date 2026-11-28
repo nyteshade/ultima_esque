@@ -10,6 +10,7 @@ use rules::water_surface::Sea;
 use rules::{CameraRig, CameraView, Look, ZOOM_MIDDLE_TILES};
 use world::{World, WorldSampler};
 
+use super::below::Below;
 use super::indoor_camera::IndoorCamera;
 use super::obstacles::Obstacles;
 use super::swimmer_marks::SwimmerMarks;
@@ -44,15 +45,15 @@ pub struct Player {
   /// What stands in the way in it: its ground, and the solid things on its land.
   pub(super) obstacles: Obstacles,
   /// Where the avatar is and what it is doing.
-  avatar: AvatarState,
+  pub(super) avatar: AvatarState,
   /// What the figure carries from frame to frame.
-  gait: Gait,
+  pub(super) gait: Gait,
   /// The figure's pose this frame.
-  pose: FigurePose,
+  pub(super) pose: FigurePose,
   /// The camera that follows.
-  rig: CameraRig,
+  pub(super) rig: CameraRig,
   /// Where the camera is and what it looks at this frame.
-  view: CameraView,
+  pub(super) view: CameraView,
   /// What keeps the camera inside the room the avatar is in.
   indoor: IndoorCamera,
   /// The rings and the bubbles the avatar has left in the water.
@@ -60,9 +61,11 @@ pub struct Player {
   /// Its dealings with the gates at the waystones (`gate_passage.rs`).
   pub(super) gates: GateWalk,
   /// How long the frames so far add up to, in seconds: the water's clock.
-  seconds: f64,
+  pub(super) seconds: f64,
   /// How far the tide stands above mean sea level, in meters.
-  tide_meters: f64,
+  pub(super) tide_meters: f64,
+  /// The dungeon level the avatar is down in, if it is down in one.
+  pub(super) below: Option<Below>,
 }
 
 impl Player {
@@ -145,6 +148,7 @@ impl Player {
       gates: GateWalk::new(&world, DayClock::START),
       seconds: 0.0,
       tide_meters,
+      below: None,
       world,
       obstacles,
       avatar,
@@ -156,6 +160,15 @@ impl Player {
 
   /// The point the camera follows, in meters: the avatar's eyes.
   fn eyes(&self) -> [f64; 3] {
+    if let Some(below) = &self.below {
+      return below.eyes();
+    }
+
+    self.eyes_outside()
+  }
+
+  /// The avatar's eyes out in the world, in meters east, up and south.
+  pub(super) fn eyes_outside(&self) -> [f64; 3] {
     let tile = self.world.manifest.tile_size_meters;
 
     [
@@ -180,7 +193,7 @@ impl Player {
 
   /// The sea as the frame after `dt` more seconds is drawn with it: the avatar is moved
   /// through the sea of the moment it will be seen in.
-  fn sea_after(&self, dt: f64) -> Sea {
+  pub(super) fn sea_after(&self, dt: f64) -> Sea {
     Sea::of(&self.world.manifest, self.seconds + dt, self.tide_meters)
   }
 
@@ -196,6 +209,10 @@ impl Player {
   /// when the avatar has left the numbers (see `rules::avatar::step`), or
   /// [`GameError::Render`] when what stands near it cannot be worked out.
   pub fn step(&mut self, dt: f64, input: &AvatarInput, look: &Look) -> Result<(), GameError> {
+    if self.below.is_some() {
+      return self.step_below(dt, input, look);
+    }
+
     self.obstacles.tend_doors(dt, &self.avatar)?;
 
     let sampler = WorldSampler::new(&self.world)?;
@@ -267,6 +284,12 @@ impl Player {
   ///
   /// [`GameError::World`] when the world's grids are not square.
   pub fn orbit_camera(&mut self, turn: f64) -> Result<(), GameError> {
+    if self.below.is_some() {
+      self.orbit_below(turn);
+
+      return Ok(());
+    }
+
     let sampler = WorldSampler::new(&self.world)?;
     let look = Look {
       // Clockwise seen from above is the way the rig's own angle falls.
@@ -292,42 +315,6 @@ impl Player {
   /// Starts flying.
   pub fn take_off(&mut self) {
     self.avatar.take_off();
-  }
-
-  /// Returns to the ground, if the ground below can be stood on and nothing solid stands
-  /// there. Over ground that cannot be stood on the avatar flies on and says so; over a
-  /// trunk or a roof it flies on and says nothing, since only `rules::avatar` can put up
-  /// its notice (it would need `AvatarState::refuse_landing`, public).
-  ///
-  /// # Errors
-  ///
-  /// [`GameError::World`] when the world's grids are not square, or
-  /// [`GameError::Render`] when what stands below cannot be worked out.
-  pub fn land(&mut self) -> Result<(), GameError> {
-    let sampler = WorldSampler::new(&self.world)?;
-    let sea = self.sea_after(0.0);
-    let ground = self
-      .obstacles
-      .ground()
-      .ground_at(&sampler, &sea, self.avatar.x, self.avatar.y)
-      * self.world.manifest.tile_size_meters;
-
-    if self
-      .obstacles
-      .solid_at(self.avatar.x, self.avatar.y, ground)?
-      .is_some()
-    {
-      return Ok(());
-    }
-
-    self.avatar.land(&AvatarWorld {
-      manifest: &self.world.manifest,
-      sampler: &sampler,
-      collision: self.obstacles.ground(),
-      sea,
-    });
-
-    Ok(())
   }
 
   /// Tells the camera the picture's shape: `aspect` is its width over its height.
@@ -366,7 +353,9 @@ impl Player {
       y_tiles: self.avatar.y,
       altitude_meters: self.avatar.altitude,
       distance_meters: self.rig.distance(),
-      indoors: self.indoor.inside(),
+      // Down in a dungeon the avatar is under a roof of rock: no rain falls there and the
+      // sky is out of sight, as in a room.
+      indoors: self.indoor.inside() || self.below.is_some(),
     }
   }
 
@@ -387,12 +376,13 @@ impl Player {
   #[must_use]
   pub fn figure(&self) -> Option<FigurePlacement> {
     let tile = self.world.manifest.tile_size_meters;
+    let (east, height, south, heading) = self.standing_at(tile);
 
     (!self.rig.first_person() && !self.indoor.crowded()).then_some(FigurePlacement {
-      east_meters: self.avatar.x * tile,
-      height_meters: self.avatar.altitude,
-      south_meters: self.avatar.y * tile,
-      heading: self.avatar.heading,
+      east_meters: east,
+      height_meters: height,
+      south_meters: south,
+      heading,
       pose: self.pose,
     })
   }

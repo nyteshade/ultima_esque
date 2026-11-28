@@ -24,6 +24,12 @@ pub const DOOR_UNDERCUT: f64 = 0.006;
 /// How thick a ledged plank door is, in metres: inch-and-three-quarter boards.
 pub const DOOR_THICKNESS: f64 = 0.045;
 
+/// How far the outside face of an outside door's frame stands in from the outside face
+/// of the wall, in metres: a hand's breadth. A door in a thick wall is hung near the
+/// outside face, so the wall shows outside as a shallow step and inside as a deep
+/// splayed reveal, as the doors of real stone and framed houses do.
+pub const DOOR_SETBACK: f64 = 0.1;
+
 /// Thickness of a ledge or a brace, in metres: an inch board on the inside of the door.
 pub(super) const DOOR_LEDGE: f64 = 0.025;
 
@@ -57,9 +63,11 @@ impl DoorSize {
     leaves: 1,
   };
 
-  /// A door inside a house, between rooms: 0.8 m by 1.95 m.
+  /// A door inside a house, between rooms: 0.86 m by 1.95 m. A real inner door of the
+  /// period was 0.75 to 0.85 m wide; this one is a little wider than the narrowest,
+  /// because the avatar is 0.84 m across and must pass between the frame's stops.
   pub const INNER: Self = Self {
-    leaf_width: 0.8,
+    leaf_width: 0.86,
     leaf_height: 1.95,
     leaves: 1,
   };

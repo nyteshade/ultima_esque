@@ -6,6 +6,7 @@ use crate::math::Vec3;
 use super::bone::Bone;
 use super::life_mesh::LifeMesh;
 use super::life_rung::LifeRung;
+use super::rest_offsets::rest_offsets;
 
 /// A living thing: its bones and its mesh at seven steps of detail, each twice as coarse
 /// as the one before and meant for twice the distance (from 0, 15, 30, 60, 120, 240 and
@@ -24,7 +25,7 @@ impl LifeModel {
   /// from its bones.
   #[must_use]
   pub fn build(quality: f64, bones: Vec<Bone>, build: impl Fn(Detail) -> LifeMesh) -> Self {
-    let rest = rest_of(&bones);
+    let rest = rest_offsets(&bones);
     let mut rungs = Vec::with_capacity(Lod::ALL.len() * 2 - 1);
 
     for lod in Lod::ALL {
@@ -50,7 +51,7 @@ impl LifeModel {
   /// Where each bone's pivot is in the thing's own space at rest, in the bones' order.
   #[must_use]
   pub fn rest(&self) -> Vec<Vec3> {
-    rest_of(&self.bones)
+    rest_offsets(&self.bones)
   }
 
   /// How many triangles each rung has, nearest first.
@@ -72,22 +73,4 @@ impl LifeModel {
       .map(|rung| rung.mesh.reach())
       .fold(0.0, f64::max)
   }
-}
-
-/// Where each of `bones` has its pivot at rest, in the thing's own space: its own pivot
-/// added to that of the bone it hangs from. A bone said to hang from one listed after it
-/// is taken to hang from the body.
-fn rest_of(bones: &[Bone]) -> Vec<Vec3> {
-  let mut rest: Vec<Vec3> = Vec::with_capacity(bones.len());
-
-  for bone in bones {
-    let from = bone
-      .parent
-      .and_then(|parent| rest.get(parent).copied())
-      .unwrap_or(Vec3::ZERO);
-
-    rest.push(from + bone.pivot);
-  }
-
-  rest
 }

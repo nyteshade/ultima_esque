@@ -8,7 +8,7 @@ use render::{Camera, Lamp, LitRoom, LooseThing, ModelId};
 use rules::color::srgb_to_linear;
 use rules::interiors::climate::climate_around;
 use rules::interiors::dungeon::{CELL, GRID, WALL_HEIGHT};
-use rules::interiors::{PlaceKey, entry_for};
+use rules::interiors::{DungeonStyle, PlaceKey, entry_for};
 use world::{World, WorldSampler};
 
 use super::dungeon_life::DungeonLife;
@@ -53,7 +53,12 @@ const ROCK: f64 = CELL;
 
 /// What a look round a dungeon level holds: the level and its vermin, its model, the eye,
 /// its torches and the room its light all round is.
+#[derive(Debug, Clone)]
 pub struct DungeonView {
+  /// What the level is made of.
+  pub style: DungeonStyle,
+  /// What the readout calls the level ("cavern, level 1").
+  pub title: String,
   /// The level and its vermin.
   pub life: DungeonLife,
   /// The level's model, by the number the land's book gives it.
@@ -112,6 +117,10 @@ pub fn below_landmark(
   let ground = sampler.height_at(landmark.x, landmark.y) * tile;
   let origin = [landmark.x * tile, ground - UNDERGROUND, landmark.y * tile];
   let life = DungeonLife::new(style, seed, level, origin);
+  let style_name = match style {
+    DungeonStyle::Cave => "cavern",
+    DungeonStyle::Crypt => "crypt",
+  };
   let level_model = life.level().clone();
   let model = land.book().extra(
     &format!("dungeon/{}/{seed}/{level}", style.id()),
@@ -146,6 +155,8 @@ pub fn below_landmark(
   let half = f64::from(GRID) * CELL / 2.0;
 
   Ok(Some(DungeonView {
+    style,
+    title: format!("{}, level {level}", style_name),
     life,
     model,
     camera: Camera::looking_at(eye, toward),

@@ -10,6 +10,10 @@ impl Player {
   /// A roof is overhead, and a hearth is heard where the building's plan has one.
   #[must_use]
   pub fn heard_room(&self) -> Option<HeardRoom> {
+    if let Some(below) = &self.below {
+      return Some(HeardRoom::below(below.style()));
+    }
+
     let tile = self.world.manifest.tile_size_meters;
     let avatar = self.avatar();
     let (east, south) = (avatar.x * tile, avatar.y * tile);

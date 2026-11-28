@@ -35,7 +35,7 @@ pub struct Living {
   pub pose: LivingPose,
   /// The colour of each dye slot, in the order of `models::Dye::SLOTS`: linear red,
   /// green and blue, and how strongly what glows on it glows (only the accent's counts).
-  pub dyes: [[f64; 4]; 6],
+  pub dyes: [[f64; 4]; 7],
   /// Which of its kind's pieces it has: `models::LifePiece::mask`.
   pub pieces: u32,
 }

@@ -8,6 +8,8 @@
 //! `allow-unwrap-in-tests` and its siblings cover the helpers the tests call.
 
 #[cfg(test)]
+mod below;
+#[cfg(test)]
 mod bench_record;
 #[cfg(test)]
 mod bench_route;
@@ -73,5 +75,7 @@ mod starting_camera;
 mod swimmer;
 #[cfg(test)]
 mod walked_route;
+#[cfg(test)]
+mod water_marks;
 #[cfg(test)]
 mod weather;

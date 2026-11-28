@@ -5,7 +5,7 @@ mod ground;
 mod prop;
 mod prop_size;
 mod species;
-mod tree;
+pub(crate) mod tree;
 
 pub use prop::{PROP_VARIANTS, Prop};
 pub use prop_size::PropSize;

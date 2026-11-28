@@ -52,7 +52,7 @@ pub(super) fn yard_box(item: &YardItem) -> GroundBox {
     YardItem::Hedge {
       width,
       depth,
-      growth: HedgeGrowth::Grown { stretch },
+      growth: HedgeGrowth::Grown { stretch, .. },
     } => {
       let (west, east, north, south) = stray(stretch);
 

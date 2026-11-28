@@ -107,7 +107,7 @@ pub(in super::super) fn inn(style: &BuildingStyle) -> BuildingPlan {
       WallRef::Partition(service),
       0,
       z,
-      DoorSize::HOUSE,
+      DoorSize::INNER,
     ));
   }
 
@@ -115,7 +115,7 @@ pub(in super::super) fn inn(style: &BuildingStyle) -> BuildingPlan {
     WallRef::Partition(cross),
     0,
     east - 1.0,
-    DoorSize::HOUSE,
+    DoorSize::INNER,
   ));
   plan.stairs.push(side_stair(&plan, 0));
   plan.stairs.push(side_stair(&plan, 1));
@@ -203,7 +203,7 @@ fn chambers(plan: &mut BuildingPlan) {
         WallRef::Partition(passage),
         1,
         from + span / 2.0 - DOOR_ASIDE,
-        DoorSize::HOUSE,
+        DoorSize::INNER,
       ));
       // Every chamber has its own window, in the middle of its outside wall.
       plan.try_opening(Opening::window(

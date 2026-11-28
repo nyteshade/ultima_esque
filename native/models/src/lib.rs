@@ -46,14 +46,14 @@ mod yard;
 pub use building::{
   Axis, BuildingKind, BuildingPlan, BuildingStyle, CHIMNEY_ABOVE_RIDGE, CHIMNEY_IN_ROOM,
   CHIMNEY_SIDE, Chimney, Climb, ClimbKind, DOOR_APPROACH, DOOR_CLEARANCE, DOOR_FRAME,
-  DOOR_HINGE_BEHIND, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD, DOOR_UNDERCUT,
-  DoorSize, ENTRY_INSET, FLOOR_RISE, FLOOR_THICKNESS, FLUE_SIDE, FOOTING_DEPTH, Fill, Footprint,
-  LADDER_GOING, LADDER_RISE, LANDING, LEAST_HEADROOM, LEAST_PIER, LEAST_REACH, LINTEL_DEPTH,
-  LeafBox, Materials, NEWEL_RADIUS, OFFSET_COURSE, Opening, PARTITION_THICKNESS, Partition, Placed,
-  PlanFault, RidgeAxis, Roof, RoofForm, Room, RoomUse, SLIT_HEIGHT, SLIT_WIDTH, SPIRE_PITCH,
-  STAIR_HEADROOM, STAIR_WIDTH, STEP_GOING, STEP_RISE, SpiralFlight, Stair, Stairwell, StandingRoom,
-  THATCH_PITCH, TILE_PITCH, WALKER_HEIGHT, WALKER_KNEE, WALKER_RADIUS, WINDOW_HEIGHT, WINDOW_SILL,
-  WINDOW_WIDTH, Walk, WallBuild, WallRef, WallSide, WindowFill, house_way,
+  DOOR_HINGE_BEHIND, DOOR_SETBACK, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS, DOOR_THRESHOLD,
+  DOOR_UNDERCUT, DoorSize, ENTRY_INSET, FLOOR_RISE, FLOOR_THICKNESS, FLUE_SIDE, FOOTING_DEPTH,
+  Fill, Footprint, LADDER_GOING, LADDER_RISE, LANDING, LEAST_HEADROOM, LEAST_PIER, LEAST_REACH,
+  LINTEL_DEPTH, LeafBox, Materials, NEWEL_RADIUS, OFFSET_COURSE, Opening, PARTITION_THICKNESS,
+  Partition, Placed, PlanFault, RidgeAxis, Roof, RoofForm, Room, RoomUse, SLIT_HEIGHT, SLIT_WIDTH,
+  SPIRE_PITCH, STAIR_HEADROOM, STAIR_WIDTH, STEP_GOING, STEP_RISE, SpiralFlight, Stair, Stairwell,
+  StandingRoom, THATCH_PITCH, TILE_PITCH, WALKER_HEIGHT, WALKER_KNEE, WALKER_RADIUS, WINDOW_HEIGHT,
+  WINDOW_SILL, WINDOW_WIDTH, Walk, WallBuild, WallRef, WallSide, WindowFill, house_way,
 };
 pub use catalog::{CatalogEntry, catalog, model_names, named_ladder, named_lods, named_model};
 pub use detail::{
@@ -64,8 +64,10 @@ pub use export::{ply_bytes, write_ply};
 pub use furniture::{Extent, Piece, Standing};
 pub use landmark::{MILL_SAIL_LENGTH, Monument};
 pub use life::{
-  Bone, Camp, Cog, Dye, Hung, LifeKind, LifeMesh, LifeModel, LifePiece, LifeRung, LifeVertex,
-  Species, lying_drop,
+  Bone, Camp, Cog, Dye, EYE_COLOURS, EyeColour, HAIR_COLOURS, HairColour, HairStyle, Hand,
+  HandGrip, HandSize, Handle, HeadMeasure, Hung, LifeKind, LifeMesh, LifeModel, LifePiece,
+  LifeRung, LifeVertex, SKIN_TONES, SkinTone, Species, eye_colour_of, hair_colour_of, hand,
+  head_of_style, head_only, head_skull, lying_drop, rest_offsets, skin_tone_of,
 };
 pub use math::{Frame, Vec3};
 pub use mesh::{Bounds, Mesh, MeshFault, Paint, Shading, Surface, Vertex, Wind};

@@ -1,10 +1,10 @@
 //! Everything alive in the world, stepped once a frame by every way of drawing one.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use render::{Gpu, Lamp, Living, LooseThing, Scene};
+use rules::ShownRing;
 use rules::keys::Speech;
 use world::rng::Mulberry32;
 use world::wrap::nearest_wrapped_delta;
@@ -19,6 +19,7 @@ use super::road_life::RoadLife;
 use super::sea_life::{SeaLife, turned_yxz};
 use super::talk::{Hail, hail_near};
 use super::town_life::TownLife;
+use super::water_marks::WaterMarks;
 use super::wild_life::WildLife;
 use super::working_life::WorkingLife;
 use crate::game_error::GameError;
@@ -43,7 +44,7 @@ fn since(since: Instant) -> f64 {
 /// living things, rigid things and lights handed to the scene.
 pub struct LifeRun<'world> {
   /// The world, as the rules read it.
-  world: &'world World,
+  pub(super) world: &'world World,
   /// The world's grids.
   sampler: &'world WorldSampler<'world>,
   /// What stands on the land, where settlements and buildings are; `None` on bare ground.
@@ -66,14 +67,16 @@ pub struct LifeRun<'world> {
   towns: TownLife,
   /// The households.
   homes: Households,
+  /// The rings fish, rain and ships leave on the water.
+  water: WaterMarks,
   /// The ship's and the camp's models, and whether the scene has been handed them.
   models: Option<(LifeModels, bool)>,
   /// This frame's living things.
-  living: Vec<Living>,
+  pub(super) living: Vec<Living>,
   /// This frame's rigid things: ships and camps.
-  loose: Vec<LooseThing>,
+  pub(super) loose: Vec<LooseThing>,
   /// This frame's lights: the campfires'.
-  lamps: Vec<Lamp>,
+  pub(super) lamps: Vec<Lamp>,
   /// Who can be spoken to in the settlements this frame, where they are in metres, and
   /// their post.
   talkers: Vec<([f64; 2], Option<&'static str>)>,
@@ -109,6 +112,7 @@ impl<'world> LifeRun<'world> {
       work: WorkingLife::new(),
       towns: TownLife::new(),
       homes: Households::new(),
+      water: WaterMarks::new(),
       models,
       living: Vec::new(),
       loose: Vec::new(),
@@ -201,6 +205,12 @@ impl<'world> LifeRun<'world> {
     times.sea = since(began);
     began = Instant::now();
 
+    self
+      .water
+      .step(moment, manifest, self.sampler, self.sea.wakes());
+    times.water = since(began);
+    began = Instant::now();
+
     self.gaits.end_frame();
     times.gaits = since(began);
     self.times = times;
@@ -265,6 +275,12 @@ impl<'world> LifeRun<'world> {
     &self.loose
   }
 
+  /// The rings fish, rain and ships have left on the water, as they now show.
+  #[must_use]
+  pub fn water_rings(&self) -> &[ShownRing] {
+    self.water.rings()
+  }
+
   /// This frame's lights: `rooms`, the room lights of the land, with the campfires'
   /// among them, the nearest to the camera first.
   #[must_use]
@@ -320,69 +336,6 @@ impl<'world> LifeRun<'world> {
     self
       .hail(moment, flying)
       .map_or_else(String::new, |_| PROMPT.to_owned())
-  }
-
-  /// What this frame holds, for a screenshot's report: how many of each kind of living
-  /// thing, and where the nearest of each is from `from` (metres east, up and south), in
-  /// tiles.
-  #[must_use]
-  pub fn describe(&self, from: [f64; 3]) -> String {
-    let tile = self.world.manifest.tile_size_meters;
-    let mut kinds: BTreeMap<&'static str, (u32, f64, [f64; 2])> = BTreeMap::new();
-
-    for thing in &self.living {
-      let away = (thing.at[0] - from[0]).hypot(thing.at[2] - from[2]);
-      let entry = kinds
-        .entry(thing.kind.name())
-        .or_insert((0, f64::INFINITY, [0.0; 2]));
-
-      entry.0 += 1;
-
-      if away < entry.1 {
-        entry.1 = away;
-        entry.2 = [thing.at[0] / tile, thing.at[2] / tile];
-      }
-    }
-
-    let kinds: Vec<String> = kinds
-      .iter()
-      .map(|(name, (count, away, [x, y]))| {
-        format!("{count} {name} (nearest {away:.0} m off, at {x:.1},{y:.1})")
-      })
-      .collect();
-
-    let fire = self
-      .lamps
-      .iter()
-      .min_by(|a, b| {
-        let away = |lamp: &Lamp| (lamp.at[0] - from[0]).hypot(lamp.at[2] - from[2]);
-
-        away(a).total_cmp(&away(b))
-      })
-      .map_or_else(String::new, |lamp| {
-        format!(
-          ", the nearest at {:.1},{:.1}",
-          lamp.at[0] / tile,
-          lamp.at[2] / tile
-        )
-      });
-
-    format!(
-      "life: {}; {} ships and camps; {} campfires{fire}",
-      if kinds.is_empty() {
-        "nothing alive in sight".to_owned()
-      } else {
-        kinds.join(", ")
-      },
-      self.loose.len(),
-      self.lamps.len()
-    )
-  }
-
-  /// How many living things this frame holds, for a bench's report.
-  #[must_use]
-  pub fn count(&self) -> u32 {
-    u32::try_from(self.living.len()).unwrap_or(u32::MAX)
   }
 }
 

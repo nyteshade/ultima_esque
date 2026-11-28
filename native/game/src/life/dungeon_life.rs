@@ -12,6 +12,7 @@ use rules::interiors::furnishing::ItemLight;
 const UNDYED: [f64; 4] = [1.0, 1.0, 1.0, 0.0];
 
 /// One dungeon level as it stands somewhere on the map, with its vermin.
+#[derive(Debug, Clone)]
 pub struct DungeonLife {
   /// The level: its layout, its rock and what lies about.
   level: DungeonLevel,
@@ -88,7 +89,7 @@ impl DungeonLife {
           BoneTurn::about_z(-bat.flap),
           BoneTurn::about_z(bat.flap),
         ]),
-        dyes: [UNDYED; 6],
+        dyes: [UNDYED; 7],
         pieces: 0,
       });
     }
@@ -100,7 +101,7 @@ impl DungeonLife {
         turn: [rat.turn, 0.0, 0.0],
         size: [1.0; 3],
         pose: LivingPose::Bones(Vec::new()),
-        dyes: [UNDYED; 6],
+        dyes: [UNDYED; 7],
         pieces: 0,
       });
     }

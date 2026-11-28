@@ -26,8 +26,16 @@ const MAX_LINES: usize = 400;
 /// (`land/land_things.rs`); the 10 of the look fixes (the field hedgerow (6), the trees'
 /// variety (3) and the inside-size test) and the one the furniture's flame test was split
 /// into; less the one `models/src/life/small/flame.rs` removed with the unused
-/// `LifeKind::Flame`.
-const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1;
+/// `LifeKind::Flame`; and the 3 of two-bone skinning (models' `life/rest_offsets.rs`,
+/// render's `life/rest_matrices.rs` and its test); and the 4 of the hands
+/// (`person/hand.rs`, `hand_shape.rs`, `palm.rs` and their test); and the 5 of the rebuilt
+/// head (`person/head_measure.rs`, `person/head_shape.rs`, `person/hair.rs`,
+/// `person/complexion.rs` and the head's test); and the one the door-placement test was
+/// split into (`building_door_placement.rs`); and the 3 of the water marks (game's
+/// `life/water_marks.rs` and its test, and `life/life_report.rs`, which the report moved
+/// out of `life_run.rs` to keep it under 400 lines); and .
+const FEWEST_SOURCES: usize =
+  1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1 + 3 + 4 + 5 + 1 + 3 + 3;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

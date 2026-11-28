@@ -207,12 +207,14 @@ impl BuildingStyle {
   }
 
   /// How thick this style builds an ordinary house wall, in metres: 0.45 for rubble
-  /// stone (two faces and a core, 18 inches), 0.4 for mud brick, 0.34 for fired brick,
-  /// 0.2 for squared logs or a boarded frame.
+  /// stone (two faces and a core, 18 inches), 0.22 for a close-studded timber frame
+  /// with daub panels, 0.4 for mud brick, 0.34 for fired brick, 0.2 for squared logs or
+  /// a boarded frame.
   #[must_use]
   pub fn house_wall(&self) -> f64 {
     match self.build {
-      WallBuild::Stone | WallBuild::Framed => STONE_HOUSE_WALL,
+      WallBuild::Stone => STONE_HOUSE_WALL,
+      WallBuild::Framed => FRAMED_HOUSE_WALL,
       WallBuild::MudBrick => MUD_BRICK_WALL,
       WallBuild::Brick => BRICK_WALL,
       WallBuild::Timber => TIMBER_WALL,
@@ -222,6 +224,13 @@ impl BuildingStyle {
 
 /// Thickness of a rubble stone house wall, in metres: 18 inches.
 pub(super) const STONE_HOUSE_WALL: f64 = 0.45;
+
+/// Thickness of a close-studded timber-framed house wall, in metres: 0.22. A frame of
+/// 4-inch posts and a middle rail, with wattle and daub panels between them and a coat
+/// of lime plaster on each face, comes to 0.15 to 0.25 m; 0.22 is the middle of that
+/// range, and the thickness of the surviving framed houses of the 15th and 16th
+/// centuries.
+pub(super) const FRAMED_HOUSE_WALL: f64 = 0.22;
 
 /// Thickness of a mud-brick wall, in metres: a brick and a half.
 const MUD_BRICK_WALL: f64 = 0.4;

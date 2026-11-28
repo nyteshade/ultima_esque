@@ -38,10 +38,15 @@ self.shape, span)` and `figure.draw_count()`.
 
 ### The figure drawing, in detail
 
-- **Vertex** (`render/src/life/life_gpu_vertex.rs`, 44 bytes): position and normal in the
-  frame of the vertex's bone (not the model), linear colour, roughness, and a `tags`
-  u32 packing four bytes: bone, dye, piece, glow (`TAG_BITS` = 8; the WGSL reads the same
-  constants via `shader_module`).
+- **Vertex** (`render/src/life/life_gpu_vertex.rs`, 48 bytes): position and normal in the
+  model's own space at rest (a corner's place is given from its bone's pivot and moved
+  there by adding the bone's `rest_offsets`), linear colour, roughness, a `tags` u32
+  packing four bytes (bone, dye, piece, glow) and a `blend` u32 packing two (the second
+  bone and its share of the corner's place, 0-255; `TAG_BITS` = 8, `WEIGHT_ONE` = 255; the
+  WGSL reads the same constants via `shader_module`). A corner with a share of 0 follows
+  one bone, as every corner built today does; the shaders mix the two bones' places by the
+  share, so a corner near a joint bends smoothly. The matrices sent are
+  `rest_matrices` = the posed bone matrix times the bone's rest offset taken back out.
 - **Dye**: 0 = the vertex's own colour; 1..6 = multiply by the drawn thing's dye slot
   (`models::Dye::SLOTS`: skin/coat, hair/belly, tunic, hose, cloak, accent). Dyed parts
   are painted near-white (0.94) with underside shade, so one mesh serves every colour.

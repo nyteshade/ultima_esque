@@ -107,11 +107,12 @@ impl LifeKind {
     }
   }
 
-  /// The kind's mesh at one level of detail, in its own space at rest.
+  /// The kind's mesh at one level of detail, in its own space at rest. `number` tells one
+  /// person from the next, and is ignored by every other kind.
   #[must_use]
-  pub fn mesh(self, detail: Detail) -> LifeMesh {
+  pub fn mesh(self, detail: Detail, number: u64) -> LifeMesh {
     match self {
-      Self::Person => person(detail),
+      Self::Person => person(detail, number, false),
       Self::Beast(species) => quadruped(species, detail),
       Self::Rabbit => rabbit(detail),
       Self::Bird => bird(detail),
@@ -125,9 +126,10 @@ impl LifeKind {
     }
   }
 
-  /// The kind at every step of detail, at `quality` (1 is the stock budget).
+  /// The kind at every step of detail, at `quality` (1 is the stock budget). `number`
+  /// tells one person from the next, and is ignored by every other kind.
   #[must_use]
-  pub fn model(self, quality: f64) -> LifeModel {
-    LifeModel::build(quality, self.bones(), |detail| self.mesh(detail))
+  pub fn model(self, quality: f64, number: u64) -> LifeModel {
+    LifeModel::build(quality, self.bones(), |detail| self.mesh(detail, number))
   }
 }

@@ -70,8 +70,8 @@ pub use building_style::BuildingStyle;
 pub use chimney::{CHIMNEY_ABOVE_RIDGE, CHIMNEY_IN_ROOM, CHIMNEY_SIDE, Chimney, FLUE_SIDE};
 pub use climb::{Climb, ClimbKind};
 pub use door::{
-  DOOR_CLEARANCE, DOOR_FRAME, DOOR_HINGE_BEHIND, DOOR_STOP, DOOR_SWING, DOOR_THICKNESS,
-  DOOR_THRESHOLD, DOOR_UNDERCUT, DoorSize, LeafBox,
+  DOOR_CLEARANCE, DOOR_FRAME, DOOR_HINGE_BEHIND, DOOR_SETBACK, DOOR_STOP, DOOR_SWING,
+  DOOR_THICKNESS, DOOR_THRESHOLD, DOOR_UNDERCUT, DoorSize, LeafBox,
 };
 pub use fabric::DOOR_APPROACH;
 pub use footprint::Footprint;

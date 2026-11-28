@@ -18,8 +18,9 @@ use super::subject::Subject;
 ///
 /// A hedge is laid along its ground: the rule gives each stretch one height at its
 /// middle, and a 10 m stretch laid level on a slope would bury one end and float the
-/// other. A hedge's height is its model's own: the rule's 1.1 to 1.6 m cannot be given
-/// to one model without stretching it, which the renderer does not do.
+/// other. The rule's own height is kept: each stretch is drawn from the model built for
+/// its height, rounded to the nearest quarter metre, so the rule's 1.5 to 2.5 m is five
+/// models shared by every stretch, and no model is stretched.
 ///
 /// # Errors
 ///

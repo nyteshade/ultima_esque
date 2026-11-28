@@ -7,6 +7,8 @@
 //! - `window_session.rs`: `WindowSession`, the window with its GPU, surface and scene.
 //! - `fitted_render_scale.rs`: [`fitted_render_scale`], the share of the window's size its
 //!   picture is drawn at when the player has not chosen one.
+//! - `below_frame.rs`: `BelowFrame`, the dungeon level the avatar is down in, as a frame
+//!   draws it.
 //! - `pilot.rs`: `Pilot`, who moves the camera: the player or a route.
 //! - `player_pilot.rs`: `PlayerPilot`, the player at the controls.
 //! - `controls/`: [`Key`], [`HeldKeys`], [`KeyBindings`] and [`Command`]: keys turned into
@@ -20,6 +22,7 @@
 //! - `release_cursor.rs`: `release_cursor`, which gives it back and shows it.
 
 mod app;
+mod below_frame;
 mod controls;
 mod fitted_render_scale;
 mod fly_controls;

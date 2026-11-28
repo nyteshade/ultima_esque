@@ -19,7 +19,8 @@
 //! - `detail/`: [`DetailChooser`], [`ViewScale`] and [`HazeClarity`], the level of detail a
 //!   thing is drawn with from its size on screen and what the haze leaves of it.
 //! - `life/`: people, animals, birds and fish, drawn by instance on their bones.
-//!   [`Living`], [`LivingPose`], [`BoneTurn`], [`bone_matrices`], [`LifeGpuVertex`].
+//!   [`Living`], [`LivingPose`], [`BoneTurn`], [`bone_matrices`], [`rest_matrices`],
+//!   [`LifeGpuVertex`].
 //! - `flame/`: the flame drawn at each of the frame's lamps that has one.
 //! - `figure/`: the avatar. [`FigureMesh`], [`FigureVertex`], [`FigurePlacement`], [`Solid`],
 //!   [`joint_transforms`].
@@ -100,7 +101,7 @@ pub use grass::{
   WHOLE_FROM_BLADE_PIXELS, blade_pixels, cell_share, clump_fade, clump_overhang, clump_vertices,
   cover_fade, kept_share, seen_share, widening,
 };
-pub use life::{BoneTurn, LifeGpuVertex, Living, LivingPose, bone_matrices};
+pub use life::{BoneTurn, LifeGpuVertex, Living, LivingPose, bone_matrices, rest_matrices};
 pub use narrow::narrow;
 pub use overlay::{
   OverlayQuad, PanelCorner, PanelStyle, TextPanel, font_characters, glyph_bits, layout_panels,

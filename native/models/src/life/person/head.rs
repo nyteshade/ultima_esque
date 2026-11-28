@@ -1,233 +1,218 @@
-//! A person's head: skull, jaw and chin, the face's features, the ears and the hair.
+//! A person's head: the skull and the face as one sculpted surface, the eyes in their
+//! sockets, the ears, and hair that grows from a hairline.
 
-use crate::detail::Detail;
+use crate::detail::{Detail, Lod};
 use crate::math::Vec3;
 use crate::mesh::{Paint, Shading, Surface};
-use crate::shape::lathe;
 
 use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
-use super::super::life_piece::LifePiece;
-use super::super::sculpt::{NEAR_CUTS, egg, limb, tilted_egg};
-use super::parts::{BODY, dyed_cloth, skin};
-use crate::math::Frame;
+use super::super::sculpt::{NEAR_CUTS, egg, tilted_egg};
+use super::hair::{HairStyle, hair};
+use super::head_measure::HeadMeasure;
+use super::head_shape::skull;
+use super::parts::{BODY, skin};
 
-/// Middle of the skull, in metres from the soles: the head of the browser's figure is a
-/// ball of 0.125 m about 1.7 m up; this one is the same height, an egg longer than wide.
-const SKULL_AT: Vec3 = Vec3::new(0.0, 1.715, -0.005);
+/// The head alone, for a test to measure: the skull, the face, the eyes, the ears and the
+/// hair, in the figure's own space.
+#[must_use]
+pub fn head_only(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
+  let mut mesh = LifeMesh::new();
 
-/// Half the skull's width, height and depth, in metres: a head 17.6 cm wide, 22 cm from
-/// crown to brow line and 20.6 cm from brow to back, as a grown head measures.
-const SKULL: Vec3 = Vec3::new(0.088, 0.112, 0.103);
+  add_head(&mut mesh, detail, number, woman);
 
-/// Middle and half-size of the jaw and cheeks, in metres: narrower than the skull and
-/// forward of it, so the face tapers to the chin.
-const JAW_AT: Vec3 = Vec3::new(0.0, 1.645, 0.03);
-/// See [`JAW_AT`].
-const JAW: Vec3 = Vec3::new(0.07, 0.065, 0.075);
+  mesh
+}
 
-/// Middle and half-size of the chin, in metres.
-const CHIN_AT: Vec3 = Vec3::new(0.0, 1.607, 0.072);
-/// See [`CHIN_AT`].
-const CHIN: Vec3 = Vec3::new(0.032, 0.026, 0.03);
+/// The head of the person whose number is `number`, with the hair in `style`, for a test
+/// to measure each style.
+#[must_use]
+pub fn head_of_style(detail: &Detail, number: u64, woman: bool, style: HairStyle) -> LifeMesh {
+  let mut mesh = LifeMesh::new();
 
-/// The bridge of the nose, and its tip, in metres; and how far the bridge leans out from
-/// upright, in radians.
-const NOSE_AT: Vec3 = Vec3::new(0.0, 1.69, 0.099);
-/// See [`NOSE_AT`].
-const NOSE: Vec3 = Vec3::new(0.011, 0.026, 0.015);
-/// See [`NOSE_AT`].
-const NOSE_LEAN: f64 = 0.35;
-/// See [`NOSE_AT`].
-const NOSE_TIP_AT: Vec3 = Vec3::new(0.0, 1.669, 0.11);
-/// See [`NOSE_AT`].
-const NOSE_TIP: Vec3 = Vec3::new(0.012, 0.011, 0.012);
+  add_head_of_style(&mut mesh, detail, number, woman, style);
 
-/// How far each eye is from the middle of the face, its height and how far forward, in
-/// metres: eyes an eye's width apart, half way down the head.
-const EYE_AT: Vec3 = Vec3::new(0.033, 1.715, 0.087);
-/// Half-size of the white of an eye, in metres.
-const EYE: Vec3 = Vec3::new(0.0145, 0.0105, 0.009);
-/// How far forward of the eye's middle the iris sits, and its half-size, in metres.
-const IRIS_FORWARD: f64 = 0.0088;
-/// See [`IRIS_FORWARD`].
-const IRIS: Vec3 = Vec3::new(0.0072, 0.0072, 0.0025);
-/// The white of the eye and the iris, as sRGB bytes: an off-white and a dark brown.
-const EYE_WHITE: [u8; 3] = [0xe6, 0xe0, 0xd4];
-/// See [`EYE_WHITE`].
-const IRIS_BROWN: [u8; 3] = [0x3a, 0x2a, 0x1e];
+  mesh
+}
 
-/// Each brow: from its inner end to its outer, in metres, and its thickness as a radius.
-const BROW_FROM: Vec3 = Vec3::new(0.013, 1.739, 0.095);
-/// See [`BROW_FROM`].
-const BROW_TO: Vec3 = Vec3::new(0.054, 1.734, 0.083);
-/// See [`BROW_FROM`].
-const BROW_RADIUS: f64 = 0.0055;
+/// The skull and the face alone, without the ears or the hair, for a test to measure the
+/// head's own width and depth.
+#[must_use]
+pub fn head_skull(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
+  let measure = HeadMeasure::of(number, woman);
+  let [plain, lips, warm] = skull(&measure, detail);
+  let mut mesh = LifeMesh::new();
+  let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
 
-/// The lips: middle and half-size in metres, and their colour as a share of the skin's.
-const LIPS_AT: Vec3 = Vec3::new(0.0, 1.643, 0.102);
-/// See [`LIPS_AT`].
-const LIPS: Vec3 = Vec3::new(0.022, 0.0065, 0.008);
-/// See [`LIPS_AT`].
-const LIP_SHADE: [f64; 3] = [0.78, 0.52, 0.5];
+  mesh.add(&plain, &skin(), Shading::Round, skin_hung);
+  mesh.add(&lips, &lips_paint(), Shading::Round, skin_hung);
+  mesh.add(&warm, &warm_paint(), Shading::Round, skin_hung);
 
-/// Each ear: its middle (to the figure's +x side), its half-size and how far it is laid
-/// back, in metres and radians.
-const EAR_AT: Vec3 = Vec3::new(0.088, 1.703, -0.008);
-/// See [`EAR_AT`].
-const EAR: Vec3 = Vec3::new(0.011, 0.029, 0.018);
-/// See [`EAR_AT`].
-const EAR_BACK: f64 = 0.2;
+  mesh
+}
 
-/// The hair: a shell over the skull, given as its outline from the crown down its inner
-/// face to its rim, then back up its outer face (so its outside is on the right), in metres from the skull's
-/// middle (radius, height). It is then tipped back so its rim runs from the brow to the
-/// nape.
-const HAIR_PROFILE: [(f64, f64); 10] = [
-  (0.0, 0.114),
-  (0.05, 0.106),
-  (0.084, 0.074),
-  (0.093, 0.03),
-  (0.09, -0.012),
-  (0.104, -0.012),
-  (0.104, 0.03),
-  (0.094, 0.078),
-  (0.062, 0.112),
-  (0.0, 0.124),
-];
-/// How far the hair is tipped back, in radians, and how much deeper than wide it is.
-const HAIR_TIP: f64 = -0.68;
-/// See [`HAIR_TIP`].
-const HAIR_DEPTH: f64 = 1.18;
-/// How many sides the hair's shell has up close.
-const HAIR_SIDES: usize = 24;
+/// The head of the person whose number is `number`, on the body.
+pub(super) fn add_head(mesh: &mut LifeMesh, detail: &Detail, number: u64, woman: bool) {
+  add_head_of_style(mesh, detail, number, woman, HairStyle::of(number, woman));
+}
 
-/// Sides round a brow up close.
-const BROW_SIDES: usize = 6;
-
-/// The head, face and hair, on the body.
-pub(super) fn add_head(mesh: &mut LifeMesh, detail: &Detail) {
+/// The head of the person whose number is `number`, with the hair in `style`.
+pub(super) fn add_head_of_style(
+  mesh: &mut LifeMesh,
+  detail: &Detail,
+  number: u64,
+  woman: bool,
+  style: HairStyle,
+) {
+  let measure = HeadMeasure::of(number, woman);
   let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
   let round = Shading::Round;
+  let [plain, lips, warm] = skull(&measure, detail);
 
-  mesh.add(
-    &egg(detail, SKULL_AT, SKULL, NEAR_CUTS),
-    &skin(),
-    round,
-    skin_hung,
-  );
-  mesh.add(
-    &egg(detail, JAW_AT, JAW, NEAR_CUTS - 1),
-    &skin(),
-    round,
-    skin_hung,
-  );
+  mesh.add(&plain, &skin(), round, skin_hung);
+  mesh.add(&lips, &lips_paint(), round, skin_hung);
+  mesh.add(&warm, &warm_paint(), round, skin_hung);
 
-  if detail.shows(CHIN.x) {
-    mesh.add(
-      &egg(detail, CHIN_AT, CHIN, NEAR_CUTS - 1),
-      &skin(),
-      round,
-      skin_hung,
-    );
+  // On the horizon a head is a few pixels: eyes and ears are far smaller than one, and the
+  // stand-in has few triangles to spend.
+  if detail.lod != Lod::Horizon {
+    add_eyes(mesh, detail, &measure);
+    add_ears(mesh, detail, &measure);
   }
+  mesh.add(
+    &hair(&measure, style, detail),
+    &dyed_hair(),
+    round,
+    Hung::on(BODY).dyed(Dye::Hair).of(style.piece()),
+  );
+}
 
-  if detail.shows(NOSE.x) {
-    mesh.add(
-      &tilted_egg(detail, NOSE_AT, NOSE, Vec3::X, NOSE_LEAN, NEAR_CUTS - 1),
-      &skin(),
-      round,
-      skin_hung,
-    );
-    mesh.add(
-      &egg(detail, NOSE_TIP_AT, NOSE_TIP, NEAR_CUTS - 1),
-      &skin(),
-      round,
-      skin_hung,
-    );
-  }
+/// The lips, a little redder than the skin: the skin dye is multiplied by this.
+fn lips_paint() -> Paint {
+  Paint::linear(LIP_SHADE, Surface::Plain).shaded(SKIN_SHADE)
+}
+
+/// The cheeks and the tip of the nose, a touch warmer than the rest.
+fn warm_paint() -> Paint {
+  Paint::linear(WARM_SHADE, Surface::Plain).shaded(SKIN_SHADE)
+}
+
+/// How much darker skin is underneath than on top, as `parts::skin` has it.
+const SKIN_SHADE: f64 = 0.18;
+
+/// The lips' colour as a share of the skin's: redder, and a little darker.
+const LIP_SHADE: [f64; 3] = [1.0, 0.62, 0.6];
+
+/// The cheeks' and nose tip's colour as a share of the skin's: a touch warmer.
+const WARM_SHADE: [f64; 3] = [1.04, 0.94, 0.9];
+
+/// The near-white hair is painted, which the hair dye is multiplied by.
+const HAIR_SHADE: [f64; 3] = [0.94, 0.94, 0.94];
+
+/// Paint for hair, which takes its colour from the hair dye.
+fn dyed_hair() -> Paint {
+  Paint::linear(HAIR_SHADE, Surface::Cloth).shaded(0.3)
+}
+
+/// The white of an eye, as sRGB bytes: an off-white, a little warm.
+const EYE_WHITE: [u8; 3] = [0xe8, 0xe2, 0xd8];
+
+/// The pupil, as sRGB bytes: near black.
+const PUPIL: [u8; 3] = [0x14, 0x12, 0x10];
+
+/// How far forward of an eye's middle the iris sits, as a share of the eye's half depth.
+const IRIS_FORWARD: f64 = 0.86;
+
+/// The iris's radius, as a share of the eye's half width.
+const IRIS_SHARE: f64 = 0.52;
+
+/// The pupil's radius, as a share of the iris's.
+const PUPIL_SHARE: f64 = 0.45;
+
+/// How far an eye's middle is set back from the surface of the face, in metres: it sits
+/// in its socket, with the lids over it.
+const EYE_INSET: f64 = 0.004;
+
+/// The eyes: a white ball in each socket, with an iris and a pupil on its front.
+fn add_eyes(mesh: &mut LifeMesh, detail: &Detail, measure: &HeadMeasure) {
+  let round = Shading::Round;
+  let half = Vec3::new(
+    measure.eye_width / 2.0,
+    measure.eye_width / 2.0 * EYE_ROUND,
+    measure.eye_width / 2.0 * EYE_ROUND,
+  );
 
   for side in [-1.0, 1.0] {
-    let mirrored = |at: Vec3| Vec3::new(at.x * side, at.y, at.z);
+    let at = measure.eye_at(side) - Vec3::new(0.0, 0.0, EYE_INSET);
 
-    if detail.shows(EYE.y * 2.0) {
-      let eye_at = mirrored(EYE_AT);
-
-      mesh.add(
-        &egg(detail, eye_at, EYE, NEAR_CUTS - 1),
-        &Paint::new(EYE_WHITE, Surface::Plain),
-        round,
-        Hung::on(BODY),
-      );
-      mesh.add(
-        &egg(
-          detail,
-          eye_at + Vec3::new(0.0, 0.0, IRIS_FORWARD),
-          IRIS,
-          NEAR_CUTS - 2,
-        ),
-        &Paint::new(IRIS_BROWN, Surface::Glass),
-        round,
-        Hung::on(BODY),
-      );
-      mesh.add(
-        &limb(
-          detail,
-          &[
-            (mirrored(BROW_FROM), BROW_RADIUS),
-            (mirrored(BROW_TO), BROW_RADIUS),
-          ],
-          BROW_SIDES,
-        ),
-        &dyed_cloth(),
-        round,
-        Hung::on(BODY).dyed(Dye::Hair),
-      );
-    }
-
-    if detail.shows(EAR.x * 2.0) {
-      mesh.add(
-        &tilted_egg(
-          detail,
-          mirrored(EAR_AT),
-          EAR,
-          Vec3::Y,
-          -EAR_BACK * side,
-          NEAR_CUTS - 2,
-        ),
-        &skin(),
-        round,
-        skin_hung,
-      );
-    }
-  }
-
-  if detail.shows(LIPS.y * 2.0) {
     mesh.add(
-      &egg(detail, LIPS_AT, LIPS, NEAR_CUTS - 2),
-      &Paint::linear(LIP_SHADE, Surface::Plain),
+      &egg(detail, at, half, NEAR_CUTS - 1),
+      &Paint::new(EYE_WHITE, Surface::Plain),
       round,
-      skin_hung,
+      Hung::on(BODY),
+    );
+    mesh.add(
+      &egg(
+        detail,
+        at + Vec3::new(0.0, 0.0, half.z * IRIS_FORWARD),
+        half * IRIS_SHARE,
+        NEAR_CUTS - 2,
+      ),
+      &Paint::linear(IRIS_WHITE, Surface::Glass),
+      round,
+      Hung::on(BODY).dyed(Dye::Accent),
+    );
+    mesh.add(
+      &egg(
+        detail,
+        at + Vec3::new(0.0, 0.0, half.z * IRIS_FORWARD + half.z * IRIS_SHARE * 0.6),
+        half * IRIS_SHARE * PUPIL_SHARE,
+        NEAR_CUTS - 2,
+      ),
+      &Paint::new(PUPIL, Surface::Plain),
+      round,
+      Hung::on(BODY),
     );
   }
-
-  add_hair(mesh, detail);
 }
 
-/// The hair over the skull, in the hair's colour.
-fn add_hair(mesh: &mut LifeMesh, detail: &Detail) {
-  let shell = lathe(&HAIR_PROFILE, detail.sides(HAIR_SIDES)).placed(
-    &Frame::IDENTITY
-      .scaled(Vec3::new(1.0, 1.0, HAIR_DEPTH))
-      .turned_about(Vec3::X, HAIR_TIP)
-      .moved(SKULL_AT),
+/// How tall an eye is against its width: an eye is a little wider than it is tall.
+const EYE_ROUND: f64 = 0.72;
+
+/// The iris is painted white and takes the person's eye colour from the accent dye.
+const IRIS_WHITE: [f64; 3] = [1.0, 1.0, 1.0];
+
+/// The ears: a shell on each side, from the brow line down to the base of the nose.
+fn add_ears(mesh: &mut LifeMesh, detail: &Detail, measure: &HeadMeasure) {
+  let half = Vec3::new(
+    measure.half_width * EAR_THICKNESS,
+    measure.ear_height / 2.0,
+    measure.ear_height / 2.0 * EAR_DEPTH,
   );
 
-  mesh.add(
-    &shell,
-    &dyed_cloth(),
-    Shading::Round,
-    Hung::on(BODY).dyed(Dye::Hair).of(LifePiece::Always),
-  );
+  for side in [-1.0, 1.0] {
+    mesh.add(
+      &tilted_egg(
+        detail,
+        measure.ear_at(side),
+        half,
+        Vec3::Y,
+        -EAR_BACK * side,
+        NEAR_CUTS - 2,
+      ),
+      &skin(),
+      Shading::Round,
+      Hung::on(BODY).dyed(Dye::Skin),
+    );
+  }
 }
+
+/// How thick an ear is, as a share of the head's half width.
+const EAR_THICKNESS: f64 = 0.16;
+
+/// How deep an ear is front to back, as a share of its height.
+const EAR_DEPTH: f64 = 0.62;
+
+/// How far an ear is laid back, in radians.
+const EAR_BACK: f64 = 0.22;

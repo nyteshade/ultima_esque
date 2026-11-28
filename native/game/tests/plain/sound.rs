@@ -81,6 +81,7 @@ fn a_hearer_in_a_room_hears_the_room() {
     room: Some(HeardRoom {
       kind: BuildingKind::Cottage,
       hearth: true,
+      dungeon: None,
     }),
     underwater: false,
   };
@@ -112,6 +113,7 @@ fn a_hearer_in_a_room_hears_the_room() {
     room: Some(HeardRoom {
       kind: BuildingKind::Cottage,
       hearth: false,
+      dungeon: None,
     }),
     ..hearer
   }

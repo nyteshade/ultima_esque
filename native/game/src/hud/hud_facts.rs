@@ -47,7 +47,10 @@ impl HudFacts {
       swimming: avatar.swimming,
       notice: avatar.notice.text(),
       view_width_tiles: player.rig().view_width_tiles(),
-      room: player.room_in().map(|(kind, room)| room_path(kind, room)),
+      room: player
+        .below()
+        .map(|below| below.title().to_owned())
+        .or_else(|| player.room_in().map(|(kind, room)| room_path(kind, room))),
     }
   }
 

@@ -41,8 +41,8 @@ impl YardItem {
       Self::Hedge {
         width,
         depth,
-        growth: HedgeGrowth::Grown { stretch },
-      } => hedgerow::build(width, depth, stretch, detail),
+        growth: HedgeGrowth::Grown { stretch, height },
+      } => hedgerow::build(width, depth, stretch, height, detail),
       Self::Paving {
         width,
         depth,

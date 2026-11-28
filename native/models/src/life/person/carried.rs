@@ -52,13 +52,18 @@ const LANTERN_BASE: (f64, f64) = (0.058, 0.016);
 /// The four posts of a lantern's frame: their thickness as a radius.
 const LANTERN_POST: f64 = 0.006;
 
+/// Where a carried thing sits in a closed hand, in metres: in front of the palm's face,
+/// where the hand's own grip (`hand.rs`) puts a shaft. The hand hangs at x = 0.25 and its
+/// palm faces the body, so the shaft lies 3 cm in from that.
+const GRIP: (f64, f64) = (0.22, 0.006);
+
 /// The lantern carried in the right hand: where its glass hangs below the hand, and the
-/// bail it hangs by.
-const HAND_LANTERN_AT: Vec3 = Vec3::new(0.25, 0.66, 0.02);
+/// bail it hangs by, from the grip down to the glass.
+const HAND_LANTERN_AT: Vec3 = Vec3::new(GRIP.0, 0.66, GRIP.1);
 /// See [`HAND_LANTERN_AT`].
 const BAIL: [(Vec3, f64); 2] = [
-  (Vec3::new(0.25, 0.85, 0.01), 0.004),
-  (Vec3::new(0.25, 0.75, 0.02), 0.004),
+  (Vec3::new(GRIP.0, 0.82, GRIP.1), 0.004),
+  (Vec3::new(GRIP.0, 0.74, GRIP.1), 0.004),
 ];
 
 /// The hoe: the shaft from the top, held near the chest, down to the blade on the
@@ -77,8 +82,8 @@ const HOE_BLADE: [f64; 3] = [0.18, 0.11, 0.012];
 /// The fishing rod from the right hand forward and up over the water, tapering, and its
 /// line.
 const ROD: [(Vec3, f64); 3] = [
-  (Vec3::new(0.25, 0.78, -0.06), 0.014),
-  (Vec3::new(0.25, 1.5, 1.2), 0.009),
+  (Vec3::new(GRIP.0, 0.8, GRIP.1), 0.014),
+  (Vec3::new(0.24, 1.5, 1.2), 0.009),
   (Vec3::new(0.25, 2.05, 2.6), 0.004),
 ];
 /// See [`ROD`].
@@ -89,8 +94,8 @@ const LINE: [(Vec3, f64); 2] = [
 
 /// The spear held upright in the right hand: its shaft and its iron head.
 const SPEAR_SHAFT: [(Vec3, f64); 2] = [
-  (Vec3::new(0.25, 0.08, 0.06), 0.016),
-  (Vec3::new(0.25, 2.15, 0.06), 0.014),
+  (Vec3::new(GRIP.0, 0.08, GRIP.1), 0.016),
+  (Vec3::new(GRIP.0, 2.15, GRIP.1), 0.014),
 ];
 /// See [`SPEAR_SHAFT`].
 const SPEAR_HEAD: (f64, f64) = (0.03, 0.24);

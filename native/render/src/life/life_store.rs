@@ -61,7 +61,7 @@ impl LifeStore {
     };
 
     for kind in LifeKind::ALL {
-      let model = kind.model(quality);
+      let model = kind.model(quality, 0);
       let rest = model.rest();
       let extent = model.rungs.first().map_or(0.0, |rung| {
         rung
@@ -87,7 +87,14 @@ impl LifeStore {
         let first_index = u32::try_from(indices.len())
           .map_err(|_| too_many("living things' triangles", indices.len()))?;
 
-        vertices.extend(rung.mesh.vertices.iter().map(LifeGpuVertex::of));
+        vertices.extend(rung.mesh.vertices.iter().map(|vertex| {
+          let rest = rest
+            .get(usize::from(vertex.bone))
+            .copied()
+            .unwrap_or_default();
+
+          LifeGpuVertex::of(vertex, rest)
+        }));
         indices.extend_from_slice(&rung.mesh.indices);
         rungs.push(StoredRung {
           from_metres: rung.from_metres,

@@ -169,6 +169,9 @@ pub fn offscreen_bench(
 
       let moment = LifeMoment::of(&world, 0.0, &clock, &frame, &weather.now(), &air)?;
       let lamps = life.frame(&moment, &mut loose, lights.lamps())?;
+
+      // The rings fish, rain and ships leave on the water are drawn with the swimmer's.
+      frame.water.rings.extend_from_slice(life.water_rings());
       scene.prepare(
         &gpu,
         &SceneFrame {
@@ -259,6 +262,8 @@ pub fn offscreen_bench(
     )?;
     let lamps = life.frame(&moment, &mut loose, lights.lamps())?;
 
+    // The rings fish, rain and ships leave on the water are drawn with the swimmer's.
+    frame.water.rings.extend_from_slice(life.water_rings());
     steps.end("life");
     let ovals = gates.frame(&world, &clock, &frame)?;
     steps.end("gates");

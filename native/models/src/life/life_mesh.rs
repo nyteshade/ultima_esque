@@ -43,6 +43,7 @@ impl LifeMesh {
     let first = self.vertices.len();
     // A thing has a few dozen bones at most: the place fits a byte.
     let bone = u8::try_from(hung.bone).unwrap_or(u8::MAX);
+    let bone_b = u8::try_from(hung.bone_b).unwrap_or(u8::MAX);
 
     self
       .vertices
@@ -52,6 +53,8 @@ impl LifeMesh {
         color: vertex.color,
         roughness: narrow(vertex.surface.roughness()),
         bone,
+        bone_b,
+        weight_b: hung.weight_b,
         dye: hung.dye.number(),
         piece: hung.piece.number(),
         glow: vertex.surface == Surface::Glow,
@@ -59,6 +62,20 @@ impl LifeMesh {
     self
       .indices
       .extend(painted.indices.iter().map(|&corner| index(first) + corner));
+  }
+
+  /// Adds every corner and triangle of `other` to this mesh, where it is: a part built on
+  /// its own and then put on the whole.
+  pub fn absorb(&mut self, other: Self) {
+    let first = self.vertices.len();
+
+    self.vertices.extend(other.vertices);
+    self.indices.extend(
+      other
+        .indices
+        .into_iter()
+        .map(|corner| index(first) + corner),
+    );
   }
 
   /// The mesh with every corner given from the pivot of its own bone at rest: `rest`
