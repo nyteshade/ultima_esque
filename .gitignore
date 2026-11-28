@@ -3,5 +3,10 @@ build/
 .DS_Store
 native/target/
 target/
+# Build folders and scratch notes Fina fleet workers make in their worktrees, so a worker
+# cannot commit them by mistake.
+target-*/
+scratch/
+.scratch/
 # The renderer's own source folder of what a scene is drawn into is named target too.
 !native/render/src/target/
