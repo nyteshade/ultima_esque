@@ -110,7 +110,9 @@ fn dress(trade: Option<&str>, seed: u32, number: u64) -> Look {
     Some("innkeeper" | "trader") => look.with(&[LifePiece::Apron]),
     Some("guard") => look
       .with(&[LifePiece::Helm, LifePiece::Spear, LifePiece::Cloak])
-      .without(&[LifePiece::Skirt, LifePiece::LongHair]),
+      // A helm covers the whole skull, so no hair shows under it.
+      .without(&[LifePiece::Skirt])
+      .without(&LifePiece::HAIR),
     Some("lord" | "keeper") => look.with(&[LifePiece::Skirt, LifePiece::Cloak]),
     _ => look,
   }

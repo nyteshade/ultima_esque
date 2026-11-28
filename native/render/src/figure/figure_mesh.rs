@@ -67,10 +67,11 @@ impl FigureMesh {
     .chain([srgb_to_linear(TRAVELLER_EYES)])
     .collect::<Vec<_>>();
 
+    // The traveller is person 0, a man, whose hair is the crop.
     Self::of_living(
       &near.mesh,
       &dyes,
-      LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit]),
+      LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit, LifePiece::HairCrop]),
     )
   }
 

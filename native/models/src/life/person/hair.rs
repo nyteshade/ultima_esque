@@ -1,9 +1,9 @@
 //! Hair: locks that grow from a hairline and fall by the style, rather than a shell over
-//! the skull.
+//! the skull. Far off, where a head is a few pixels, each style is one broad lock instead.
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use crate::detail::Detail;
+use crate::detail::{Detail, Lod};
 use crate::math::Vec3;
 use crate::number::real;
 use crate::shape::{Shape, Station, sweep};
@@ -113,71 +113,114 @@ impl HairStyle {
   }
 }
 
-/// How many locks grow round the head up close.
-const NEAR_LOCKS: usize = 22;
+/// How many locks grow round the head up close. Eight, not the twenty-two a head of hair
+/// would have, because one shared mesh holds all six styles at once and the person's
+/// near rung has to stay inside its triangle budget; each lock is made broad enough to
+/// cover its share of the head (see [`lock_thickness`]).
+const NEAR_LOCKS: usize = 8;
 
 /// How many locks a coif is made of: a cloth, so fewer and broader.
-const COIF_LOCKS: usize = 14;
+const COIF_LOCKS: usize = 7;
 
-/// How thick a lock is, in metres, across the head: thin enough that the locks read as
-/// separate strands.
-const LOCK_THICKNESS: f64 = 0.010;
+/// How much of the head's girth one lock covers, as a share: a little over one, so
+/// neighbouring locks overlap and no scalp shows between them.
+const LOCK_COVER: f64 = 1.15;
 
-/// How far a lock stands off the skull, in metres: a few millimetres, so it lies on the
-/// head rather than in it.
-const LOCK_LIFT: f64 = 0.024;
+/// How far a lock's middle stands off the skull, in metres, over and above half its own
+/// thickness: a few millimetres, so it lies on the head rather than in it. A lock is a
+/// flat strip, and its edges are half its thickness either side of its middle, so the
+/// middle has to stand off by at least that much for no edge to sink into the skull.
+const LOCK_LIFT: f64 = 0.016;
 
 /// How many stops a lock is swept through from the hairline to its end, up close.
-const LOCK_STOPS: usize = 7;
+const LOCK_STOPS: usize = 4;
 
 /// How much a lock's thickness tapers from its root to its tip, as a share.
 const LOCK_TAPER: f64 = 0.5;
 
-/// The hair of one head, in the style the person's number picks.
+/// How many stops the one broad lock of a far-off head is swept through: enough to arc
+/// over the crown rather than cut through it.
+const CAP_STOPS: usize = 2;
+
+/// How much of the head's width the one broad lock of a far-off head covers, as a share.
+const CAP_COVER: f64 = 1.1;
+
+/// The hair of one head, in `style`.
 #[must_use]
 pub(super) fn hair(measure: &HeadMeasure, style: HairStyle, detail: &Detail) -> Shape {
-  let locks = if style == HairStyle::Coif {
-    detail.sides(COIF_LOCKS)
+  if detail.lod >= Lod::Far {
+    return hair_cap(measure, style);
+  }
+
+  let near = if style == HairStyle::Coif {
+    COIF_LOCKS
   } else {
-    detail.sides(NEAR_LOCKS)
+    NEAR_LOCKS
   };
-  let fall = style.fall();
-  let swing = style.swing();
+  let locks = detail.sides(near);
+  let thickness = lock_thickness(measure, locks);
+  let lift = LOCK_LIFT + thickness / 2.0;
   let stops = detail.bands(LOCK_STOPS).max(2);
   let mut shape = Shape::new();
 
   for lock in 0..locks {
     // Round from the face: the locks start at the hairline and run back over the crown.
     let azimuth = TAU * real(lock) / real(locks);
-    let mut path: Vec<Station> = Vec::with_capacity(stops);
+    let path: Vec<Station> = (0..stops)
+      .map(|stop| {
+        let share = real(stop) / real(stops - 1);
 
-    for stop in 0..stops {
-      let share = real(stop) / real(stops - 1);
-      // Over the crown first, then down the back to the nape, and on past it by the
-      // style's fall.
-      let (round, up) = over_the_crown(style, azimuth, share);
-      let over = surface_at(measure, round, up);
-      let below = (share - 1.0).max(0.0) * fall;
-      let away = Vec3::new(over.x, 0.0, over.z).unit_or(Vec3::Z);
-      let at = Vec3::new(
-        over.x + away.x * swing * below,
-        over.y - below,
-        over.z + away.z * swing * below,
-      );
-      // Stand the lock off the skull, out from the head's middle, so it lies on the head
-      // rather than in it.
-      let lift = (at - measure.centre).unit_or(Vec3::Y) * LOCK_LIFT;
+        Station {
+          at: lock_at(measure, style, azimuth, share, lift),
+          scale: 1.0 - LOCK_TAPER * share,
+        }
+      })
+      .collect();
 
-      path.push(Station {
-        at: at + lift,
-        scale: 1.0 - LOCK_TAPER * share,
-      });
-    }
-
-    shape.merge(&sweep(&lock_outline(LOCK_THICKNESS), &path, Vec3::Y, false));
+    shape.merge(&sweep(&lock_outline(thickness), &path, Vec3::Y, false));
   }
 
   shape
+}
+
+/// The hair of a head seen from far off, where it is a coloured cap a few pixels across:
+/// one broad lock over the crown and down the back, in the style's own colour and piece.
+fn hair_cap(measure: &HeadMeasure, style: HairStyle) -> Shape {
+  let path: Vec<Station> = (0..CAP_STOPS)
+    .map(|stop| {
+      let share = real(stop) / real(CAP_STOPS - 1);
+
+      Station {
+        at: lock_at(measure, style, 0.0, share, LOCK_LIFT + CAP_THICKNESS / 2.0),
+        scale: 1.0,
+      }
+    })
+    .collect();
+
+  sweep(&cap_outline(measure), &path, Vec3::Y, false)
+}
+
+/// How thick a lock is, in metres, so that `locks` of them cover the head's girth.
+fn lock_thickness(measure: &HeadMeasure, locks: usize) -> f64 {
+  TAU * measure.half_width / real(locks.max(1)) * LOCK_COVER
+}
+
+/// Where a lock is at `share` of the way from the hairline to its end, stood off the
+/// skull so that it lies on the head rather than in it.
+fn lock_at(measure: &HeadMeasure, style: HairStyle, azimuth: f64, share: f64, lift: f64) -> Vec3 {
+  // Over the crown first, then down the back to the nape, and on past it by the style's
+  // fall.
+  let (round, up) = over_the_crown(style, azimuth, share);
+  let over = surface_at(measure, round, up);
+  let below = (share - 1.0).max(0.0) * style.fall();
+  let away = Vec3::new(over.x, 0.0, over.z).unit_or(Vec3::Z);
+  let at = Vec3::new(
+    over.x + away.x * style.swing() * below,
+    over.y - below,
+    over.z + away.z * style.swing() * below,
+  );
+
+  at + (at - measure.centre).unit_or(Vec3::Y) * lift
 }
 
 /// Where a lock is at `share` of the way from the hairline to its end: how far round the
@@ -218,3 +261,15 @@ fn lock_outline(thickness: f64) -> Vec<(f64, f64)> {
 
   vec![(-half, -half), (half, -half), (half, half), (-half, half)]
 }
+
+/// The outline of the one broad lock of a far-off head: a flat triangle as wide as the
+/// head, which is the cheapest closed outline a sweep can carry.
+fn cap_outline(measure: &HeadMeasure) -> Vec<(f64, f64)> {
+  let half = measure.half_width * CAP_COVER;
+
+  vec![(-half, 0.0), (half, 0.0), (0.0, CAP_THICKNESS)]
+}
+
+/// How thick the one broad lock of a far-off head is, in metres: a cap's depth, not a
+/// lock's.
+const CAP_THICKNESS: f64 = 0.02;

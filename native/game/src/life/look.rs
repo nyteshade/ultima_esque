@@ -1,6 +1,6 @@
 //! What a person looks like, as the renderer is told it: seven dyes and the pieces worn.
 
-use models::{LifePiece, eye_colour_of, hair_colour_of, skin_tone_of};
+use models::{HairStyle, LifePiece, eye_colour_of, hair_colour_of, skin_tone_of};
 use rules::color::srgb_to_linear;
 use rules::interiors::furnishing::Palette;
 use rules::{FigureLook, Hat};
@@ -50,6 +50,18 @@ fn dye(srgb: [u8; 3]) -> [f64; 4] {
   [red, green, blue, 0.0]
 }
 
+/// The hair a person shows: the piece of the style their own number picks, unless a hood
+/// is drawn up over the head. A hood is a cloth shell over the whole skull, so nothing of
+/// the hair shows under it; a straw hat, a cap and a helm all leave the hair below them
+/// showing, so those keep the style.
+fn hair_piece(hat: Option<Hat>, number: u64, woman: bool) -> Option<LifePiece> {
+  if hat == Some(Hat::Hood) {
+    return None;
+  }
+
+  Some(HairStyle::of(number, woman).piece())
+}
+
 /// The piece a hat is.
 fn hat_piece(hat: Hat) -> LifePiece {
   match hat {
@@ -85,10 +97,12 @@ impl Look {
     }
 
     if look.skirt {
-      pieces.extend([LifePiece::Skirt, LifePiece::LongHair]);
+      pieces.push(LifePiece::Skirt);
     } else if look.hat != Hat::Hood && number.is_multiple_of(BEARDED_ONE_IN) {
       pieces.push(LifePiece::Beard);
     }
+
+    pieces.extend(hair_piece(Some(look.hat), number, look.skirt));
 
     let (skin, hair, eyes) = complexion(number);
 
@@ -127,10 +141,12 @@ impl Look {
     }
 
     if skirt {
-      pieces.extend([LifePiece::Skirt, LifePiece::LongHair]);
+      pieces.push(LifePiece::Skirt);
     } else if hat != Some(Hat::Hood) && number.is_multiple_of(BEARDED_ONE_IN) {
       pieces.push(LifePiece::Beard);
     }
+
+    pieces.extend(hair_piece(hat, number, skirt));
 
     let (skin, hair, eyes) = complexion(number);
     let named = |text: Option<&str>, fallback: [f64; 3]| {

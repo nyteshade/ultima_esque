@@ -1,6 +1,6 @@
 //! What a person may wear over the tunic and hose, each a piece some have and others
 //! not: a gown's skirt, a cloak, a hood, a straw hat, a cap, an apron, a beard and a
-//! helm.
+//! helm. The hair is not worn but grown: it is in `hair.rs`.
 
 use crate::detail::Detail;
 use crate::math::Vec3;
@@ -145,7 +145,7 @@ const WORN_SIDES: usize = 28;
 /// Sides round a moustache up close.
 const MOUSTACHE_SIDES: usize = 10;
 
-/// The skirt, cloak, hood, hats, apron, hair and helm, each as its own piece.
+/// The skirt, cloak, hood, hats, apron, beard and helm, each as its own piece.
 pub(super) fn add_wear(mesh: &mut LifeMesh, detail: &Detail) {
   let round = Shading::Round;
   let cloth = dyed_cloth();

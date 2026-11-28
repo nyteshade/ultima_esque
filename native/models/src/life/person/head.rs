@@ -52,12 +52,38 @@ pub fn head_skull(detail: &Detail, number: u64, woman: bool) -> LifeMesh {
   mesh
 }
 
-/// The head of the person whose number is `number`, on the body.
+/// The head of the person whose number is `number`, on the body: the skull, the face, the
+/// eyes and the ears, and the hair of every style, each as its own piece, so that one
+/// shared mesh serves every person and the renderer shows the style each one has.
 pub(super) fn add_head(mesh: &mut LifeMesh, detail: &Detail, number: u64, woman: bool) {
-  add_head_of_style(mesh, detail, number, woman, HairStyle::of(number, woman));
+  let measure = HeadMeasure::of(number, woman);
+  let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
+  let round = Shading::Round;
+  let [plain, lips, warm] = skull(&measure, detail);
+
+  mesh.add(&plain, &skin(), round, skin_hung);
+  mesh.add(&lips, &lips_paint(), round, skin_hung);
+  mesh.add(&warm, &warm_paint(), round, skin_hung);
+
+  // On the horizon a head is a few pixels: eyes and ears are far smaller than one, and the
+  // stand-in has few triangles to spend.
+  if detail.lod != Lod::Horizon {
+    add_eyes(mesh, detail, &measure);
+    add_ears(mesh, detail, &measure);
+  }
+
+  for style in HairStyle::ALL {
+    mesh.add(
+      &hair(&measure, style, detail),
+      &dyed_hair(),
+      round,
+      Hung::on(BODY).dyed(Dye::Hair).of(style.piece()),
+    );
+  }
 }
 
-/// The head of the person whose number is `number`, with the hair in `style`.
+/// The head of the person whose number is `number`, with the hair in `style` alone, for a
+/// test to measure each style.
 pub(super) fn add_head_of_style(
   mesh: &mut LifeMesh,
   detail: &Detail,
@@ -74,8 +100,6 @@ pub(super) fn add_head_of_style(
   mesh.add(&lips, &lips_paint(), round, skin_hung);
   mesh.add(&warm, &warm_paint(), round, skin_hung);
 
-  // On the horizon a head is a few pixels: eyes and ears are far smaller than one, and the
-  // stand-in has few triangles to spend.
   if detail.lod != Lod::Horizon {
     add_eyes(mesh, detail, &measure);
     add_ears(mesh, detail, &measure);

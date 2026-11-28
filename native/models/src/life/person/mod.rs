@@ -11,8 +11,7 @@
 //! - `limbs.rs`: legs, boots and arms.
 //! - `hand.rs`: [`Hand`], a palm, four fingers and a thumb, at rest or closed on a handle;
 //!   `hand_shape.rs` and `palm.rs`: the pieces it is made of.
-//! - `wear.rs`: a gown's skirt, the cloak, a hood, hats, an apron, long hair, a beard, a
-//!   helm.
+//! - `wear.rs`: a gown's skirt, the cloak, a hood, hats, an apron, a beard, a helm.
 //! - `carried.rs`: a traveller's kit, a hoe, a lantern, a rod, a spear.
 
 mod carried;

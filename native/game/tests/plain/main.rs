@@ -46,6 +46,8 @@ mod land_sites;
 #[cfg(test)]
 mod land_solids;
 #[cfg(test)]
+mod looks;
+#[cfg(test)]
 mod meridian;
 #[cfg(test)]
 mod mouse_hold;

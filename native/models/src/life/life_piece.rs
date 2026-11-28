@@ -21,7 +21,7 @@ pub enum LifePiece {
   Kit,
   /// A hoe, held at work.
   Hoe,
-  /// Hair grown long and plaited down the back.
+  /// Hair worn loose to the shoulder: the style `HairStyle::Loose` shows as.
   LongHair,
   /// An apron from the waist to the knee.
   Apron,
@@ -68,6 +68,17 @@ impl LifePiece {
     Self::Helm,
     Self::Spear,
     Self::Pack,
+    Self::HairTied,
+    Self::HairPlait,
+    Self::HairReceding,
+    Self::Coif,
+    Self::HairCrop,
+  ];
+
+  /// The six hair styles, each a piece of its own: a person shows exactly one of them,
+  /// unless a hood or a helm covers the head.
+  pub const HAIR: [Self; 6] = [
+    Self::LongHair,
     Self::HairTied,
     Self::HairPlait,
     Self::HairReceding,
