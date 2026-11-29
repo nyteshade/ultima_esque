@@ -24,7 +24,7 @@ pub(crate) use kit::{Kit, ROUND_SIDES, THIN_SIDES, full_width};
 pub(crate) use loft::{Section, loft};
 pub(crate) use masonry::Coursing;
 pub(crate) use mix::mixed;
-pub(crate) use painted_like::built_alike;
+pub(crate) use painted_like::{built_alike, finer_rung};
 pub(crate) use rock::{ball_fullness, rock_paint};
 pub(crate) use roofing::Pitch;
 pub(crate) use timber::Boards;

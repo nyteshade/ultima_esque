@@ -44,7 +44,10 @@ const MAX_LINES: usize = 400;
 /// of the dungeon levels kept once laid out (game's `land/dungeon_levels.rs`, which a second
 /// visit reads instead of laying the level out again); and the 5 of the face up close
 /// (models' `person/face_grid.rs`, `person/face_paint.rs`, `person/eye_shape.rs`,
-/// `person/brow.rs` and their test `library/face.rs`).
+/// `person/brow.rs` and their test `library/face.rs`); and the one of the eye seen from
+/// in front (`models/tests/library/eye_opening.rs`, which rasterizes the head and counts
+/// the pixels of the opening); and the one of the hedge's colour (models' test
+/// `library/hedge_colour.rs`).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -58,7 +61,9 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 1
   + 3
   + 1
-  + 5;
+  + 5
+  + 1
+  + 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

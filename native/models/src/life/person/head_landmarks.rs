@@ -7,8 +7,9 @@ use super::head_measure::HeadMeasure;
 
 /// How far the brow ridge stands out, in metres.
 const BROW_PUSH: f64 = 0.009;
-/// How far an eye socket is set in, in metres.
-const SOCKET_IN: f64 = 0.010;
+/// How far an eye socket is set in, in metres: deep enough that the skin of the socket
+/// lies behind the eyeball across the whole opening between the lids, so the white shows.
+const SOCKET_IN: f64 = 0.016;
 /// How far the lid above an eye stands out, in metres.
 const LID_PUSH: f64 = 0.005;
 /// How far a cheekbone stands out, in metres.
@@ -48,6 +49,10 @@ pub(super) struct Landmark {
   pub(super) spread_up: f64,
   /// Which way it pushes the surface, and how far, in metres.
   pub(super) push: Vec3,
+  /// True where the push is held to the front of the face, so that a feature set into
+  /// the face does not also dent the back of the skull. The one push that makes the back
+  /// of the skull fuller is not held.
+  pub(super) held: bool,
 }
 
 /// The landmarks of one head, in the order they are summed: the broad shapes first, the
@@ -70,6 +75,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.9,
       spread_up: 0.7,
       push: Vec3::new(0.0, 0.0, -SKULL_BACK_PUSH),
+      held: false,
     },
     // The temples, set in above and behind the eyes.
     Landmark {
@@ -78,6 +84,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.22,
       spread_up: 0.3,
       push: Vec3::new(-TEMPLE_IN, 0.0, 0.0),
+      held: true,
     },
     Landmark {
       across: -0.92,
@@ -85,6 +92,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.22,
       spread_up: 0.3,
       push: Vec3::new(TEMPLE_IN, 0.0, 0.0),
+      held: true,
     },
     // The brow ridge, across the whole forehead.
     Landmark {
@@ -93,6 +101,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.62,
       spread_up: 0.09,
       push: Vec3::new(0.0, 0.0, BROW_PUSH),
+      held: true,
     },
     // The cheekbones, out and a little forward.
     Landmark {
@@ -101,6 +110,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.24,
       spread_up: 0.16,
       push: Vec3::new(CHEEK_PUSH * 0.5, 0.0, CHEEK_PUSH),
+      held: true,
     },
     Landmark {
       across: -0.66,
@@ -108,6 +118,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.24,
       spread_up: 0.16,
       push: Vec3::new(-CHEEK_PUSH * 0.5, 0.0, CHEEK_PUSH),
+      held: true,
     },
     // The jaw's angle, where the jaw turns up toward the ear.
     Landmark {
@@ -116,6 +127,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.2,
       spread_up: 0.22,
       push: Vec3::new(JAW_PUSH, 0.0, 0.0),
+      held: true,
     },
     Landmark {
       across: -0.86,
@@ -123,6 +135,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.2,
       spread_up: 0.22,
       push: Vec3::new(-JAW_PUSH, 0.0, 0.0),
+      held: true,
     },
     // The chin.
     Landmark {
@@ -131,6 +144,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.3,
       spread_up: 0.12,
       push: Vec3::new(0.0, 0.0, CHIN_PUSH),
+      held: true,
     },
     // The bridge of the nose, from the brow down.
     Landmark {
@@ -139,6 +153,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.1,
       spread_up: 0.22,
       push: Vec3::new(0.0, 0.0, BRIDGE_PUSH),
+      held: true,
     },
     // The tip of the nose.
     Landmark {
@@ -147,6 +162,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.13,
       spread_up: 0.08,
       push: Vec3::new(0.0, 0.0, TIP_PUSH),
+      held: true,
     },
     // The nostril wings.
     Landmark {
@@ -155,6 +171,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.1,
       spread_up: 0.06,
       push: Vec3::new(0.0, 0.0, WING_PUSH),
+      held: true,
     },
     Landmark {
       across: -wing_across,
@@ -162,6 +179,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.1,
       spread_up: 0.06,
       push: Vec3::new(0.0, 0.0, WING_PUSH),
+      held: true,
     },
     // The groove above the upper lip.
     Landmark {
@@ -170,6 +188,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.06,
       spread_up: 0.05,
       push: Vec3::new(0.0, 0.0, -PHILTRUM_IN),
+      held: true,
     },
     // The upper lip and the lower.
     Landmark {
@@ -178,6 +197,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.3,
       spread_up: 0.04,
       push: Vec3::new(0.0, 0.0, LIP_PUSH),
+      held: true,
     },
     Landmark {
       across: 0.0,
@@ -185,6 +205,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.28,
       spread_up: 0.04,
       push: Vec3::new(0.0, 0.0, LIP_PUSH),
+      held: true,
     },
   ];
 
@@ -193,9 +214,10 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
     marks.push(Landmark {
       across: eye_across * side,
       up: eye,
-      spread_across: 0.2,
-      spread_up: 0.12,
+      spread_across: 0.42,
+      spread_up: 0.15,
       push: Vec3::new(0.0, 0.0, -SOCKET_IN),
+      held: true,
     });
     marks.push(Landmark {
       across: eye_across * side,
@@ -203,6 +225,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.17,
       spread_up: 0.08,
       push: Vec3::new(0.0, 0.0, LID_PUSH * 0.6),
+      held: true,
     });
     marks.push(Landmark {
       across: eye_across * side,
@@ -210,6 +233,7 @@ pub(super) fn landmarks(measure: &HeadMeasure) -> Vec<Landmark> {
       spread_across: 0.17,
       spread_up: 0.07,
       push: Vec3::new(0.0, 0.0, LID_PUSH * 0.4),
+      held: true,
     });
   }
 

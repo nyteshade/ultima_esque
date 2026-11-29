@@ -131,6 +131,10 @@ const LASH_TINT: f64 = 0.35;
 /// How much of the skin's colour the crease above the upper lid keeps.
 const CREASE_TINT: f64 = 0.85;
 
+/// How much of the skin's colour the lash line under the lower lid keeps: fainter than
+/// the upper's, which is the dark edge of the lashes.
+const LOWER_LASH_TINT: f64 = 0.62;
+
 /// Which side of the figure each of a pair is on, as [`super::parts::SIDES`] has it.
 const SIDES: [f64; 2] = super::parts::SIDES;
 
@@ -155,11 +159,18 @@ fn add_lids(mesh: &mut LifeMesh, detail: &Detail, measure: &HeadMeasure) {
   let skin_hung = Hung::on(BODY).dyed(Dye::Skin);
 
   for side in SIDES {
-    let [lash_line, upper, crease, lower] = eye_lids(detail, &eye_fit(measure, side));
+    let [lash_line, upper, crease, lower_lash, lower] =
+      eye_lids(detail, measure, &eye_fit(measure, side));
 
     mesh.add(&lash_line, &lash, round, skin_hung);
     mesh.add(&upper, &skin(), round, skin_hung);
     mesh.add(&crease, &skin().toned(CREASE_TINT), round, skin_hung);
+    mesh.add(
+      &lower_lash,
+      &skin().toned(LOWER_LASH_TINT),
+      round,
+      skin_hung,
+    );
     mesh.add(&lower, &skin(), round, skin_hung);
   }
 }

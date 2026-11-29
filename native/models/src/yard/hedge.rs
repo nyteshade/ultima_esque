@@ -7,7 +7,7 @@ use crate::model::{Collider, Model};
 use crate::number::{nearest, real, whole};
 
 use crate::landmark::kit::{Kit, THIN_SIDES, hewn_cells};
-use crate::landmark::palette::{DARK_TIMBER, HEDGE_GREEN};
+use crate::landmark::palette::DARK_TIMBER;
 
 /// Height of the hedge, in metres. Same value as in `renderer/interiors/yard/hedge.js`
 /// (a 1.2 m body): chest high, the height a hedge is laid and trimmed to.
@@ -58,12 +58,15 @@ const LARGEST_LEAF: f64 = 0.12;
 /// in hedge.js.
 const SHADE: f64 = 0.35;
 
-/// How much darker the body of twigs inside is than the leaves, as a factor.
-const INNER_TONE: f64 = 0.55;
+/// How much darker the body of twigs inside is than the leaves, as a factor: the body
+/// is what shows between the leaves, so it is painted their colour and not a dark
+/// twig's, or the hedge reads near black wherever the leaves part.
+const INNER_TONE: f64 = 1.0;
 
-/// How bright the hedge drawn as one block is, against its body colour: what the
-/// leaves and the shadow between them come to together.
-const BLOCK_TONE: f64 = 0.68;
+/// How bright the hedge drawn as one block is, against the colour of its leaves: the
+/// block stands for the leaves themselves, which are all that shows of a clipped hedge
+/// seen from above, so it is painted their colour and not the dark body's.
+const BLOCK_TONE: f64 = 1.0;
 
 /// How much of the wind the outer leaves take, 0–1: a clipped hedge only shivers.
 const LEAF_WIND: f64 = 0.25;
@@ -77,7 +80,9 @@ const SEED: u32 = 9_011;
 /// Builds a hedge `width` metres along x and `depth` metres along z.
 pub(super) fn build(width: f64, depth: f64, detail: Detail) -> Model {
   let mut kit = Kit::new(detail);
-  let body = Paint::new(HEDGE_GREEN, Surface::Leaf).shaded(SHADE);
+  // The body is what shows between the leaves, so it is painted their colour: a dark
+  // twig's would read as a black hedge wherever the leaves part.
+  let body = Paint::new(NEW_GROWTH, Surface::Leaf).shaded(SHADE);
   let (half_width, half_depth) = (width / 2.0, depth / 2.0);
 
   kit.collide(Collider::rect(0.0, 0.0, half_width, half_depth, HEIGHT));
@@ -100,7 +105,9 @@ pub(super) fn build(width: f64, depth: f64, detail: Detail) -> Model {
         ),
         0.0,
       ),
-      &body.toned(BLOCK_TONE),
+      &Paint::new(NEW_GROWTH, Surface::Leaf)
+        .shaded(SHADE)
+        .toned(BLOCK_TONE),
     );
 
     return kit.finish();

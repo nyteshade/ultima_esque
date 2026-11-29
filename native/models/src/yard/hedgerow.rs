@@ -6,7 +6,7 @@ use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Paint, Surface, Wind};
 use crate::model::{Collider, Model};
-use crate::number::{index, nearest, real, whole};
+use crate::number::{index, narrow, nearest, real, whole};
 
 use crate::landmark::kit::{Chance, Kit, THIN_SIDES};
 use crate::landmark::palette::{DARK_TIMBER, HEDGE_LEAF, HEDGE_LEAF_DARK, HEDGE_LEAF_PALE};
@@ -16,7 +16,7 @@ use super::billow::Billow;
 use super::hedge_growth::HedgeGrowth;
 use super::hedgerow_layout::{GAP_HALF, hedge_billows, summed_billows};
 use super::hedgerow_ridge::horizon_billows;
-use super::hedgerow_tree::{Standout, grow_standout};
+use super::hedgerow_tree::{Standout, TREE_SHRUB, grow_standout};
 
 /// How far from the middle of a stretch what stands out of it may be, as a share of
 /// the stretch's length: clear of the ends, where the next stretch begins.
@@ -59,12 +59,13 @@ const LARGEST_LEAF: f64 = 0.18;
 /// clipped one's 0.25.
 const LEAF_WIND: f64 = 0.4;
 
-/// How much darker the foot of the hedge is than its top, 0–1. Same as the clipped
-/// hedge's `SHADE`.
-const SHADE: f64 = 0.35;
+/// How much darker the foot of the hedge is than its top, 0–1: a little more than the
+/// clipped hedge's 0.35, so that a grown hedge's sides read as sides and not as its top
+/// seen edge on.
+const SHADE: f64 = 0.40;
 
 /// How much darker the twigs and shade inside the billows are than the leaves.
-const INNER_TONE: f64 = 0.65;
+const INNER_TONE: f64 = 1.0;
 
 /// The leaves of the hedge's shrubs: hawthorn's green, blackthorn's darker and bluer
 /// leaf, hazel's paler one, and the leaf of a hedgerow tree (field maple, ash), which is
@@ -74,6 +75,11 @@ const SHRUBS: [[u8; 3]; 4] = [HEDGE_LEAF, HEDGE_LEAF_DARK, HEDGE_LEAF_PALE, OAK_
 
 /// Which of [`SHRUBS`] a billow of the hedge itself may be: the first three.
 const HEDGE_SHRUBS: usize = 3;
+
+/// How bright a hedgerow tree's crown is beside its leaf colour: what a broadleaf
+/// crown's leaves come to together, its lowest at 0.62 and its inside at 0.55 of full
+/// light. A crown is not lit as one flat leaf is.
+const TREE_TONE: f64 = 0.70;
 
 /// What stands out of each of the [`HedgeGrowth::STRETCHES`] stretches, lowest first:
 /// a tree, two tall hawthorns and two gaps in twelve, scattered by the rule's heights.
@@ -242,6 +248,67 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, height: u8, detail: Det
   kit.finish()
 }
 
+/// How much a corner of a far stand-in counts toward the colour it is given, whatever
+/// way it faces: a tenth, so that corners turned away still show between the others.
+/// Same value as `SHOWS_FACING` in `prop/tree/broadleaf/build.rs`.
+const SHOWS_FACING: f64 = 0.1;
+
+/// How near a finer corner's way must be to a stand-in corner's way to be counted as
+/// facing it: the cosine of twenty degrees, the cone the broadleaf's horizon stand-in
+/// is painted over.
+const FACING_WITHIN: f64 = 0.94;
+
+/// Repaints `coarse`, a hedge's far stand-in, corner by corner from `finer`, the rung
+/// before it: each corner takes the mean colour of the finer corners that face its way,
+/// weighed by how much of each faces that way. A hedge's stand-in is a few large
+/// billows where the finer level has many small ones, so its own faces are turned more
+/// squarely to the sky than the crowd they stand for; painted this way it is lit as the
+/// hedge it replaces is, from above and from the side alike.
+pub(super) fn painted_like_leaves(coarse: &mut Model, finer: &Model) {
+  let mut leaves: Vec<(Vec3, [f64; 3])> = Vec::new();
+
+  for mesh in [&finer.solid, &finer.sheets] {
+    for vertex in &mesh.vertices {
+      let [x, y, z] = vertex.normal.map(f64::from);
+
+      leaves.push((
+        Vec3::new(x, y, z).unit_or(Vec3::Y),
+        vertex.color.map(f64::from),
+      ));
+    }
+  }
+
+  if leaves.is_empty() {
+    return;
+  }
+
+  for mesh in [&mut coarse.solid, &mut coarse.sheets] {
+    for vertex in &mut mesh.vertices {
+      let [x, y, z] = vertex.normal.map(f64::from);
+      let toward = Vec3::new(x, y, z).unit_or(Vec3::Y);
+      let (mut shown, mut weight) = ([0.0; 3], 0.0);
+
+      for (way, color) in &leaves {
+        if way.dot(toward) < FACING_WITHIN {
+          continue;
+        }
+
+        let faces = way.dot(toward).max(0.0) + SHOWS_FACING;
+
+        for (channel, total) in shown.iter_mut().enumerate() {
+          *total += color[channel] * faces;
+        }
+
+        weight += faces;
+      }
+
+      if weight > 0.0 {
+        vertex.color = shown.map(|channel| narrow(channel / weight));
+      }
+    }
+  }
+}
+
 /// The paint of the twigs and shade inside a billow of `shrub`, `tone` times the leaf's
 /// colour. Up close the billow is the dark body under the leaves; from far off it is all
 /// that is drawn, so it is painted the leaves' own colour, which is what a hedge seen
@@ -252,7 +319,13 @@ fn body(shrub: usize, tone: f64) -> Paint {
     Surface::Leaf,
   )
   .shaded(SHADE)
-  .toned(tone)
+  .toned(tone * shrub_tone(shrub))
+}
+
+/// How bright a billow of `shrub` is beside its leaf colour: a hedgerow tree's crown is
+/// shaded as a crown is, the hedge's own shrubs are not.
+fn shrub_tone(shrub: usize) -> f64 {
+  if shrub == TREE_SHRUB { TREE_TONE } else { 1.0 }
 }
 
 /// The bare stems that show in a gap at `place` metres along.
@@ -290,6 +363,7 @@ fn hedge_leaves(kit: &mut Kit, billows: &[Billow], seed: u32) {
     };
     let leaf = Paint::new(*color, Surface::Leaf)
       .shaded(SHADE)
+      .toned(shrub_tone(shrub))
       .blown(Wind::Even(LEAF_WIND));
 
     kit.leaves_up_to(

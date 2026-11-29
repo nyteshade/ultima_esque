@@ -24,6 +24,8 @@ mod building_standing;
 #[cfg(test)]
 mod dungeons;
 #[cfg(test)]
+mod eye_opening;
+#[cfg(test)]
 mod face;
 #[cfg(test)]
 mod families;
@@ -40,6 +42,8 @@ mod hair_models;
 #[cfg(test)]
 mod hand;
 mod head;
+#[cfg(test)]
+mod hedge_colour;
 #[cfg(test)]
 mod house_ways;
 #[cfg(test)]

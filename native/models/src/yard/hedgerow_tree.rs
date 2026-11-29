@@ -28,7 +28,7 @@ pub(super) enum Standout {
 const HAWTHORN_SHRUB: usize = 0;
 
 /// See [`HAWTHORN_SHRUB`].
-const TREE_SHRUB: usize = 3;
+pub(super) const TREE_SHRUB: usize = 3;
 
 /// A tall hawthorn: its height, the radius of its stems, and the least and largest
 /// radius of its billows, in metres. Hawthorn left uncut grows to 5 or 6 m; this one

@@ -46,7 +46,7 @@ fn painted_down(detail: Detail, build: &impl Fn(Detail) -> Model) -> Model {
 /// How the rung just finer than `detail` is built: the level itself for the rung after
 /// a level, the rung after the level before for a level. Every far rung's finer rung
 /// lies nearer the middle level, so painting down from rung to rung ends there.
-fn finer_rung(detail: Detail) -> Detail {
+pub(crate) fn finer_rung(detail: Detail) -> Detail {
   let rung =
     (LodChain::rung_of(detail.lod) + usize::from(detail.coarser > 1.0)).min(LodChain::RUNGS - 1);
 

@@ -12,12 +12,25 @@ use super::super::sculpt::egg;
 use super::head_measure::HeadMeasure;
 use super::head_shape::surface_at;
 
-/// The eyeball's radius, in metres: a grown eye is 24 mm across.
+/// The eyeball's radius, in metres: a grown eye is 24 mm across. The ball is a sphere for
+/// its back, which sits inside the skull; the part that shows is the lens below.
 pub(super) const EYE_RADIUS: f64 = 0.012;
+
+/// Half the width of the part of the eye that shows, in metres: 28 mm across, which fills
+/// the opening between the lids from corner to corner.
+const EYE_HALF_WIDE: f64 = 0.0155;
+
+/// Half the height of the part of the eye that shows, in metres: 14 mm, so the lens
+/// reaches past the opening above and below and the lids cut it.
+const EYE_HALF_TALL: f64 = 0.0095;
+
+/// How deep the lens that shows is, in metres: shallow, so its front stays in front of
+/// the skin of the socket across the whole opening instead of sinking into it.
+const EYE_DEPTH: f64 = 0.0035;
 
 /// How far in front of the skin at the eye the front of the ball stands, in metres: a
 /// millimetre and a half, so the white shows through the opening and no more.
-const EYE_PROUD: f64 = 0.0015;
+const EYE_PROUD: f64 = 0.0025;
 
 /// The iris's radius, in metres: 11.5 mm across, which is a grown iris.
 const IRIS_RADIUS: f64 = 0.00575;
@@ -33,8 +46,8 @@ const PUPIL_RADIUS: f64 = 0.002;
 const OPENING_HALF_WIDE: f64 = 0.014;
 
 /// The opening's height above the eye's middle, in metres: the upper lid comes down this
-/// far over the ball.
-const OPENING_ABOVE: f64 = 0.005;
+/// far over the ball, which is a millimetre and three-quarters over the top of the iris.
+const OPENING_ABOVE: f64 = 0.004;
 
 /// The opening's height below the eye's middle, in metres.
 const OPENING_BELOW: f64 = 0.005;
@@ -42,13 +55,12 @@ const OPENING_BELOW: f64 = 0.005;
 /// How far the lids stand off the ball, in metres.
 const LID_LIFT: f64 = 0.0012;
 
-/// How far the lids reach from the opening: up over the ball and down under it, in
-/// radians. The far edge then lies inside the skin of the socket, so no seam shows.
-const LID_SPAN: f64 = 0.62;
+/// Half the width of the sheet a lid is cut from, in metres: a little wider than the
+/// opening, so the lid reaches past the eye's corners and no gap shows there.
+const LID_HALF_WIDE: f64 = EYE_HALF_WIDE + LID_LIFT;
 
-/// How near the top of the ball a lid stops, in radians from the front: past it the lid
-/// would cross the ball's own top.
-const LID_LIMIT: f64 = 1.30;
+/// Half the height of the sheet a lid is cut from, in metres.
+const LID_HALF_TALL: f64 = EYE_HALF_TALL + LID_LIFT;
 
 /// How many rows a lid is cut into from its edge outward.
 const LID_ROWS: usize = 4;
@@ -89,6 +101,13 @@ impl EyeFit {
     self.centre + Vec3::new(0.0, 0.0, self.radius)
   }
 
+  /// The middle of the lens that shows, in metres: the shallow front of the eye, whose
+  /// own front is the ball's front.
+  #[must_use]
+  pub fn lens_centre(&self) -> Vec3 {
+    self.front() - Vec3::new(0.0, 0.0, EYE_DEPTH)
+  }
+
   /// The back of the eyeball, in metres: it must lie inside the skull.
   #[must_use]
   pub fn back(&self) -> Vec3 {
@@ -115,12 +134,12 @@ pub fn eye_fit(measure: &HeadMeasure, side: f64) -> EyeFit {
 
 /// The eyeball, the iris and the pupil of the eye on `side`: three shapes.
 pub(super) fn eye_ball(detail: &Detail, fit: &EyeFit) -> [Shape; 3] {
-  let radii = Vec3::new(fit.radius, fit.radius, fit.radius);
-  let iris_at = fit.centre + Vec3::new(0.0, 0.0, fit.radius - IRIS_PROUD);
-  let pupil_at = fit.centre + Vec3::new(0.0, 0.0, fit.radius + IRIS_PROUD * 0.5);
+  let radii = Vec3::new(EYE_HALF_WIDE, EYE_HALF_TALL, EYE_DEPTH);
+  let iris_at = fit.front() - Vec3::new(0.0, 0.0, IRIS_PROUD);
+  let pupil_at = fit.front() + Vec3::new(0.0, 0.0, IRIS_PROUD * 0.5);
 
   [
-    egg(detail, fit.centre, radii, NEAR_CUTS - 1),
+    egg(detail, fit.lens_centre(), radii, NEAR_CUTS - 1),
     egg(
       detail,
       iris_at,
@@ -147,28 +166,49 @@ pub(super) fn eye_paints() -> [crate::mesh::Paint; 3] {
 
 /// The lids of the eye at `fit`: the lash line along the upper lid's edge, the upper lid,
 /// the crease above it, and the lower lid. `detail` sets how finely they are cut.
-pub(super) fn eye_lids(detail: &Detail, fit: &EyeFit) -> [Shape; 4] {
+pub(super) fn eye_lids(detail: &Detail, measure: &HeadMeasure, fit: &EyeFit) -> [Shape; 5] {
   let columns = detail.sides(LID_COLUMNS).max(4);
   let rows = detail.bands(LID_ROWS).max(1);
 
   [
-    lid(fit, true, 0.0, LASH_SHARE, columns, rows.max(1)),
-    lid(fit, true, LASH_SHARE, CREASE_FROM, columns, rows),
-    lid(fit, true, CREASE_FROM, 1.0, columns, rows),
-    lid(fit, false, 0.0, 1.0, columns, rows),
+    lid(measure, fit, true, 0.0, LASH_SHARE, columns, rows.max(1)),
+    lid(measure, fit, true, LASH_SHARE, CREASE_FROM, columns, rows),
+    lid(measure, fit, true, CREASE_FROM, 1.0, columns, rows),
+    lid(
+      measure,
+      fit,
+      false,
+      0.0,
+      LOWER_LASH_SHARE,
+      columns,
+      rows.max(1),
+    ),
+    lid(measure, fit, false, LOWER_LASH_SHARE, 1.0, columns, rows),
   ]
 }
 
-/// How much of the upper lid's edge the lash line takes, as a share of the lid's span.
-const LASH_SHARE: f64 = 0.12;
+/// How much of the upper lid's edge the lash line takes, as a share of the lid's span:
+/// about a millimetre and a quarter of the six and a half the upper lid spans.
+const LASH_SHARE: f64 = 0.19;
+
+/// How much of the lower lid's edge its fainter lash line takes, as a share of the lid's
+/// span: thinner than the upper's, as a lower lash line is.
+const LOWER_LASH_SHARE: f64 = 0.12;
 
 /// Where above the upper lid's edge the crease begins, as a share of the lid's span.
 const CREASE_FROM: f64 = 0.38;
 
 /// One lid, as a sheet wrapping the ball: from the opening's edge (`from` of the way out)
 /// to its far edge (`to`), across the eye from corner to corner.
-fn lid(fit: &EyeFit, upper: bool, from: f64, to: f64, columns: usize, rows: usize) -> Shape {
-  let radius = fit.radius + LID_LIFT;
+fn lid(
+  measure: &HeadMeasure,
+  fit: &EyeFit,
+  upper: bool,
+  from: f64,
+  to: f64,
+  columns: usize,
+  rows: usize,
+) -> Shape {
   let columns = columns.max(2);
   let rows = rows.max(1);
   let mut shape = Shape::new();
@@ -180,7 +220,7 @@ fn lid(fit: &EyeFit, upper: bool, from: f64, to: f64, columns: usize, rows: usiz
       .map(|column| {
         let across = real(column) / real(columns) * 2.0 - 1.0;
 
-        shape.point(lid_point(fit, radius, upper, across, out))
+        shape.point(lid_point(measure, fit, upper, across, out))
       })
       .collect();
 
@@ -198,40 +238,53 @@ fn lid(fit: &EyeFit, upper: bool, from: f64, to: f64, columns: usize, rows: usiz
     }
   }
 
-  face_outward(&mut shape, fit.centre);
+  face_outward(&mut shape, fit.lens_centre());
 
   shape
 }
 
 /// The point of a lid at `across` of the way from corner to corner (-1 to 1) and `out` of
-/// the way from the opening's edge to its far edge: on a ball a little larger than the
-/// eyeball, so the lid follows its curve.
-fn lid_point(fit: &EyeFit, radius: f64, upper: bool, across: f64, out: f64) -> Vec3 {
-  let across = across.clamp(-1.0, 1.0);
-  let flat = (1.0 - across * across).max(0.0).sqrt();
-  let edge = if upper {
-    OPENING_ABOVE * flat
-  } else {
-    -OPENING_BELOW * flat
-  };
-  let across_at = OPENING_HALF_WIDE * across;
-  // How far round the eye the corner is, and how far up the opening's edge is.
-  let round = (across_at / radius).clamp(-1.0, 1.0).asin();
-  let height =
-    (edge / radius).clamp(-1.0, 1.0).asin() + if upper { 1.0 } else { -1.0 } * out * LID_SPAN;
-  let height = if upper {
-    height.min(LID_LIMIT)
-  } else {
-    height.max(-LID_LIMIT)
-  };
+/// the way from the opening's edge to its far edge: on the front of a sheet a little
+/// larger than the eye, so the lid follows the ball's curve and its corners reach past the
+/// opening instead of wrapping round it.
+///
+/// The opening's edge is the almond the lids leave: an ellipse as wide as the opening and
+/// as tall as its half height. The lid's far edge is a larger ellipse, which lies inside
+/// the skin of the socket. `out` runs from one to the other.
+fn lid_point(measure: &HeadMeasure, fit: &EyeFit, upper: bool, across: f64, out: f64) -> Vec3 {
+  let out = out.clamp(0.0, 1.0);
+  // Round the almond from one corner to the other: the sine runs across the eye and the
+  // cosine up it, so the edge is an almond and not a box.
+  let (up_share, across_share) = (across.clamp(-1.0, 1.0) * FRONT_QUARTER).sin_cos();
+  let edge_across = OPENING_HALF_WIDE * across_share;
+  let edge_up = if upper { OPENING_ABOVE } else { OPENING_BELOW } * up_share;
+  let far_across = LID_HALF_WIDE * across_share;
+  let far_up = LID_HALF_TALL * up_share;
+  let x = edge_across + (far_across - edge_across) * out;
+  let y = edge_up + (far_up - edge_up) * out;
+  // The lid's edge stands just off the ball; its far edge lies on the skin of the socket,
+  // so no gap shows between the lid and the face.
+  let ball = fit.lens_centre().z
+    + EYE_DEPTH
+      * (1.0 - (x / EYE_HALF_WIDE).powi(2) - (y / EYE_HALF_TALL).powi(2))
+        .max(0.0)
+        .sqrt();
+  let skin = skin_z(measure, fit, x, y);
+  let z = ball + LID_LIFT + (skin - ball - LID_LIFT) * out;
 
-  fit.centre
-    + Vec3::new(
-      radius * round.sin() * height.cos(),
-      radius * height.sin(),
-      radius * round.cos() * height.cos(),
-    )
+  Vec3::new(fit.lens_centre().x + x, fit.lens_centre().y + y, z)
 }
+
+/// The front of the skin of the socket at `x` and `y` metres from the eye's middle.
+fn skin_z(measure: &HeadMeasure, fit: &EyeFit, x: f64, y: f64) -> f64 {
+  let azimuth = (fit.centre.x + x).atan2(measure.half_depth * 0.7);
+  let up = ((fit.centre.y + y - measure.centre.y) / measure.half_height).clamp(-1.0, 1.0);
+
+  surface_at(measure, azimuth, up).z
+}
+
+/// A quarter turn, in radians: the almond's edge runs from one corner to the other.
+const FRONT_QUARTER: f64 = std::f64::consts::FRAC_PI_2;
 
 /// Turns `shape` so that its triangles face away from `centre`: a lid built row by row
 /// may come out wound either way, and it must be lit as the outside of the eye.

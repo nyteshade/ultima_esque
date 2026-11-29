@@ -1,7 +1,7 @@
 //! Which builder makes each yard thing.
 
-use crate::detail::{Detail, Modelled};
-use crate::landmark::kit::built_alike;
+use crate::detail::{Detail, Lod, Modelled};
+use crate::landmark::kit::{built_alike, finer_rung};
 use crate::model::Model;
 
 use super::super::hedge_growth::HedgeGrowth;
@@ -18,7 +18,29 @@ use super::yard_item::YardItem;
 
 impl Modelled for YardItem {
   fn model(&self, detail: Detail) -> Model {
-    built_alike(detail, |detail| self.built(detail))
+    match self {
+      // A hedge's far stand-in is a few large billows where the finer level has many
+      // small ones, so its faces are turned more squarely to the sky than the crowd
+      // they stand for. It is painted corner by corner from the rung before it, as the
+      // broadleaf's horizon stand-in is, so that it is lit as the hedge it replaces.
+      Self::Hedge {
+        growth: HedgeGrowth::Grown { .. },
+        ..
+      } => {
+        let mut model = self.built(detail);
+
+        if matches!(detail.lod, Lod::Near | Lod::Middle) {
+          return model;
+        }
+
+        let finer = self.built(finer_rung(detail));
+
+        hedgerow::painted_like_leaves(&mut model, &finer);
+
+        model
+      }
+      _ => built_alike(detail, |detail| self.built(detail)),
+    }
   }
 }
 

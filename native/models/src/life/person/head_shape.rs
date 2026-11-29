@@ -57,7 +57,7 @@ fn surface(measure: &HeadMeasure, azimuth: f64, up: f64, marks: &[Landmark]) -> 
   let facing = ((HALF + HALF * cos).clamp(0.0, 1.0)).powi(2);
 
   marks.iter().fold(base, |point, landmark| {
-    let hold = if landmark.push.z < 0.0 { 1.0 } else { facing };
+    let hold = if landmark.held { facing } else { 1.0 };
 
     point + landmark.push * (share(landmark, across, up) * hold)
   })
