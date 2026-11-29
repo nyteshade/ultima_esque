@@ -67,7 +67,10 @@ const MAX_LINES: usize = 400;
 /// joint transforms and holds its two-joint blend to its rest place); and the 6 of the
 /// inn's guests (rules' `interiors/tap_room.rs` and its test, game's
 /// `life/tap_room_life.rs`, and its tests `tap_room.rs`, `tap_room_seats.rs` and
-/// `tap_room_setup.rs`, which the first was split into to keep it under 400 lines).
+/// `tap_room_setup.rs`, which the first was split into to keep it under 400 lines); and the
+/// 2 that hold a building's inside to its floors (game's tests `inside_spot.rs`, which
+/// keeps the avatar's spot clear of furniture and walls, and `inn_storeys.rs`, which keeps
+/// everyone in an inn on the floor of their own storey).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -93,7 +96,8 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 1
   + 1
   + 1
-  + 6;
+  + 6
+  + 2;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.
