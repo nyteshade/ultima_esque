@@ -85,6 +85,7 @@ pub mod hedge_runs;
 pub mod hud;
 pub mod interiors;
 pub mod keys;
+pub mod lamp_light;
 pub mod lantern;
 pub mod lighting;
 pub mod map_repeat;

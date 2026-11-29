@@ -60,6 +60,7 @@ mod wall_colliders;
 mod wall_panel;
 mod wall_side;
 mod waypoints;
+mod window_light;
 mod window_mesh;
 
 pub use building_kind::BuildingKind;
@@ -95,3 +96,4 @@ pub use stairwell::{STAIR_HEADROOM, SpiralFlight, Stairwell};
 pub use standing_room::{StandingRoom, WALKER_RADIUS, Walk};
 pub use wall_side::WallSide;
 pub use waypoints::ENTRY_INSET;
+pub use window_light::WindowGlass;

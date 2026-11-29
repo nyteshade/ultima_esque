@@ -31,4 +31,8 @@ pub struct Lamp {
   /// of doors. A lamp lights only the inside of its own room, and one out of doors only
   /// what is out of doors: walls stand between, which nothing else here knows of.
   pub room: Option<usize>,
+  /// True for the light a lit window throws into the street. Such a lamp yields to every
+  /// other when the frame's list fills up: a street lamp or a carried lantern lights the
+  /// way, and a window only brightens the wall it is in.
+  pub window: bool,
 }

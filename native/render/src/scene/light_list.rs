@@ -110,14 +110,20 @@ impl LightList {
     let mut gpu_lamps = [<GpuLamp as bytemuck::Zeroable>::zeroed(); MOST_LAMPS];
     let kept_rooms = rooms.len().min(MOST_ROOMS);
     // The nearest lamps the list holds, then grouped by room, out of doors last; a sort
-    // that keeps the order within a room.
-    let mut kept_lamps: Vec<&Lamp> = lamps
+    // that keeps the order within a room. A lit window's light yields to every other: the
+    // caller lists the nearest first, so the windows kept are the nearest of them, and only
+    // as many as the lamps that light the way leave room for.
+    let listed: Vec<&Lamp> = lamps
       .iter()
       .filter(|lamp| lamp.room.is_none_or(|room| room < kept_rooms))
-      .take(MOST_LAMPS)
       .collect();
+    let (windows, others): (Vec<&Lamp>, Vec<&Lamp>) =
+      listed.into_iter().partition(|lamp| lamp.window);
+    let mut kept_lamps: Vec<&Lamp> = others.into_iter().take(MOST_LAMPS).collect();
+    let left = MOST_LAMPS - kept_lamps.len();
 
-    kept_lamps.sort_by_key(|lamp| lamp.room.unwrap_or(MOST_ROOMS));
+    kept_lamps.extend(windows.into_iter().take(left));
+    kept_lamps.sort_by_key(|lamp| (lamp.room.unwrap_or(MOST_ROOMS), lamp.window));
 
     // Where each room's lamps begin and how many it has, the rooms out of doors last.
     let mut spans = [(0_usize, 0_usize); MOST_ROOMS + 1];

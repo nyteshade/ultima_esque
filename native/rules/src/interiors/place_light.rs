@@ -37,7 +37,7 @@ const LAMP_SLOW: f64 = 5.1;
 
 /// How brightly lit windows glow in full dark with everyone up. Same value as
 /// `WINDOW_GLOW`.
-const WINDOW_GLOW: f64 = 1.6;
+pub const WINDOW_GLOW: f64 = 1.6;
 
 /// How much of the windows' glow goes with everyone abed. Same value as
 /// `WINDOWS_DIMMED_ABED`.

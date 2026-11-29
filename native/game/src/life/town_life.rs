@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use models::{LifeKind, LifePiece, SiteKind, Species, Vec3, lying_drop};
-use render::{Living, LivingPose};
+use render::{Lamp, Living, LivingPose};
 use rules::character::Stance;
+use rules::color::srgb_to_linear;
 use rules::interiors::{FEATHERS, GROUND_PER_PERSON, TownsfolkWalks, YardFlock};
+use rules::lantern::{CARRIED_AT, CARRIED_DECAY, CARRIED_POWER, CARRIED_REACH};
 use rules::models::lamp_glow::FLAME;
 use rules::wildlife::grazer_kind;
 use world::{Manifest, WorldSampler};
@@ -24,6 +26,11 @@ const TOWN_REACH: f64 = 250.0;
 
 /// How strongly a lit lantern carried at night glows, in the accent's measure.
 const LANTERN_GLOW: f64 = 4.0;
+
+/// How wide and tall the flame in a carried lantern is, in meters: an oil lamp's wick
+/// flame, as `lights::listed_lights` gives a street lamp's glass. Its light comes from a
+/// ball half its widest measure across.
+const LANTERN_FLAME: [f64; 2] = [0.02, 0.05];
 
 /// One in this many townsfolk wears a cloak about the streets, by their place in the
 /// rule's list, besides everyone hooded.
@@ -111,9 +118,9 @@ impl TownLife {
     moment: &LifeMoment,
     gaits: &mut FigureGaits,
     random: &mut impl FnMut() -> f64,
-    seen: (&mut Vec<Living>, &mut Vec<[f64; 2]>),
+    seen: (&mut Vec<Living>, &mut Vec<[f64; 2]>, &mut Vec<Lamp>),
   ) {
-    let (living, talkers) = seen;
+    let (living, talkers, lamps) = seen;
     let (manifest, sampler) = world;
     let (land, solids) = land;
     let tile = manifest.tile_size_meters;
@@ -206,6 +213,30 @@ impl TownLife {
         let pose = gaits.pose(id, moment.dt, person.speed, Stance::Ground, moment.wind);
 
         talkers.push([east, south]);
+
+        // A lantern lit in the street throws its light on the paving round the one who
+        // carries it, at the lantern's own place in their hand.
+        if person.lit {
+          let (sin, cos) = (person.turn + grounds.turn).sin_cos();
+          let [right, up, forward] = CARRIED_AT;
+
+          lamps.push(Lamp {
+            at: [
+              east + right * cos + forward * sin,
+              ground(east, south) + floor + up,
+              south + forward * cos - right * sin,
+            ],
+            color: srgb_to_linear(FLAME),
+            power: CARRIED_POWER,
+            reach: CARRIED_REACH,
+            decay: CARRIED_DECAY,
+            radius: LANTERN_FLAME[0].max(LANTERN_FLAME[1]) / 2.0,
+            flame: [0.0; 2],
+            room: None,
+            window: false,
+          });
+        }
+
         living.push(Living {
           kind: LifeKind::Person,
           variant: look.variant,

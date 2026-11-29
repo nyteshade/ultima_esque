@@ -56,7 +56,9 @@ const MAX_LINES: usize = 400;
 /// `yard/hedgerow.rs` into `yard/hedgerow_standin.rs`); and the one that times the ship's
 /// and the camp's models (`models/examples/life_model_cost.rs`, which says whether they
 /// are worth building off the frame's thread); and the one of the window's own picture
-/// size (`game/tests/plain/fitted_scale.rs`).
+/// size (`game/tests/plain/fitted_scale.rs`); and the 6 of the lit windows' light (models'
+/// `building/window_light.rs`, game's `lights/window_lamps.rs`, rules' `lamp_light.rs`,
+/// and their three tests).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -77,7 +79,8 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 2
   + 1
-  + 1;
+  + 1
+  + 6;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

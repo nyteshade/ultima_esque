@@ -57,6 +57,8 @@ mod horizon;
 #[cfg(test)]
 mod life_skinning;
 #[cfg(test)]
+mod light_list;
+#[cfg(test)]
 mod lighting;
 #[cfg(test)]
 mod meridian;

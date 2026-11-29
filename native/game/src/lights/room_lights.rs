@@ -12,6 +12,7 @@ use rules::interiors::room_light::{
 use world::wrap::nearest_wrapped_delta;
 
 use super::listed_lights::{LampKind, ListedLamp, listed_lights};
+use super::window_lamps::{ListedWindow, listed_windows, window_lamp};
 use crate::game_error::GameError;
 use crate::land::Land;
 
@@ -52,6 +53,8 @@ pub struct RoomLights {
   rooms: Vec<LitRoom>,
   /// The lamps listed, the nearest first.
   listed_lamps: Vec<ListedLamp>,
+  /// The lit windows listed, the nearest first.
+  listed_windows: Vec<ListedWindow>,
   /// This frame's lamps.
   lamps: Vec<Lamp>,
 }
@@ -65,6 +68,7 @@ impl RoomLights {
       listed: None,
       rooms: Vec::new(),
       listed_lamps: Vec::new(),
+      listed_windows: Vec::new(),
       lamps: Vec::new(),
     }
   }
@@ -101,9 +105,12 @@ impl RoomLights {
 
     if stale {
       let (rooms, lamps, whole) = listed_lights(land, (east, south), LISTED_REACH, MOST_ROOMS)?;
+      let (windows, windows_whole) = listed_windows(land, (east, south), LISTED_REACH)?;
 
       self.rooms = rooms;
       self.listed_lamps = lamps;
+      self.listed_windows = windows;
+      let whole = whole && windows_whole;
       // What was not built yet is listed when the frame after finds it built.
       self.listed = whole.then_some((east, south));
     }
@@ -146,8 +153,18 @@ impl RoomLights {
           // The flame grows and shrinks with the light it gives, as it wavers and as the
           // fire is banked: its area with the light, so each side with the root of it.
           flame: listed.flame.map(|side| side * share.max(0.0).sqrt()),
+          window: false,
         })
       }));
+
+    // Every lit window throws its light out into the street, after the street lamps and the
+    // fires, so that a list that fills up keeps the lamps that light the way first.
+    self.lamps.extend(
+      self
+        .listed_windows
+        .iter()
+        .filter_map(|window| window_lamp(window, night, hour)),
+    );
 
     // A room is lit all round by its own lamps' light, thrown back from its walls, floor and
     // ceiling: as much as its lamps give for its floor's size.

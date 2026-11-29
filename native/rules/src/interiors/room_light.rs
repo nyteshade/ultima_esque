@@ -55,6 +55,34 @@ pub const STREET_LAMP_REACH: f64 = 26.0;
 /// See [`STREET_LAMP_COLOR`].
 pub const STREET_LAMP_DECAY: f64 = PHYSICAL_DECAY;
 
+/// The strength of the light a lit window throws out into the street, as three.js counts a
+/// light, when every household is up and it is fully dark: the window's own glow
+/// (`place_light::window_glow`) scaled to this.
+///
+/// A street lamp burns at 22 ([`STREET_LAMP_COLOR`]'s light) and reaches 26 m. A window is
+/// a smaller, softer source: at 10 it lays on the paving a meter below and a meter out
+/// about 3.2 times the moonlight there, and about 0.45 of what a street lamp lays at the
+/// same distance, so the pool under a ground-floor window is plainly a pool and plainly
+/// dimmer than a lamp's.
+pub const WINDOW_LAMP_POWER: f64 = 10.0;
+/// How far a lit window's light reaches into the street, in meters: across a lane and a
+/// little onto the far paving, so that the pool under a ground-floor window is a pool and
+/// not a wash over the whole square.
+pub const WINDOW_LAMP_REACH: f64 = 6.0;
+/// How a lit window's light falls off with distance: the inverse square, as every other
+/// lamp's does ([`PHYSICAL_DECAY`]).
+pub const WINDOW_LAMP_DECAY: f64 = PHYSICAL_DECAY;
+
+/// How far out from the middle of a window's glass its light is hung, in meters: clear of
+/// the wall's outside face, so that the light is the street's and not the room's, and near
+/// enough that the reveal does not shade the paving below it.
+pub const WINDOW_LAMP_OUTSIDE: f64 = 0.4;
+
+/// The least a window's light stands beyond the wall's outside face, in meters. A round
+/// tower's glass stands on the chord across the inside face, most of a wall's depth in, so
+/// [`WINDOW_LAMP_OUTSIDE`] from the glass alone would leave the light inside the stone.
+pub const WINDOW_LAMP_CLEAR: f64 = 0.1;
+
 /// What a window pane looks like seen from inside a room, by day and by night, as sRGB
 /// bytes: the bright day beyond it, or the dark. Same colours as `ROOM_PANE` in
 /// place-light.js, which `place_light::ROOM_PANE_DAY` and `ROOM_PANE_NIGHT` give as text.

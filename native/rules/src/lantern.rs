@@ -23,6 +23,23 @@ pub const LANTERN_DECAY: f64 = 1.6;
 /// `LANTERN_HEIGHT`.
 pub const LANTERN_HEIGHT: f64 = 1.1;
 
+/// Where a townsperson's lantern hangs, in meters right, up and forward of their feet, in
+/// their own frame: the off hand, as `renderer/interiors/townsfolk.js` sets it. Same
+/// values as the `lantern.position.set` there.
+pub const CARRIED_AT: [f64; 3] = [0.31, 0.72, 0.16];
+
+/// How strong a townsperson's lantern is, as three.js counts a light: a hand lantern, not
+/// the traveller's own (which is [`LANTERN_FULL`]), so that the pool round a passer-by is
+/// as bright as the pool under a lit window and no brighter than a street lamp's.
+pub const CARRIED_POWER: f64 = 6.0;
+
+/// How far a townsperson's lantern reaches, in meters: across the lane they walk down.
+pub const CARRIED_REACH: f64 = 5.0;
+
+/// How a townsperson's lantern falls off with distance: the inverse square, as every other
+/// lamp's does.
+pub const CARRIED_DECAY: f64 = 2.0;
+
 /// The flame is brighter and dimmer by up to this share of itself. Same value as
 /// `FLICKER`.
 pub const FLICKER: f64 = 0.07;

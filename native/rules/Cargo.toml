@@ -14,3 +14,9 @@ world.workspace = true
 [dev-dependencies]
 fixture_support.workspace = true
 serde_json.workspace = true
+
+# What a rule does, reckoned on the CPU with no fixture: the light a lit window throws on
+# the paving.
+[[test]]
+name = "window_pool"
+path = "tests/plain/window_pool.rs"

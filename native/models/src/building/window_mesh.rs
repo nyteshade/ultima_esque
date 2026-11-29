@@ -73,7 +73,7 @@ impl BuildingPlan {
   /// opening's frame. In a straight wall, set back from the outside face; in a round
   /// tower, on the chord across the inside face, the one place a flat pane meets both
   /// jambs of an opening whose sides splay.
-  fn glass_plane(&self, opening: &Opening) -> f64 {
+  pub(super) fn glass_plane(&self, opening: &Opening) -> f64 {
     let (_, ahead) = self.opening_reach(opening);
 
     match self.footprint {

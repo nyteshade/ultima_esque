@@ -173,7 +173,7 @@ impl<'world> LifeRun<'world> {
         moment,
         &mut self.gaits,
         &mut random,
-        (&mut self.living, &mut abroad),
+        (&mut self.living, &mut abroad, &mut self.lamps),
       );
       self.talkers.extend(abroad.into_iter().map(|at| (at, None)));
       times.towns = since(began);
