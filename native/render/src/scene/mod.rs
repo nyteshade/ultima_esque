@@ -46,7 +46,7 @@ pub(crate) use gloss::gloss_constants;
 pub use ground_readiness::GroundReadiness;
 pub(crate) use hdr_target::HdrTarget;
 pub use lamp::Lamp;
-pub use light_list::{MOST_LAMPS, MOST_ROOMS};
+pub use light_list::{MOST_LAMPS, MOST_OUTDOOR_LAMPS, MOST_ROOMS};
 pub use lit_room::LitRoom;
 pub use scene::Scene;
 pub use scene_air::SceneAir;

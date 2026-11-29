@@ -111,8 +111,8 @@ pub use pass_timer::{FrameTimes, PassTime, PassTimer, TimedPass};
 pub use post::BloomKernel;
 pub use render_error::RenderError;
 pub use scene::{
-  GroundReadiness, LEAST_RENDER_SCALE, Lamp, LitRoom, MOST_LAMPS, MOST_ROOMS, Scene, SceneAir,
-  SceneFrame, SceneReport, SceneWater, TargetShape,
+  GroundReadiness, LEAST_RENDER_SCALE, Lamp, LitRoom, MOST_LAMPS, MOST_OUTDOOR_LAMPS, MOST_ROOMS,
+  Scene, SceneAir, SceneFrame, SceneReport, SceneWater, TargetShape,
 };
 pub use shadow::{
   CASCADE_COUNT, CASCADE_RATIO, GroundSpan, ShadowCascade, shadow_cascades, shadow_reach,

@@ -61,11 +61,33 @@ fn a_town_square_at_ten_at_night_holds_the_light_of_its_lit_windows() {
   let windows: Vec<&Lamp> = lamps.iter().filter(|lamp| lamp.window).collect();
 
   println!(
-    "{} lamps at {NIGHT}:00, {} of them windows, {} in rooms, {} out of doors",
+    "{} lamps at {NIGHT}:00: {} windows, {} in rooms, {} out of doors not windows",
     lamps.len(),
     windows.len(),
     lamps.iter().filter(|lamp| lamp.room.is_some()).count(),
-    lamps.iter().filter(|lamp| lamp.room.is_none()).count()
+    lamps
+      .iter()
+      .filter(|lamp| lamp.room.is_none() && !lamp.window)
+      .count()
+  );
+  // What the frame's list sends: the street's own lamps first, then the nearest windows,
+  // then the rooms.
+  let (outdoors, indoors): (Vec<&Lamp>, Vec<&Lamp>) =
+    lamps.iter().partition(|lamp| lamp.room.is_none());
+  let (windows_listed, way): (Vec<&Lamp>, Vec<&Lamp>) =
+    outdoors.into_iter().partition(|lamp| lamp.window);
+  let kept_way = way.len().min(render::MOST_OUTDOOR_LAMPS);
+  let kept_windows = windows_listed
+    .len()
+    .min(render::MOST_OUTDOOR_LAMPS - kept_way);
+  let kept_rooms = indoors
+    .len()
+    .min(render::MOST_LAMPS - kept_way - kept_windows);
+
+  println!(
+    "the list sends {} lamps: {kept_way} that light the way, {kept_windows} windows, \
+     {kept_rooms} in rooms",
+    kept_way + kept_windows + kept_rooms
   );
   assert!(
     !windows.is_empty(),

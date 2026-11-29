@@ -9,6 +9,12 @@ use crate::narrow::narrow;
 /// rooms in sight, and every pixel looks at each of them, so the list is kept short.
 pub const MOST_LAMPS: usize = 64;
 
+/// The most lamps out of doors one frame lights with: the street lamps, the carried
+/// lanterns and the lit windows together. A town square at night has hundreds of lit
+/// windows in sight, and every pixel looks at each lamp, so the street takes half the list
+/// and the rooms near the camera keep the other half.
+pub const MOST_OUTDOOR_LAMPS: usize = MOST_LAMPS / 2;
+
 /// The most rooms one frame gives their own light: the nearest to the camera. A house
 /// has two to six; thirty-two take in the buildings round a street. A room further off,
 /// seen through a window, is lit as out of doors.
@@ -109,20 +115,26 @@ impl LightList {
     let mut gpu_rooms = [<GpuRoom as bytemuck::Zeroable>::zeroed(); MOST_ROOMS];
     let mut gpu_lamps = [<GpuLamp as bytemuck::Zeroable>::zeroed(); MOST_LAMPS];
     let kept_rooms = rooms.len().min(MOST_ROOMS);
-    // The nearest lamps the list holds, then grouped by room, out of doors last; a sort
-    // that keeps the order within a room. A lit window's light yields to every other: the
-    // caller lists the nearest first, so the windows kept are the nearest of them, and only
-    // as many as the lamps that light the way leave room for.
+    // The lamps out of doors are kept before any room's: a point out of doors looks only at
+    // them, so a room the street cannot see must never crowd the street's own light out of
+    // the list. Among those, a lit window's light yields to a street lamp or a carried
+    // lantern: the caller lists the nearest first, so the windows kept are the nearest.
     let listed: Vec<&Lamp> = lamps
       .iter()
       .filter(|lamp| lamp.room.is_none_or(|room| room < kept_rooms))
       .collect();
-    let (windows, others): (Vec<&Lamp>, Vec<&Lamp>) =
-      listed.into_iter().partition(|lamp| lamp.window);
-    let mut kept_lamps: Vec<&Lamp> = others.into_iter().take(MOST_LAMPS).collect();
-    let left = MOST_LAMPS - kept_lamps.len();
+    let (outdoors, indoors): (Vec<&Lamp>, Vec<&Lamp>) =
+      listed.into_iter().partition(|lamp| lamp.room.is_none());
+    let (windows, way): (Vec<&Lamp>, Vec<&Lamp>) =
+      outdoors.into_iter().partition(|lamp| lamp.window);
+    let mut kept_lamps: Vec<&Lamp> = way.into_iter().take(MOST_OUTDOOR_LAMPS).collect();
+    let left = MOST_OUTDOOR_LAMPS - kept_lamps.len();
 
     kept_lamps.extend(windows.into_iter().take(left));
+    let left = MOST_LAMPS - kept_lamps.len();
+
+    kept_lamps.extend(indoors.into_iter().take(left));
+    // Grouped by room, out of doors last; a sort that keeps the order within a room.
     kept_lamps.sort_by_key(|lamp| (lamp.room.unwrap_or(MOST_ROOMS), lamp.window));
 
     // Where each room's lamps begin and how many it has, the rooms out of doors last.
