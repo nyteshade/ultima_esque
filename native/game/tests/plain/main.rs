@@ -18,6 +18,8 @@ mod controls;
 #[cfg(test)]
 mod detail_governor;
 #[cfg(test)]
+mod fitted_scale;
+#[cfg(test)]
 mod fly_controls;
 #[cfg(test)]
 mod frame_budget;

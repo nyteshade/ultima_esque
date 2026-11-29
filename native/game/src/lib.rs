@@ -147,6 +147,6 @@ pub use weather::{
 };
 pub use window::{
   BOOST_METERS_PER_SECOND, Command, FlyControls, FlyKey, FrameMeter, FrameSummary, HeldKeys, Key,
-  KeyBindings, MOST_WINDOW_PIXELS, MouseAction, MouseCue, MouseHold, fitted_render_scale,
-  run_window,
+  KeyBindings, MOST_WINDOW_PIXELS, MOST_WINDOW_SCALE, MouseAction, MouseCue, MouseHold,
+  fitted_render_scale, fitted_scale, run_window,
 };

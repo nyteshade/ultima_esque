@@ -97,7 +97,9 @@ When:
 What stands on the land (trees, rocks and everything else with a model; each is drawn at
 one of four levels of detail by its size on screen, dissolving from one to the next):
   --quality Q     the models' triangle budget, above 0 and at most 16: 1 is the stock one, 2
-                  about twice the triangles of every model. Default 1.
+                  about twice the triangles of every model. Default: 2 in the window; 1 for
+                  a screenshot and a bench, whose pictures and times are then the same every
+                  run.
   --detail D      how far off each level of detail is kept, 0.25 to 4: 1 changes level where
                   the models were built to change (30, 120 and 480 m in a picture 2234
                   pixels high through 60 degrees; further in a larger picture), 2 at twice
@@ -136,8 +138,9 @@ The picture:
                   fullscreen, which uses the display's own size.
   --render-scale S  the share of the screen's size, along each side, the picture is drawn
                   at before it is brought up to the screen's size, 0.33 to 1. Default: 1
-                  for a screenshot and a bench; in the window, as much as a 4K panel's
-                  3840x2160 pixels hold (a 4K display driven at 6400x3600 is drawn at 0.6).
+                  for a screenshot and a bench; in the window, at most 0.85, or less where
+                  a 4K panel's 3840x2160 pixels hold fewer (a 4K display driven at
+                  6400x3600 is drawn at 0.6).
   --windowed      an ordinary window instead of borderless fullscreen.
   --hud           with --screenshot: draw the text on screen over the picture as the window
                   shows it (the readout top left, the help line bottom left), sized for the

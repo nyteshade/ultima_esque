@@ -47,7 +47,7 @@ pub fn model_view(options: &Options, world: &World) -> Result<Option<ModelView>,
   let Some(name) = options.land.model.as_deref() else {
     return Ok(None);
   };
-  let quality = options.land.quality;
+  let quality = options.land.quality_in(&options.mode);
   let mut rungs = Vec::new();
 
   for rung in 0..LodChain::RUNGS {

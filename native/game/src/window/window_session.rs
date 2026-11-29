@@ -47,7 +47,8 @@ pub(super) struct WindowSession {
   /// The text on screen: the readout, the help line and the steadiness.
   pub(super) hud: GameHud,
   /// The share of the screen's size the player chose to draw the picture at, or `None` for
-  /// as much as a 4K panel shows (`fitted_render_scale`), found again as the window changes.
+  /// at most 0.85 of it, or as much as a 4K panel shows if that is less
+  /// (`fitted_render_scale`), found again as the window changes.
   pub(super) render_scale: Option<f64>,
 }
 

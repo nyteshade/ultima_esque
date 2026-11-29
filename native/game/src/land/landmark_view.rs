@@ -84,7 +84,7 @@ pub fn at_landmark(options: &Options, world: &Arc<World>) -> Result<Options, Gam
       .position(|other| std::ptr::eq(other, landmark))
       .unwrap_or(0);
 
-    Land::new(Arc::clone(world), options.land.quality)
+    Land::new(Arc::clone(world), options.land.quality_in(&options.mode))
       .site(index)?
       .standings
       .first()
@@ -120,7 +120,7 @@ pub fn list_landmarks(options: &Options) -> Result<bool, GameError> {
   }
 
   let world = Arc::new(World::load(&options.world)?);
-  let land = Land::new(Arc::clone(&world), options.land.quality);
+  let land = Land::new(Arc::clone(&world), options.land.quality_in(&options.mode));
 
   for (index, landmark) in world.manifest.landmarks.iter().enumerate() {
     let site = land.site(index)?;

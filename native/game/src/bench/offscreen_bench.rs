@@ -78,7 +78,7 @@ pub fn offscreen_bench(
   let target = OffscreenTarget::new(&gpu, width, height)?;
   let aspect = target.shape().aspect();
   // One land for the picture and for a walk: what is drawn is what stops the avatar.
-  let land = shared_land(&world, &options.land);
+  let land = shared_land(&world, options);
   let solids = land_solids(&world, land.as_ref());
   let sampler = WorldSampler::new(&world)?;
   let mut life = LifeRun::new(&world, &sampler, land.clone(), solids.clone());

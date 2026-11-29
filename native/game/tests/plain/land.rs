@@ -163,7 +163,7 @@ fn the_choices_about_the_land_are_read_and_checked() {
 
   assert_eq!(
     (stock.quality, stock.detail, stock.bare),
-    (1.0, DetailChoice::Own, false)
+    (None, DetailChoice::Own, false)
   );
   assert_eq!(
     (stock.model, stock.level, stock.turn_degrees),
@@ -188,7 +188,7 @@ fn the_choices_about_the_land_are_read_and_checked() {
 
   assert_eq!(
     (asked.quality, asked.detail, asked.bare),
-    (2.0, DetailChoice::Fixed(0.5), true)
+    (Some(2.0), DetailChoice::Fixed(0.5), true)
   );
   assert_eq!(
     read(&["--detail", "auto"]).unwrap().land.detail,
@@ -218,6 +218,54 @@ fn the_choices_about_the_land_are_read_and_checked() {
     assert!(
       error.contains(wrong[0]) && error.contains("expected"),
       "{error}"
+    );
+  }
+}
+
+#[test]
+fn the_window_builds_its_models_at_twice_the_triangles_and_a_picture_at_the_stock_budget() {
+  let read = |arguments: &[&str]| Options::from_arguments(arguments.iter().map(|&a| a.to_owned()));
+  let quality = |line: &str| read(&line.split_whitespace().collect::<Vec<_>>()).unwrap();
+
+  // Nothing asked: the window's own is 2, a screenshot's and a bench's own is 1.
+  let window = quality("");
+  let picture = quality("--screenshot out.png");
+  let bench = quality("--bench route.json");
+
+  assert_eq!(window.land.quality, None);
+  assert_eq!(
+    window.land.quality_in(&window.mode).to_bits(),
+    2.0_f64.to_bits()
+  );
+  assert_eq!(
+    picture.land.quality_in(&picture.mode).to_bits(),
+    1.0_f64.to_bits()
+  );
+  assert_eq!(
+    bench.land.quality_in(&bench.mode).to_bits(),
+    1.0_f64.to_bits()
+  );
+  // The sound with no picture is a picture's run: the stock budget.
+  let sound = quality("--render-sound out.wav");
+
+  assert_eq!(
+    sound.land.quality_in(&sound.mode).to_bits(),
+    1.0_f64.to_bits()
+  );
+
+  // `--quality` overrides the mode's own in every mode.
+  for line in [
+    "--quality 1.5",
+    "--screenshot out.png --quality 1.5",
+    "--bench route.json --quality 1.5",
+    "--render-sound out.wav --quality 1.5",
+  ] {
+    let asked = quality(line);
+
+    assert_eq!(
+      asked.land.quality_in(&asked.mode).to_bits(),
+      1.5_f64.to_bits(),
+      "{line}"
     );
   }
 }

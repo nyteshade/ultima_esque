@@ -5,8 +5,8 @@
 //! - `app/`: `App`, the state kept between events, one frame, and the answers to winit's
 //!   events.
 //! - `window_session.rs`: `WindowSession`, the window with its GPU, surface and scene.
-//! - `fitted_render_scale.rs`: [`fitted_render_scale`], the share of the window's size its
-//!   picture is drawn at when the player has not chosen one.
+//! - `fitted_render_scale.rs`: [`fitted_render_scale`] and [`fitted_scale`], the share of
+//!   the window's size its picture is drawn at when the player has not chosen one.
 //! - `below_frame.rs`: `BelowFrame`, the dungeon level the avatar is down in, as a frame
 //!   draws it.
 //! - `pilot.rs`: `Pilot`, who moves the camera: the player or a route.
@@ -36,7 +36,9 @@ mod run_window;
 mod window_session;
 
 pub use controls::{Command, HeldKeys, Key, KeyBindings};
-pub use fitted_render_scale::{MOST_WINDOW_PIXELS, fitted_render_scale};
+pub use fitted_render_scale::{
+  MOST_WINDOW_PIXELS, MOST_WINDOW_SCALE, fitted_render_scale, fitted_scale,
+};
 pub use fly_controls::{BOOST_METERS_PER_SECOND, FlyControls, FlyKey};
 pub use frame_meter::{FrameMeter, FrameSummary};
 pub use mouse::{MouseAction, MouseCue, MouseHold};

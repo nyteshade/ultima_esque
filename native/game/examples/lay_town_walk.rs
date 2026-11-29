@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use game::{LandOptions, shared_land, town_walk};
+use game::{Options, shared_land, town_walk};
 use rules::avatar::WALK_SPEED;
 use world::World;
 
@@ -39,7 +39,13 @@ low behind the avatar so doors, eaves and lamps pass close by.";
 fn main() -> Result<(), Box<dyn std::error::Error>> {
   let here = Path::new(env!("CARGO_MANIFEST_DIR"));
   let world = Arc::new(World::load(&here.join(WORLD))?);
-  let land = shared_land(&world, &LandOptions::default()).ok_or("no land to lay a walk in")?;
+  // The route is laid at the stock triangle budget, as it always was: a model built more
+  // finely has colliders of its own, and a waypoint could move.
+  let mut options = Options::from_arguments(std::iter::empty())?;
+
+  options.land.quality = Some(1.0);
+
+  let land = shared_land(&world, &options).ok_or("no land to lay a walk in")?;
   let walk = town_walk(&world, &land)?;
   let path = here.join(ROUTE);
   let mut route: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;

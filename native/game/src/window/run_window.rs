@@ -37,7 +37,7 @@ const UNKNOWN_ASPECT: f64 = 1.0;
 pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameError> {
   let world = Arc::new(World::load(&options.world)?);
   // One land for the picture and for the avatar: what is drawn is what stops it.
-  let land = shared_land(&world, &options.land);
+  let land = shared_land(&world, options);
   // The window's frame never waits for a chunk's outlines: they are worked out aside.
   let solids = land
     .as_ref()

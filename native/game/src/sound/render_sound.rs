@@ -68,7 +68,7 @@ const PERCENT: f64 = 100.0;
 pub fn render_sound(options: &crate::options::Options, output: &Path) -> Result<(), GameError> {
   let world = Arc::new(World::load(&options.world)?);
   let mut options = at_landmark(options, &world)?;
-  let land = shared_land(&world, &options.land);
+  let land = shared_land(&world, &options);
 
   if let Some(kind) = options.sound.inside {
     let (x, y) = options.at.unwrap_or((0.0, 0.0));

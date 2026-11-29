@@ -71,7 +71,7 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   let aspect = target.shape().aspect();
   let alone = model_view(&located, &world)?;
   // One land for the picture and for the avatar: what is drawn is what stops it.
-  let land = shared_land(&world, &located.land);
+  let land = shared_land(&world, &located);
   let solids = land_solids(&world, land.as_ref());
 
   // `--inside KIND`: the avatar stands in the largest ground-floor room of the nearest

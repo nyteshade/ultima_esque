@@ -10,12 +10,30 @@ use render::TargetShape;
 /// The built-in display of the M3 Max (3456 by 2234) and smaller ones are drawn whole.
 pub const MOST_WINDOW_PIXELS: f64 = 3840.0 * 2160.0;
 
+/// The largest share of the screen's size along each side the window draws its picture at
+/// when `--render-scale` does not say: 0.85, so that the models can be built at twice their
+/// triangles (`WINDOW_QUALITY`) and the picture still holds 60 frames a second. Measured on
+/// an M3 Max at 3456 by 2234 on the town-on-foot bench route: 3.81 M triangles a frame, a
+/// median frame of 11.4 ms and 35 frames over 16.67 ms of 4509, against 2.75 M, 12.4 ms and
+/// 37 at the stock triangle budget and the whole screen. The picture is brought back up to
+/// the screen's size as it is put on it, so what is lost is sharpness, not size.
+pub const MOST_WINDOW_SCALE: f64 = 0.85;
+
+/// The share of a screen `width` by `height` pixels along each side the window draws its
+/// picture at when the player has not chosen one: [`MOST_WINDOW_SCALE`], or less where
+/// [`MOST_WINDOW_PIXELS`] holds fewer pixels than that.
+#[must_use]
+pub fn fitted_scale(width: u32, height: u32) -> f64 {
+  let pixels = f64::from(width) * f64::from(height);
+  let by_pixels = (MOST_WINDOW_PIXELS / pixels.max(1.0)).sqrt();
+
+  by_pixels.min(MOST_WINDOW_SCALE)
+}
+
 /// The share of `screen`'s size along each side the window draws its picture at, when the
-/// player has not chosen one: the whole of it, or as much as [`MOST_WINDOW_PIXELS`] holds,
-/// brought up to the screen's size as the picture is put on it.
+/// player has not chosen one ([`fitted_scale`]), brought up to the screen's size as the
+/// picture is put on it.
 #[must_use]
 pub fn fitted_render_scale(screen: TargetShape) -> f64 {
-  let pixels = f64::from(screen.width) * f64::from(screen.height);
-
-  (MOST_WINDOW_PIXELS / pixels.max(1.0)).sqrt().min(1.0)
+  fitted_scale(screen.width, screen.height)
 }

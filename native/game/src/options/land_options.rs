@@ -4,7 +4,22 @@ use crate::detail_governor::DetailGovernor;
 use crate::game_error::GameError;
 use render::LEAST_RENDER_SCALE;
 
+use super::mode::Mode;
 use super::options::{number_in, value_of};
+
+/// The triangle budget the window builds its models at when `--quality` does not say: twice
+/// the stock one, so every model is drawn at about twice its triangles. Measured on an M3
+/// Max at 3456 by 2234 on the town-on-foot bench route, with the picture at 0.85 of the
+/// screen's size (`MOST_WINDOW_SCALE`): 3.81 M triangles a frame, a median frame of 11.4 ms
+/// and 35 frames over 16.67 ms of 4509, against 2.75 M, 12.4 ms and 37 at the stock budget
+/// and the whole screen. It costs about 1.3 GB more model memory on the GPU (3.3 GB against
+/// 2.0 GB) and about 30% longer to build a town from cold (29 s against 23 s for a
+/// screenshot).
+const WINDOW_QUALITY: f64 = 2.0;
+
+/// The triangle budget a screenshot and a bench build their models at when `--quality` does
+/// not say: the stock one, so that their pictures and their times are the same every run.
+const STOCK_QUALITY: f64 = 1.0;
 
 /// The most `--quality` accepts: sixteen times the stock triangle budget, far past what
 /// any machine draws at a steady rate, so that a slip of the keyboard cannot ask for
@@ -56,8 +71,10 @@ const COARSEST_LEVEL: f64 = 3.0;
 #[derive(Debug, Clone, PartialEq)]
 pub struct LandOptions {
   /// How generous the models are built: 1 is the stock triangle budget, 2 about twice the
-  /// triangles (`models::Detail::quality`).
-  pub quality: f64,
+  /// triangles (`models::Detail::quality`). `None` is the mode's own: [`WINDOW_QUALITY`] in
+  /// the window, [`STOCK_QUALITY`] for a screenshot and a bench, whose pictures and times
+  /// must be the same every run.
+  pub quality: Option<f64>,
   /// How far off each level of detail is kept.
   pub detail: DetailChoice,
   /// Leave everything that stands on the land out and draw the bare ground: what the
@@ -83,15 +100,15 @@ pub struct LandOptions {
   pub below: bool,
   /// What share of the screen's size along each side the picture is drawn at, before it is
   /// brought up to it (`Scene::set_render_scale`). `None` is the mode's own: the whole
-  /// screen for a screenshot and a bench, and in the window as much as a 4K panel shows
-  /// (`fitted_render_scale`).
+  /// screen for a screenshot and a bench, and in the window at most 0.85 of it, or as much
+  /// as a 4K panel shows if that is less (`fitted_render_scale`).
   pub render_scale: Option<f64>,
 }
 
 impl Default for LandOptions {
   fn default() -> Self {
     Self {
-      quality: 1.0,
+      quality: None,
       detail: DetailChoice::Own,
       bare: false,
       no_grass: false,
@@ -106,6 +123,17 @@ impl Default for LandOptions {
 }
 
 impl LandOptions {
+  /// The triangle budget the models are built at in a run of `mode`: the one `--quality`
+  /// asked for, or the mode's own, [`WINDOW_QUALITY`] in the window and [`STOCK_QUALITY`]
+  /// for a screenshot, a bench and the sound rendered with no picture.
+  #[must_use]
+  pub fn quality_in(&self, mode: &Mode) -> f64 {
+    self.quality.unwrap_or(match mode {
+      Mode::Play => WINDOW_QUALITY,
+      Mode::Screenshot(_) | Mode::Bench { .. } | Mode::RenderSound(_) | Mode::Help => STOCK_QUALITY,
+    })
+  }
+
   /// Reads `flag` and its value from `rest` if it is one of these choices, and says
   /// whether it was.
   ///
@@ -120,13 +148,13 @@ impl LandOptions {
   ) -> Result<bool, GameError> {
     match flag {
       "--quality" => {
-        self.quality = number_in(
+        self.quality = Some(number_in(
           "--quality",
           "a triangle budget above 0 and at most 16, 1 being the stock one",
           f64::MIN_POSITIVE,
           MOST_QUALITY,
           rest,
-        )?;
+        )?);
       }
       "--detail" => {
         let expected = "auto, or how many times as far each level of detail is kept, from 0.25 \
