@@ -26,6 +26,11 @@ const HOME_REACH: f64 = 60.0;
 /// The hours a worker who has no bed in the building keeps at their post, 0–24.
 const WORKING_HOURS: (f64, f64) = (7.0, 21.0);
 
+/// The hours the innkeeper keeps behind the bar, 0–24: the browser's innkeeper stands
+/// there all day and into the night, and is never sent to a bed (`inn` in
+/// `renderer/interiors/rooms/inn.js` gives them no bed at all).
+const KEEPS_THE_INN: (f64, f64) = (7.0, 23.0);
+
 /// The hours someone who sleeps in the building and works elsewhere is home, 0–24: from
 /// the evening to the morning.
 const HOME_HOURS: (f64, f64) = (19.0, 7.5);
@@ -286,9 +291,22 @@ fn home_of(land: &Arc<Land>, key: (usize, usize), marked: &[PlacedMarker]) -> Ho
       i32::try_from(standing).unwrap_or(0),
       i32::try_from(number).unwrap_or(0),
     ]);
+    // The innkeeper keeps the bar all day and into the night, and is never sent to a bed:
+    // the browser's innkeeper has none, and the inn's beds are its guests'.
+    let keeps_the_inn = trade == Some("innkeeper") && post.is_some();
+    let bed = if keeps_the_inn { None } else { bed };
     let (x, z, turn, hours) = match (post, bed) {
       (Some(post), Some(_)) => (post.at[0], post.at[2], post.facing, None),
-      (Some(post), None) => (post.at[0], post.at[2], post.facing, Some(WORKING_HOURS)),
+      (Some(post), None) => (
+        post.at[0],
+        post.at[2],
+        post.facing,
+        Some(if keeps_the_inn {
+          KEEPS_THE_INN
+        } else {
+          WORKING_HOURS
+        }),
+      ),
       (None, Some(bed)) => {
         let aside = Vec3::new(BESIDE_BED, 0.0, 0.0).turned_y(bed.facing);
 

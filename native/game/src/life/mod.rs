@@ -17,6 +17,7 @@
 //! - `working_life.rs`: [`WorkingLife`], farmhands, millers, keepers, anglers, gulls.
 //! - `town_life.rs`: [`TownLife`], the townsfolk and a village's hens and sheep.
 //! - `households.rs`: [`Households`], the people of the buildings near the camera.
+//! - `tap_room_life.rs`: [`TapRoomLife`], the guests at an inn's tables of an evening.
 //! - `water_marks.rs`: [`WaterMarks`], the rings fish, rain and ships leave on the water.
 //! - `talk.rs`: [`Hail`], who the use key speaks to.
 //! - `dungeon_life.rs`: [`DungeonLife`], a dungeon level with its bats and rats, and
@@ -35,6 +36,7 @@ mod look;
 mod road_life;
 mod sea_life;
 mod talk;
+mod tap_room_life;
 mod town_life;
 mod water_marks;
 mod wild_life;
@@ -51,6 +53,7 @@ pub use look::{Look, hex_color};
 pub use road_life::{CampFire, RoadLife};
 pub use sea_life::{SeaLife, turned_yxz};
 pub use talk::Hail;
+pub use tap_room_life::TapRoomLife;
 pub use town_life::TownLife;
 pub use water_marks::WaterMarks;
 pub use wild_life::WildLife;

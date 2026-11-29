@@ -79,6 +79,12 @@ mod starting_camera;
 #[cfg(test)]
 mod swimmer;
 #[cfg(test)]
+mod tap_room;
+#[cfg(test)]
+mod tap_room_seats;
+#[cfg(test)]
+mod tap_room_setup;
+#[cfg(test)]
 mod walked_route;
 #[cfg(test)]
 mod water_marks;

@@ -10,6 +10,7 @@ use world::rng::Mulberry32;
 use world::wrap::nearest_wrapped_delta;
 use world::{World, WorldSampler};
 
+use super::TapRoomLife;
 use super::figure_gaits::FigureGaits;
 use super::households::Households;
 use super::life_models::LifeModels;
@@ -67,6 +68,8 @@ pub struct LifeRun<'world> {
   towns: TownLife,
   /// The households.
   homes: Households,
+  /// The guests at an inn's tables.
+  guests: TapRoomLife,
   /// The rings fish, rain and ships leave on the water.
   water: WaterMarks,
   /// The ship's and the camp's models, and whether the scene has been handed them.
@@ -112,6 +115,7 @@ impl<'world> LifeRun<'world> {
       work: WorkingLife::new(),
       towns: TownLife::new(),
       homes: Households::new(),
+      guests: TapRoomLife::new(),
       water: WaterMarks::new(),
       models,
       living: Vec::new(),
@@ -186,6 +190,11 @@ impl<'world> LifeRun<'world> {
         &mut self.living,
       ));
       times.homes = since(began);
+      began = Instant::now();
+      self
+        .guests
+        .step(world, land, moment, &mut self.gaits, &mut self.living);
+      times.guests = since(began);
       began = Instant::now();
     }
 

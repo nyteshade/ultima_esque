@@ -22,6 +22,7 @@ pub mod rooms;
 pub mod small_talk;
 pub mod smoke_puffs;
 mod standing_room;
+pub mod tap_room;
 mod townsfolk_walks;
 pub mod wall_spot;
 mod yard_flock;

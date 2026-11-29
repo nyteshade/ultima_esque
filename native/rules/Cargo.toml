@@ -20,3 +20,8 @@ serde_json.workspace = true
 [[test]]
 name = "window_pool"
 path = "tests/plain/window_pool.rs"
+
+# Who sits in an inn's tap room, and when: the patrons the browser's inn draws.
+[[test]]
+name = "tap_room"
+path = "tests/plain/tap_room.rs"

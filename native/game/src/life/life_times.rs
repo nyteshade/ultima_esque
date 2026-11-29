@@ -16,6 +16,8 @@ pub struct LifeTimes {
   pub towns: f64,
   /// The households.
   pub homes: f64,
+  /// The guests at an inn's tables.
+  pub guests: f64,
   /// The ships.
   pub sea: f64,
   /// Every figure's gait.
@@ -28,7 +30,15 @@ impl LifeTimes {
   /// The whole of the step, in milliseconds.
   #[must_use]
   pub fn total(&self) -> f64 {
-    self.wild + self.road + self.work + self.towns + self.homes + self.sea + self.gaits + self.water
+    self.wild
+      + self.road
+      + self.work
+      + self.towns
+      + self.homes
+      + self.guests
+      + self.sea
+      + self.gaits
+      + self.water
   }
 
   /// The parts in one line, each named with its time in milliseconds, for a long frame's
@@ -43,6 +53,7 @@ impl LifeTimes {
       ("work", self.work),
       ("towns", self.towns),
       ("homes", self.homes),
+      ("guests", self.guests),
       ("sea", self.sea),
       ("gaits", self.gaits),
       ("water", self.water),

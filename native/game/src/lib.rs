@@ -36,7 +36,7 @@
 //!   [`list_landmarks`] is `--landmark`.
 //! - `life/`: [`LifeRun`], everything alive in the world, stepped once a frame from a
 //!   [`LifeMoment`]: [`WildLife`], [`RoadLife`] with its [`CampFire`]s, [`SeaLife`],
-//!   [`WorkingLife`], [`TownLife`], [`Households`], [`DungeonLife`], [`WaterMarks`];
+//!   [`WorkingLife`], [`TownLife`], [`Households`], [`TapRoomLife`], [`DungeonLife`], [`WaterMarks`];
 //!   [`LifeTimes`], how long
 //!   each part of that step took; [`Look`] and [`hex_color`], what a
 //!   person wears; [`FigureGaits`]; [`Hail`], who E speaks to; [`turned_yxz`].
@@ -121,8 +121,8 @@ pub use land::{
 };
 pub use life::{
   CampFire, DungeonLife, DungeonView, FigureGaits, Hail, Households, LifeMoment, LifeRun,
-  LifeTimes, Look, RoadLife, SeaLife, TownLife, WaterMarks, WildLife, WorkingLife, below_landmark,
-  below_landmark_by, hex_color, level_model_name, turned_yxz,
+  LifeTimes, Look, RoadLife, SeaLife, TapRoomLife, TownLife, WaterMarks, WildLife, WorkingLife,
+  below_landmark, below_landmark_by, hex_color, level_model_name, turned_yxz,
 };
 pub use lights::RoomLights;
 pub use main_display::main_display_millihertz;

@@ -64,7 +64,10 @@ const MAX_LINES: usize = 400;
 /// collar is built from (`models/src/life/person/skin_outline.rs`, which `body.rs` was
 /// split into to keep it under 400 lines); and the one of the player's own figure
 /// (`render/tests/plain/person_player_fit.rs`, which poses it through the figure's own
-/// joint transforms and holds its two-joint blend to its rest place).
+/// joint transforms and holds its two-joint blend to its rest place); and the 6 of the
+/// inn's guests (rules' `interiors/tap_room.rs` and its test, game's
+/// `life/tap_room_life.rs`, and its tests `tap_room.rs`, `tap_room_seats.rs` and
+/// `tap_room_setup.rs`, which the first was split into to keep it under 400 lines).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -89,7 +92,8 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 6
   + 1
   + 1
-  + 1;
+  + 1
+  + 6;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.
