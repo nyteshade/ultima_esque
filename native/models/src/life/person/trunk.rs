@@ -5,13 +5,15 @@
 use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::Shading;
+use crate::number::real;
 
 use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
 use super::super::sculpt::{NEAR_CUTS, egg};
 use super::body::{hip_on, hip_share, trunk_at};
-use super::loft::{folded_ring, loft, ring};
+use super::loft::{fewest, folded_ring, loft, ring};
+use super::outline::{SHOULDER, outline_at, shoulder_line};
 use super::parts::{BODY, dyed_cloth, iron, leather};
 
 /// How far the tunic stands off the body above the belt, in metres: 1.5 cm, enough for the
@@ -21,11 +23,18 @@ const ABOVE_BELT: f64 = 0.015;
 /// How far it stands off at the hem, in metres: 3 cm, so the thighs swing inside it.
 const AT_HEM: f64 = 0.030;
 
-/// How deep the folds below the belt are, in metres: 1.5 cm.
-const FOLD: f64 = 0.015;
+/// How deep the folds below the belt are, in metres: 1.2 cm, within the 1 to 3 cm a
+/// tunic's folds run to. A fold this shallow on a body this round has crests and valleys
+/// that turn by less than 45 degrees, so the cloth shades as one smooth surface.
+const FOLD: f64 = 0.012;
 
-/// How many folds go round the tunic below the belt.
-const FOLDS: usize = 9;
+/// How many folds go round the tunic below the belt: six, which is what a tunic gathered
+/// at a belt hangs in.
+const FOLDS: usize = 6;
+
+/// How many sides one fold is cut into, so that its crest and its valley are both round
+/// rather than a ridge and a groove.
+const SIDES_PER_FOLD: usize = 7;
 
 /// Where the tunic's hem is, in metres above the soles: mid-thigh.
 const HEM_AT: f64 = 0.72;
@@ -44,15 +53,26 @@ const BUCKLE_AT: Vec3 = Vec3::new(0.0, 1.02, 0.128);
 /// See [`BUCKLE_AT`].
 const BUCKLE: Vec3 = Vec3::new(0.022, 0.02, 0.008);
 
-/// Sides round the tunic up close.
-const TUNIC_SIDES: usize = 32;
+/// Sides round the tunic up close: enough that each of [`FOLDS`] folds is cut into
+/// [`SIDES_PER_FOLD`] sides, so the folds read as cloth and not as a cog.
+const TUNIC_SIDES: usize = FOLDS * SIDES_PER_FOLD;
 
-/// Rings from the hem up to the collar, in metres: closer together where the shape changes
-/// most, so the folds and the waist read smoothly.
-const RINGS: [f64; 17] = [
-  0.72, 0.78, 0.84, 0.90, 0.96, 1.00, 1.02, 1.06, 1.12, 1.20, 1.30, 1.40, 1.46, 1.48, 1.50, 1.525,
-  1.545,
+/// Rings from the hem up to where the shoulder begins, in metres: closer together where the
+/// shape changes most, so the folds and the waist read smoothly.
+const RINGS: [f64; 14] = [
+  0.72, 0.78, 0.84, 0.90, 0.96, 1.00, 1.02, 1.06, 1.12, 1.20, 1.30, 1.38, 1.43, 1.46,
 ];
+
+/// How deep the tunic's folds are at `y` metres up, in metres: none at the belt, where the
+/// cloth is gathered, and [`FOLD`] at the hem.
+fn fold_at(y: f64) -> f64 {
+  if y >= BELT_AT {
+    return 0.0;
+  }
+  let down = (BELT_AT - y) / (BELT_AT - HEM_AT);
+
+  FOLD * down * down
+}
 
 /// How far the tunic stands off the body at `y` metres up, in metres: tight above the belt,
 /// loosening below it.
@@ -69,23 +89,39 @@ fn offset_at(y: f64) -> f64 {
 /// The tunic, the belt and its buckle.
 pub(super) fn add_trunk(mesh: &mut LifeMesh, detail: &Detail) {
   let sides = detail.sides(TUNIC_SIDES);
-  let rings: Vec<Vec<Vec3>> = RINGS
-    .iter()
-    .map(|&y| {
+  let mut rings: Vec<Vec<Vec3>> = fewest(&RINGS, detail.bands(RINGS.len()))
+    .into_iter()
+    .map(|y| {
       let (across, depth) = trunk_at(y);
       let out = offset_at(y);
       let at = Vec3::new(0.0, y, 0.0);
 
-      if y < BELT_AT {
-        // Below the belt the cloth hangs in folds, deeper toward the hem.
-        let down = (BELT_AT - y) / (BELT_AT - HEM_AT);
+      // Above the belt the cloth follows the body's own outline, so that it rounds over
+      // the shoulder instead of standing off it as a box. Below it, it hangs in folds.
+      let reach = if y >= BELT_AT { outline_at(y) } else { across };
 
-        folded_ring(at, across + out, depth + out, sides, FOLDS, FOLD * down)
-      } else {
-        ring(at, across + out, depth + out, sides)
-      }
+      // The folds fade out at the belt, where the cloth is gathered, so that the cloth
+      // above and below it is one smooth surface.
+      folded_ring(at, reach + out, depth + out, sides, FOLDS, fold_at(y))
     })
     .collect();
+
+  // The top edge is not a level ring: it falls from the throat to the shoulder point and
+  // runs level from there round the back, so the tunic hangs off the shoulder's round.
+  rings.push(
+    (0..sides)
+      .map(|step| {
+        let angle = std::f64::consts::TAU * real(step) / real(sides);
+        let reach = outline_at(SHOULDER) + offset_at(SHOULDER);
+        let x = reach * angle.cos();
+        let y = shoulder_line(x);
+        let (_, depth) = trunk_at(y);
+        let out = offset_at(y);
+
+        Vec3::new(x, y, (depth + out) * angle.sin())
+      })
+      .collect(),
+  );
 
   // The hem follows the thighs by the same rule the body's own skin does, so that a sitter's
   // tunic goes with the legs instead of standing off them.

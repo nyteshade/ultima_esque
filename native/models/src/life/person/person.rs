@@ -14,6 +14,7 @@ use super::head::add_head;
 use super::limbs::add_limbs;
 use super::trunk::add_trunk;
 use super::wear::add_wear;
+use super::worn::add_worn;
 
 /// The bones of a person: the ten joints of `rules::character::JOINTS`, in their order,
 /// each hung from its parent at the pivot the ported figure gives it. The ported pose
@@ -48,6 +49,7 @@ pub(crate) fn person(detail: Detail, number: u64, style: HairStyle) -> LifeMesh 
   add_trunk(&mut mesh, &detail);
   add_limbs(&mut mesh, &detail);
   add_wear(&mut mesh, &detail);
+  add_worn(&mut mesh, &detail);
   add_carried(&mut mesh, &detail);
 
   mesh

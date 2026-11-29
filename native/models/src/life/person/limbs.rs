@@ -12,9 +12,10 @@ use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
 use super::super::sculpt::{NEAR_CUTS, egg};
+use super::body::{ARM_OUT, arm_hung, arm_profile_at, arm_stations};
 use super::hand::add_hands;
 use super::loft::{folded_ring, loft, ring};
-use super::parts::{BODY, ELBOWS, HIPS, KNEES, SHOULDERS, SIDES, dyed_cloth, leather};
+use super::parts::{BODY, HIPS, KNEES, SIDES, dyed_cloth, leather};
 
 /// How far each leg is from the middle, in metres: the hips' own `side * 0.1`.
 const LEG_OUT: f64 = 0.1;
@@ -55,32 +56,19 @@ const TOE_AT: (f64, f64) = (0.04, 0.15);
 /// See [`TOE_AT`].
 const TOE: Vec3 = Vec3::new(0.05, 0.04, 0.055);
 
-/// How far each arm hangs from the middle, in metres: the shoulders' own `side * 0.25`.
-const ARM_OUT: f64 = 0.25;
-
 /// How far the sleeve stands off the arm, in metres: 1.5 cm, a little loose.
-const SLEEVE_OUT: f64 = 0.015;
-
-/// The sleeve as (height, radius, across-shift) in metres, from the top of the shoulder down
-/// to the cuff at the wrist. It follows the arm's own taper, a little wider.
-const SLEEVE: [(f64, f64, f64); 10] = [
-  (1.530, 0.072, -0.035),
-  (1.480, 0.064, -0.025),
-  (1.420, 0.052, -0.005),
-  (1.340, 0.047, 0.0),
-  (1.260, 0.043, 0.0),
-  (1.180, 0.042, 0.0),
-  (1.100, 0.043, 0.0),
-  (1.000, 0.036, 0.0),
-  (0.940, 0.031, 0.0),
-  (0.880, 0.028, 0.0),
-];
+pub(super) const SLEEVE_OUT: f64 = 0.015;
 
 /// How deep the fold at the elbow is, in metres.
 const ELBOW_FOLD: f64 = 0.008;
 
 /// How many folds go round the sleeve at the elbow.
 const SLEEVE_FOLDS: usize = 5;
+
+/// The highest the sleeve reaches, in metres above the soles: the top of the deltoid, under
+/// the shoulder's own line. The cloth over the top of the shoulder is the tunic's, which
+/// the cloak's top edge lies along, so the sleeve ends under it instead of rising past it.
+const SLEEVE_TOP: f64 = 1.49;
 
 /// Sides round a leg up close.
 const LEG_SIDES: usize = 20;
@@ -186,13 +174,30 @@ fn add_leg(mesh: &mut LifeMesh, detail: &Detail, index: usize, side: f64) {
 /// How much deeper a leg is front to back than it is across.
 const LEG_DEPTH: f64 = 1.06;
 
-/// One sleeve, from the shoulder down to the cuff, with a fold at the elbow.
+/// How far the sleeve reaches from the middle at `y` metres up, in metres: the arm's own
+/// edge, the cloth's stand-off, and the fold that gathers at the elbow. A cloak over the
+/// sleeve is built to this, so that the two never touch.
+#[must_use]
+pub(super) fn sleeve_reach_at(y: f64) -> f64 {
+  let (radius, shift) = arm_profile_at(y);
+  let near_elbow = 1.0 - ((y - 1.18) / 0.12).abs().clamp(0.0, 1.0);
+
+  if y > SLEEVE_TOP {
+    return 0.0;
+  }
+
+  ARM_OUT + shift + radius + SLEEVE_OUT + ELBOW_FOLD * near_elbow
+}
+
+/// One sleeve, from the shoulder down to the cuff, with a fold at the elbow. It is the arm
+/// itself, a little wider: the same profile, the same across-shift and the same bones, so
+/// that it sits on the arm at rest and stays on it however the arm is posed.
 fn add_sleeve(mesh: &mut LifeMesh, detail: &Detail, index: usize, side: f64) {
-  let (shoulder, elbow) = (SHOULDERS[index], ELBOWS[index]);
   let sides = detail.sides(ARM_SIDES);
-  let rings: Vec<Vec<Vec3>> = SLEEVE
-    .iter()
-    .map(|&(y, radius, shift)| {
+  let rings: Vec<Vec<Vec3>> = arm_stations(detail)
+    .into_iter()
+    .filter(|&(y, _, _)| y <= SLEEVE_TOP)
+    .map(|(y, radius, shift)| {
       let at = Vec3::new((ARM_OUT + shift) * side, y, 0.0);
       let out = radius + SLEEVE_OUT;
       // A fold or two at the elbow, where the cloth gathers.
@@ -207,17 +212,6 @@ fn add_sleeve(mesh: &mut LifeMesh, detail: &Detail, index: usize, side: f64) {
     .collect();
 
   mesh.add_by(&loft(&rings, false), &dyed_cloth(), Shading::Round, |at| {
-    let to_shoulder = blend(at.y, 1.48 + BLEND / 2.0, 1.48 - BLEND / 2.0);
-    let to_elbow = blend(at.y, 1.18 + BLEND / 2.0, 1.18 - BLEND / 2.0);
-
-    if to_elbow > 0 {
-      Hung::on(elbow)
-        .with_blend(shoulder, 255 - to_elbow)
-        .dyed(Dye::Tunic)
-    } else {
-      Hung::on(shoulder)
-        .with_blend(BODY, 255 - to_shoulder)
-        .dyed(Dye::Tunic)
-    }
+    arm_hung(at.y, index).dyed(Dye::Tunic)
   });
 }

@@ -27,6 +27,8 @@ mod chunk_grid;
 #[cfg(test)]
 mod chunk_mesh;
 #[cfg(test)]
+mod cloth_picture;
+#[cfg(test)]
 mod detail;
 #[cfg(test)]
 mod detail_index;
@@ -63,9 +65,15 @@ mod mip_chain;
 #[cfg(test)]
 mod overlay;
 #[cfg(test)]
+mod person_cloak_arms;
+#[cfg(test)]
+mod person_cloth;
+#[cfg(test)]
 mod person_clothes;
 #[cfg(test)]
 mod person_garments;
+#[cfg(test)]
+mod person_sleeves;
 #[cfg(test)]
 mod sea_figures;
 #[cfg(test)]

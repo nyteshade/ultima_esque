@@ -47,7 +47,11 @@ const MAX_LINES: usize = 400;
 /// `person/brow.rs` and their test `library/face.rs`); and the one of the eye seen from
 /// in front (`models/tests/library/eye_opening.rs`, which rasterizes the head and counts
 /// the pixels of the opening); and the one of the hedge's colour (models' test
-/// `library/hedge_colour.rs`).
+/// `library/hedge_colour.rs`); and the 3 of the clothes as cloth (models'
+/// `person/outline.rs`, `person/worn.rs`, which `person/wear.rs` was split into, and
+/// render's test `person_cloth.rs`); and the 3 of the sleeves on the arms and the cloak
+/// over them (render's tests `cloth_picture.rs`, `person_sleeves.rs` and
+/// `person_cloak_arms.rs`).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -63,7 +67,9 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 1
   + 5
   + 1
-  + 1;
+  + 1
+  + 3
+  + 3;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.

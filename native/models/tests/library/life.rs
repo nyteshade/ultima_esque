@@ -14,8 +14,10 @@ const MOST_NEAR_TRIANGLES: usize = 16_000;
 /// length, where the eye reads the shape of a shoulder and the folds of a tunic, so it is
 /// allowed more than the rest: the owner asked for more polygons while the hardware keeps
 /// up. Measured at 16,548 with one hair style in the model (17,640 when one mesh held all
-/// six); the limit is set at 30,000 so that a better body still fits.
-const MOST_NEAR_PERSON_TRIANGLES: usize = 30_000;
+/// six); then 29,480–30,040 once the face was sculpted, the eyes opened and the clothes
+/// were rounded over sloping shoulders. The limit is set at 34,000 so that the next
+/// better part still fits.
+const MOST_NEAR_PERSON_TRIANGLES: usize = 34_000;
 
 /// The most triangles any kind may have as the stand-in for the horizon.
 const MOST_HORIZON_TRIANGLES: usize = 1_500;

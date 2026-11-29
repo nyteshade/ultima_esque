@@ -5,7 +5,7 @@
 use std::f64::consts::TAU;
 
 use crate::math::Vec3;
-use crate::number::real;
+use crate::number::{place, real};
 use crate::shape::Shape;
 
 /// A ring of points round the vertical axis at `at`: `across` metres to the sides and
@@ -100,6 +100,49 @@ pub(super) fn stations(profile: &[(f64, f64, f64)], count: usize) -> Vec<(f64, f
       let (across, depth) = profile_at(profile, y);
 
       (y, across, depth)
+    })
+    .collect()
+}
+
+/// `count` of `profile`'s own stations, spread evenly through the list and always keeping
+/// its first and last: the heights a limb is built at, so that a shoulder or a knee keeps
+/// the shape the profile gives it instead of being smoothed away between evenly spaced
+/// rings. A coarser level takes fewer of them.
+#[must_use]
+pub(super) fn profile_stations(profile: &[(f64, f64, f64)], count: usize) -> Vec<(f64, f64, f64)> {
+  let count = count.clamp(2, profile.len());
+
+  if count == profile.len() {
+    return profile.to_vec();
+  }
+
+  (0..count)
+    .map(|step| {
+      let share = real(step) / real(count - 1);
+      let at = crate::number::nearest(share * real(profile.len() - 1));
+
+      profile[at.min(profile.len() - 1)]
+    })
+    .collect()
+}
+
+/// `count` of `heights`, spread evenly through the list and always keeping its first and
+/// last: the rings a garment is built at, so that a coarser level uses fewer of them and
+/// keeps the same outline.
+#[must_use]
+pub(super) fn fewest(heights: &[f64], count: usize) -> Vec<f64> {
+  let count = count.clamp(2, heights.len());
+
+  if count == heights.len() {
+    return heights.to_vec();
+  }
+
+  (0..count)
+    .map(|step| {
+      let share = real(step) / real(count - 1);
+      let at = crate::number::nearest(share * real(heights.len() - 1));
+
+      heights[at.min(heights.len() - 1)]
     })
     .collect()
 }
@@ -210,39 +253,67 @@ pub(super) fn panel(rows: &[Vec<Vec3>], thickness: f64) -> Shape {
     }
   }
 
-  // The four edges, each a strip joining the two faces.
+  // The four edges, each a rounded turn from one face to the other: the cloth's thickness
+  // seen as a roll, so that the edge shades from the face's own light round to the
+  // underside's shade instead of reading as one flat dark sliver.
   let last_row = rows.len() - 1;
   let last_column = across - 1;
+  let mut roll = |outer_edge: &[u32], inner_edge: &[u32], out: Vec3| {
+    let mut bands: Vec<Vec<u32>> = Vec::new();
 
-  for column in 0..last_column {
-    shape.quad(
-      outer[0][column],
-      inner[0][column],
-      inner[0][column + 1],
-      outer[0][column + 1],
-    );
-    shape.quad(
-      outer[last_row][column],
-      outer[last_row][column + 1],
-      inner[last_row][column + 1],
-      inner[last_row][column],
-    );
-  }
+    for step in 0..=EDGE_STEPS {
+      let share = real(step) / real(EDGE_STEPS);
+      // A half-round bulging along `out`: the cloth turns over its own thickness.
+      let bulge = (share * std::f64::consts::PI).sin() * half;
 
-  for row in 0..last_row {
-    shape.quad(
-      outer[row][0],
-      outer[row + 1][0],
-      inner[row + 1][0],
-      inner[row][0],
-    );
-    shape.quad(
-      outer[row][last_column],
-      inner[row][last_column],
-      inner[row + 1][last_column],
-      outer[row + 1][last_column],
-    );
-  }
+      bands.push(
+        outer_edge
+          .iter()
+          .zip(inner_edge)
+          .map(|(&a, &b)| {
+            let (Some(&from), Some(&to)) = (shape.points.get(place(a)), shape.points.get(place(b)))
+            else {
+              return a;
+            };
+
+            shape.point(from.lerp(to, share) + out * bulge)
+          })
+          .collect(),
+      );
+    }
+
+    for band in 0..EDGE_STEPS {
+      for column in 0..outer_edge.len() - 1 {
+        shape.quad(
+          bands[band][column],
+          bands[band][column + 1],
+          bands[band + 1][column + 1],
+          bands[band + 1][column],
+        );
+      }
+    }
+  };
+
+  let down = Vec3::new(0.0, -1.0, 0.0);
+  let left = Vec3::new(-1.0, 0.0, 0.0);
+  let right = Vec3::new(1.0, 0.0, 0.0);
+  let top: Vec<u32> = (0..across).map(|column| outer[0][column]).collect();
+  let top_in: Vec<u32> = (0..across).map(|column| inner[0][column]).collect();
+  let hem: Vec<u32> = (0..across).map(|column| outer[last_row][column]).collect();
+  let hem_in: Vec<u32> = (0..across).map(|column| inner[last_row][column]).collect();
+  let front: Vec<u32> = (0..=last_row).map(|row| outer[row][0]).collect();
+  let front_in: Vec<u32> = (0..=last_row).map(|row| inner[row][0]).collect();
+  let back: Vec<u32> = (0..=last_row).map(|row| outer[row][last_column]).collect();
+  let back_in: Vec<u32> = (0..=last_row).map(|row| inner[row][last_column]).collect();
+
+  roll(&top, &top_in, Vec3::ZERO);
+  roll(&hem, &hem_in, down);
+  roll(&front, &front_in, left);
+  roll(&back, &back_in, right);
 
   shape
 }
+
+/// How many steps a sheet's edge is rounded over: enough that the turn from one face to the
+/// other shades smoothly.
+const EDGE_STEPS: usize = 4;
