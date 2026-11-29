@@ -1,6 +1,6 @@
 //! Every part of a figure in one mesh.
 
-use models::{HairStyle, LifeKind, LifeMesh, LifePiece};
+use models::{Bone, HairStyle, LifeKind, LifeMesh, LifePiece, rest_offsets};
 use rules::character::{Figure, Material};
 use rules::color::srgb_to_linear;
 
@@ -8,6 +8,29 @@ use super::figure_vertex::FigureVertex;
 use super::solid::Solid;
 use crate::narrow::narrow;
 use crate::render_error::RenderError;
+
+/// Where a corner is, in meters from the SECOND joint it follows: its place from the first
+/// joint's pivot, moved by the distance between the two pivots. A joint's matrix takes a
+/// point given from its own pivot, so a corner that follows two joints needs its place from
+/// each of them; the two differ by the distance between the pivots, which is the difference
+/// of the joints' rest offsets.
+fn from_other_joint(rest: &[models::Vec3], vertex: &models::LifeVertex) -> [f32; 3] {
+  let first = rest
+    .get(usize::from(vertex.bone))
+    .copied()
+    .unwrap_or_default();
+  let other = rest
+    .get(usize::from(vertex.bone_b))
+    .copied()
+    .unwrap_or_default();
+  let [x, y, z] = vertex.position;
+
+  [
+    narrow(f64::from(x) + first.x - other.x),
+    narrow(f64::from(y) + first.y - other.y),
+    narrow(f64::from(z) + first.z - other.z),
+  ]
+}
 
 /// The traveller's eyes, as sRGB bytes: a mid brown, as most people of a northern country
 /// have.
@@ -75,6 +98,7 @@ impl FigureMesh {
 
     Self::of_living(
       &near.mesh,
+      &model.bones,
       &dyes,
       LifePiece::mask(&[LifePiece::Cloak, LifePiece::Kit, style.piece()]),
     )
@@ -87,7 +111,16 @@ impl FigureMesh {
   /// # Errors
   ///
   /// As [`FigureMesh::traveller`].
-  pub fn of_living(mesh: &LifeMesh, dyes: &[[f64; 3]], pieces: u32) -> Result<Self, RenderError> {
+  pub fn of_living(
+    mesh: &LifeMesh,
+    bones: &[Bone],
+    dyes: &[[f64; 3]],
+    pieces: u32,
+  ) -> Result<Self, RenderError> {
+    // A corner's place is given from its first joint's pivot, and a corner that follows two
+    // joints needs its place from each of them. The two differ by the distance between the
+    // pivots, which is the difference of the joints' rest offsets.
+    let rest = rest_offsets(bones);
     let shown = |piece: u8| piece == 0 || pieces & (1 << (piece - 1)) != 0;
     let mut renumbered: Vec<Option<u16>> = Vec::with_capacity(mesh.vertices.len());
     let mut figure = Self {
@@ -123,6 +156,14 @@ impl FigureMesh {
         color,
         joint: u32::from(vertex.bone),
         roughness: vertex.roughness,
+        // A corner near a joint follows the joint above it and the one below at once, so
+        // the surface bends over the joint instead of creasing at it. The townsperson's
+        // mesh carries that blend, and the figure must keep it: without it the cloak's
+        // corners over the shoulders snap from the body's joint to the cloak's own, and a
+        // patch of the tunic shows through at the shoulder blade.
+        joint_b: u32::from(vertex.bone_b),
+        share_b: f32::from(vertex.weight_b) / 255.0,
+        position_b: from_other_joint(&rest, vertex),
       });
     }
 
@@ -169,6 +210,10 @@ impl FigureMesh {
           color,
           joint,
           roughness,
+          // The browser's figure is one solid per part, each on one joint.
+          joint_b: joint,
+          share_b: 0.0,
+          position_b: [narrow(x + px), narrow(y + py), narrow(z + pz)],
         });
       }
 

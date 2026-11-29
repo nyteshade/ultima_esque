@@ -62,7 +62,9 @@ const MAX_LINES: usize = 400;
 /// (`render/tests/plain/person_cloak_fit.rs`, which measures the tunic through the cloak,
 /// the collar on the neck and the sleeve outside the cloak mid-walk), and the one the
 /// collar is built from (`models/src/life/person/skin_outline.rs`, which `body.rs` was
-/// split into to keep it under 400 lines).
+/// split into to keep it under 400 lines); and the one of the player's own figure
+/// (`render/tests/plain/person_player_fit.rs`, which poses it through the figure's own
+/// joint transforms and holds its two-joint blend to its rest place).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -85,6 +87,7 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 1
   + 1
   + 6
+  + 1
   + 1
   + 1;
 

@@ -77,6 +77,8 @@ mod person_clothes;
 #[cfg(test)]
 mod person_garments;
 #[cfg(test)]
+mod person_player_fit;
+#[cfg(test)]
 mod person_sleeves;
 #[cfg(test)]
 mod sea_figures;
