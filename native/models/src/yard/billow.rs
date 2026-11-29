@@ -32,9 +32,27 @@ pub(super) struct Billow {
   pub(super) shrub: usize,
   /// The seed of its lumps.
   pub(super) seed: u32,
+  /// The point the way out of the plant is measured from: the hedge's line at the
+  /// ground for a billow of the hedge, the crown's middle for a hedgerow tree's.
+  pub(super) core: Vec3,
+  /// The plant's long axis, one metre long, which the way out is taken square to: the
+  /// hedge's line for a billow of the hedge, nothing for a crown, which has no axis.
+  pub(super) along: Vec3,
 }
 
 impl Billow {
+  /// The way out of the plant at `at`, one metre long: from the plant's core, square to
+  /// its long axis. A hedge is a long lump, so the way out of it is radial from its line
+  /// — level on a flank, up over its top — and a crown, which has no axis, is radial from
+  /// its middle. It never points down: the underside of a billow is lit as its flank is,
+  /// not as a thing hanging under the hedge.
+  pub(super) fn outward(&self, at: Vec3) -> Vec3 {
+    let from_core = at - self.core;
+    let across = from_core - self.along * from_core.dot(self.along);
+
+    Vec3::new(across.x, across.y.max(0.0), across.z).unit_or(Vec3::Y)
+  }
+
   /// Its top, in metres above the ground.
   pub(super) fn top(&self) -> f64 {
     self.middle.y + self.reach.y
@@ -52,8 +70,15 @@ impl Billow {
     4.0 * std::f64::consts::PI * mean.powf(1.0 / THOMSEN) * (1.0 - LOWEST_LEAF) / 2.0
   }
 
-  /// Adds its body: the lumpy ball, painted `paint`.
-  pub(super) fn add(&self, kit: &mut Kit, paint: &Paint) {
+  /// Adds its body: the lumpy ball, painted `paint`, its corners lit as a leaf's are:
+  /// each corner's own normal leant out of the plant by `outward` and upward, so that the
+  /// billow lights as one rounded mass from every side. Its places are not touched.
+  pub(super) fn add_leant(
+    &self,
+    kit: &mut Kit,
+    paint: &Paint,
+    outward: impl Fn(Vec3, Vec3) -> Vec3,
+  ) {
     let cuts = kit.cuts(CUTS);
     // A coarse ball's faces lie inside its sphere: drawn fuller, it covers as much.
     let reach = self.reach * ball_fullness(cuts);
@@ -61,7 +86,7 @@ impl Billow {
       .bent(|point| Vec3::new(point.x * reach.x, point.y * reach.y, point.z * reach.z))
       .moved(self.middle);
 
-    kit.add(&ball, paint, Shading::Round);
+    kit.add_leant(&ball, paint, Shading::Round, outward);
   }
 
   /// A place on its outside where a leaf grows, drawn by `chance`, and which way the

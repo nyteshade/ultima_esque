@@ -6,7 +6,7 @@ use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::{Paint, Surface, Wind};
 use crate::model::{Collider, Model};
-use crate::number::{index, narrow, nearest, real, whole};
+use crate::number::{index, nearest, real, whole};
 
 use crate::landmark::kit::{Chance, Kit, THIN_SIDES};
 use crate::landmark::palette::{DARK_TIMBER, HEDGE_LEAF, HEDGE_LEAF_DARK, HEDGE_LEAF_PALE};
@@ -233,8 +233,31 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, height: u8, detail: Det
   // is drawn, so it is painted the leaves' own colour.
   let tone = if kit.is_close() { INNER_TONE } else { 1.0 };
 
+  // Every corner of the hedge is lit as a leaf is: its own normal leant out of the hedge
+  // and upward, so that a hedge lights as one rounded mass from every side, as a crown
+  // does. A billow of the hedge is lit from the hedge's line; a hedgerow tree's crown
+  // from the crown's own middle.
+  let outward = |at: Vec3, _face: Vec3| {
+    billows
+      .iter()
+      .min_by(|one, other| {
+        let apart = |billow: &Billow| {
+          let from = at - billow.middle;
+          let reach = billow.reach;
+
+          (from.x / reach.x).powi(2) + (from.y / reach.y).powi(2) + (from.z / reach.z).powi(2)
+        };
+
+        apart(one).total_cmp(&apart(other))
+      })
+      .map_or_else(
+        || Vec3::new(0.0, at.y, at.z).unit_or(Vec3::Y),
+        |billow| billow.outward(at),
+      )
+  };
+
   for billow in &billows {
-    billow.add(&mut kit, &body(billow.shrub, tone));
+    billow.add_leant(&mut kit, &body(billow.shrub, tone), outward);
   }
 
   if kit.is_close() {
@@ -242,71 +265,13 @@ pub(super) fn build(width: f64, depth: f64, stretch: u8, height: u8, detail: Det
       gap_stems(&mut kit, place, depth, &mut chance);
     }
 
+    let before = kit.sheet_corners();
+
     hedge_leaves(&mut kit, &billows, seed);
+    kit.lean_leaves(before, outward);
   }
 
   kit.finish()
-}
-
-/// How much a corner of a far stand-in counts toward the colour it is given, whatever
-/// way it faces: a tenth, so that corners turned away still show between the others.
-/// Same value as `SHOWS_FACING` in `prop/tree/broadleaf/build.rs`.
-const SHOWS_FACING: f64 = 0.1;
-
-/// How near a finer corner's way must be to a stand-in corner's way to be counted as
-/// facing it: the cosine of twenty degrees, the cone the broadleaf's horizon stand-in
-/// is painted over.
-const FACING_WITHIN: f64 = 0.94;
-
-/// Repaints `coarse`, a hedge's far stand-in, corner by corner from `finer`, the rung
-/// before it: each corner takes the mean colour of the finer corners that face its way,
-/// weighed by how much of each faces that way. A hedge's stand-in is a few large
-/// billows where the finer level has many small ones, so its own faces are turned more
-/// squarely to the sky than the crowd they stand for; painted this way it is lit as the
-/// hedge it replaces is, from above and from the side alike.
-pub(super) fn painted_like_leaves(coarse: &mut Model, finer: &Model) {
-  let mut leaves: Vec<(Vec3, [f64; 3])> = Vec::new();
-
-  for mesh in [&finer.solid, &finer.sheets] {
-    for vertex in &mesh.vertices {
-      let [x, y, z] = vertex.normal.map(f64::from);
-
-      leaves.push((
-        Vec3::new(x, y, z).unit_or(Vec3::Y),
-        vertex.color.map(f64::from),
-      ));
-    }
-  }
-
-  if leaves.is_empty() {
-    return;
-  }
-
-  for mesh in [&mut coarse.solid, &mut coarse.sheets] {
-    for vertex in &mut mesh.vertices {
-      let [x, y, z] = vertex.normal.map(f64::from);
-      let toward = Vec3::new(x, y, z).unit_or(Vec3::Y);
-      let (mut shown, mut weight) = ([0.0; 3], 0.0);
-
-      for (way, color) in &leaves {
-        if way.dot(toward) < FACING_WITHIN {
-          continue;
-        }
-
-        let faces = way.dot(toward).max(0.0) + SHOWS_FACING;
-
-        for (channel, total) in shown.iter_mut().enumerate() {
-          *total += color[channel] * faces;
-        }
-
-        weight += faces;
-      }
-
-      if weight > 0.0 {
-        vertex.color = shown.map(|channel| narrow(channel / weight));
-      }
-    }
-  }
 }
 
 /// The paint of the twigs and shade inside a billow of `shrub`, `tone` times the leaf's

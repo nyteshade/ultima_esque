@@ -68,6 +68,23 @@ impl Mesh {
     along: impl Fn(Vec3) -> Vec3,
     tint: impl Fn(Vec3) -> [f64; 3],
   ) {
+    self.add_leant(shape, paint, shading, along, tint, |_, normal| normal);
+  }
+
+  /// As [`Mesh::add_tinted`], with each corner lit by a normal of its own: `lean` is
+  /// given the corner's point and the normal its faces give it, and answers the normal
+  /// the corner is lit by. The paint is worked out from the faces' own normal, so a
+  /// shape's colour is what it was; only the way it takes the light changes. A mass of
+  /// growth is lit this way, its corners' normals leant out of the plant and upward.
+  pub fn add_leant(
+    &mut self,
+    shape: &Shape,
+    paint: &Paint,
+    shading: Shading,
+    along: impl Fn(Vec3) -> Vec3,
+    tint: impl Fn(Vec3) -> [f64; 3],
+    lean: impl Fn(Vec3, Vec3) -> Vec3,
+  ) {
     let facing: Vec<Vec3> = shape
       .triangles
       .iter()
@@ -116,9 +133,13 @@ impl Mesh {
         let vertex = if let Some(&(_, vertex)) = shared {
           vertex
         } else {
-          self
-            .vertices
-            .push(paint.vertex(point, normal, along(point), tint(point)));
+          self.vertices.push(paint.vertex(
+            point,
+            normal,
+            lean(point, normal),
+            along(point),
+            tint(point),
+          ));
           known.push((normal, index(self.vertices.len() - 1)));
 
           index(self.vertices.len() - 1)
@@ -131,9 +152,11 @@ impl Mesh {
 }
 
 impl Paint {
-  /// One corner at `point`, facing along `normal`, in this paint, on a part that runs
-  /// along `along` there.
-  fn vertex(&self, point: Vec3, normal: Vec3, along: Vec3, tint: [f64; 3]) -> Vertex {
+  /// One corner at `point`, whose faces face along `normal` and which is lit by
+  /// `lit`, in this paint, on a part that runs along `along` there. The colour is worked
+  /// out from the faces' own normal, so leaning the way a corner takes the light leaves
+  /// the paint as it was.
+  fn vertex(&self, point: Vec3, normal: Vec3, lit: Vec3, along: Vec3, tint: [f64; 3]) -> Vertex {
     let along = along.unit_or(Vec3::ZERO);
     let downward = (1.0 - normal.y) / 2.0;
     let wander = if self.mottle == 0.0 {
@@ -141,16 +164,16 @@ impl Paint {
     } else {
       1.0 + self.mottle * scatter(point, MOTTLE_SEED)
     };
-    let lit = (1.0 - self.shade * downward) * wander;
+    let shade = (1.0 - self.shade * downward) * wander;
     let color = [
-      self.color[0] * lit * tint[0],
-      self.color[1] * lit * tint[1],
-      self.color[2] * lit * tint[2],
+      self.color[0] * shade * tint[0],
+      self.color[1] * shade * tint[1],
+      self.color[2] * shade * tint[2],
     ];
 
     Vertex {
       position: [narrow(point.x), narrow(point.y), narrow(point.z)],
-      normal: [narrow(normal.x), narrow(normal.y), narrow(normal.z)],
+      normal: [narrow(lit.x), narrow(lit.y), narrow(lit.z)],
       color: color.map(narrow),
       surface: self.surface,
       wind: narrow(self.wind.weight_at(point)),

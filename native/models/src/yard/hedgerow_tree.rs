@@ -239,6 +239,10 @@ fn crown_billows(
         ),
         shrub,
         seed: chance.seed(),
+        // A crown has no long axis: its billows are lit from the crown's own middle, up
+        // and all, as a broadleaf's leaves are.
+        core: middle,
+        along: Vec3::ZERO,
       }
     })
     .collect()

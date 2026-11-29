@@ -6,6 +6,7 @@ use rules::color::{lerp, scale, srgb_to_linear};
 use world::rng::{Mulberry32, hash_ints};
 
 use crate::detail::Detail;
+use crate::landmark::kit::leaf_normal;
 use crate::math::Vec3;
 use crate::mesh::Mesh;
 use crate::number::{hashable, index, nearest, real};
@@ -37,14 +38,6 @@ const LEAF_VARIETY: f64 = 0.1;
 /// differ by about a quarter in length.
 const SIZE_VARIETY: f64 = 0.25;
 
-/// How far a leaf's lighting normal leans from its own face toward "out of the crown",
-/// 0–1, so that the crown lights as one rounded mass and still glitters leaf by leaf.
-const NORMAL_OUTWARD: f64 = 0.6;
-
-/// How much a leaf's lighting normal leans upward. Same value as the `lerp(up, 0.25)`
-/// in `leafCrown`.
-const NORMAL_UPWARD: f64 = 0.25;
-
 /// How far a leaf is folded along its midrib, as a share of its width.
 const LEAF_FOLD: f64 = 0.18;
 
@@ -67,14 +60,6 @@ const LEAF_FLUTTER: f64 = 0.15;
 /// crown's middle to its outline: the outermost eighth, a little under a metre of a 7 m
 /// crown, which is where the twigs that make the outline stand.
 const RIM_DEPTH: f64 = 0.88;
-
-/// The normal a leaf is lit by: its own `face` leant out of the crown (`outward`, one
-/// metre long) and upward, so that the crown lights as one rounded mass and still
-/// glitters leaf by leaf.
-fn leaf_normal(face: Vec3, outward: Vec3) -> Vec3 {
-  (face * (1.0 - NORMAL_OUTWARD) + outward * NORMAL_OUTWARD + Vec3::Y * NORMAL_UPWARD)
-    .unit_or(outward)
-}
 
 /// The normal the leaves at a place where the way out of the crown is `outward` are
 /// lit by, taken together: that of a leaf whose face is its shoot's line with nothing

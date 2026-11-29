@@ -26,7 +26,7 @@ pub(crate) const ROUND_SIDES: usize = 12;
 /// A model being put together at one level of detail.
 pub(crate) struct Kit {
   /// What has been built so far.
-  model: Model,
+  pub(super) model: Model,
   /// The level being built.
   detail: Detail,
   /// Where what is added next is carried to, when a part is built in its own space.

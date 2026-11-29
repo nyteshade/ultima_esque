@@ -19,30 +19,52 @@ use crate::support::real;
 const TOP_SHARE: (f64, f64) = (0.8, 1.2);
 
 /// The least and the most a hedge's side corners may be of its own top's: a hedge's
-/// sides are shaded by its own top, and a little darker than it.
-const SIDE_SHARE: (f64, f64) = (0.7, 0.9);
+/// sides are shaded by its own top, and a little darker than it. The band is wide
+/// because a hedge's corners are lit by a normal leant out of the hedge and upward, as a
+/// crown's leaves are, so a flank now lights nearly as its top does: a crown's own side
+/// is about 0.9 of its top. A hedge must still read a little darker from the side.
+const SIDE_SHARE: (f64, f64) = (0.8, 0.96);
 
 /// The brightness of a colour, as the eye weighs its channels: linear light, 0–1.
 fn brightness(color: [f64; 3]) -> f64 {
   0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
 }
 
-/// The mean colour of the corners whose normal points up (`up`) or sideways, linear.
+/// The mean colour of the corners of the faces that point up (`up`) or sideways, linear.
+/// A face is judged by its own geometric normal, not by the normal its corners are lit
+/// by: a hedge's corners are lit by a normal leant out of the hedge and upward, so the
+/// lighting normal no longer says which way the face itself is turned.
 fn mean_facing(model: &Model, up: bool) -> Option<[f64; 3]> {
   let mut sum = [0.0; 3];
   let mut count = 0_usize;
 
   for mesh in [&model.solid, &model.sheets] {
-    for vertex in &mesh.vertices {
-      let ny = f64::from(vertex.normal[1]);
+    for triangle in mesh.indices.as_chunks::<3>().0 {
+      let corner = |at: usize| mesh.vertices.get(usize::try_from(triangle[at]).ok()?);
+      let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
+        continue;
+      };
+      let point = |vertex: &models::Vertex| {
+        Vec3::new(
+          f64::from(vertex.position[0]),
+          f64::from(vertex.position[1]),
+          f64::from(vertex.position[2]),
+        )
+      };
+      let ny = (point(b) - point(a))
+        .cross(point(c) - point(a))
+        .unit_or(Vec3::Y)
+        .y;
       let wanted = if up { ny > 0.5 } else { ny.abs() <= 0.5 };
 
       if wanted {
-        for (channel, total) in sum.iter_mut().enumerate() {
-          *total += f64::from(vertex.color[channel]);
-        }
+        for vertex in [a, b, c] {
+          for (channel, total) in sum.iter_mut().enumerate() {
+            *total += f64::from(vertex.color[channel]);
+          }
 
-        count += 1;
+          count += 1;
+        }
       }
     }
   }
@@ -171,16 +193,19 @@ fn every_up_facing_hedge_face_has_its_corners_facing_up() {
             continue;
           }
 
-          // A lumpy billow's corners are averaged over the faces round them, so one
-          // may lean below level; the face's own corners, taken together, must face up.
+          // A hedge's corners are lit by a normal leant out of the hedge and upward, so
+          // a corner of a face turned up may lean level or a little below it, and a leaf
+          // card lying flat on a flank is lit by its flank's normal. What must never
+          // happen is a face turned up whose corners, taken together, face down: the
+          // face would then be lit as the underside of the hedge.
           let up = [a, b, c]
             .iter()
             .map(|vertex| f64::from(vertex.normal[1]))
             .sum::<f64>();
 
           assert!(
-            up > 0.0,
-            "{name} at {lod:?}: a face turned up has its corners facing down or inward"
+            up >= 0.0,
+            "{name} at {lod:?}: a face turned up has its corners facing down: {up}"
           );
 
           faces += 1;

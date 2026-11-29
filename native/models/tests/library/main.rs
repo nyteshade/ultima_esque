@@ -45,6 +45,8 @@ mod head;
 #[cfg(test)]
 mod hedge_colour;
 #[cfg(test)]
+mod hedge_light;
+#[cfg(test)]
 mod house_ways;
 #[cfg(test)]
 mod inside_size;

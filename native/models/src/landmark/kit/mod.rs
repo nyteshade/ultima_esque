@@ -19,6 +19,7 @@ mod timber;
 
 pub(crate) use basin::Basin;
 pub(crate) use chance::Chance;
+pub(crate) use foliage::{leaf_normal, lean_normals};
 pub(crate) use hewn::hewn_cells;
 pub(crate) use kit::{Kit, ROUND_SIDES, THIN_SIDES, full_width};
 pub(crate) use loft::{Section, loft};

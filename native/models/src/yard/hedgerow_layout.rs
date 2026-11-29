@@ -164,6 +164,10 @@ pub(super) fn hedge_billows(
         reach: Vec3::new(along, up, across),
         shrub,
         seed,
+        // The hedge's line at the billow's own height: a flank corner faces away from
+        // the line, level, and a corner over the top faces up.
+        core: Vec3::new(x, top - up, 0.0),
+        along: Vec3::X,
       });
     }
   }
@@ -227,7 +231,27 @@ pub(super) fn summed_billows_up(
         .clone()
         .map(|billow| billow.middle.z + billow.reach.z)
         .fold(f64::NEG_INFINITY, f64::max);
-      let shrub = within.map(|billow| billow.shrub).next().unwrap_or(0);
+      // A summed billow is lit as the billows it stands for are: from the hedge's line
+      // at its own height for the hedge's own, and from the crown's own middle for a
+      // hedgerow tree's, which has no line. The nearest billow it stands for says which.
+      let (shrub, axis) = within
+        .clone()
+        .next()
+        .map_or((0, Vec3::X), |billow| (billow.shrub, billow.along));
+      let core = within
+        .clone()
+        .min_by(|one, other| {
+          let apart = |billow: &Billow| (billow.middle.x - x).abs();
+
+          apart(one).total_cmp(&apart(other))
+        })
+        .map_or(Vec3::new(x, top * (1.0 - up_share), 0.0), |billow| {
+          if billow.along == Vec3::ZERO {
+            billow.core
+          } else {
+            Vec3::new(x, top * (1.0 - up_share), 0.0)
+          }
+        });
       let (north, south) = if north < south {
         (north, south)
       } else {
@@ -240,6 +264,8 @@ pub(super) fn summed_billows_up(
         reach: Vec3::new(along, up, (south - north) / 2.0 * SUMMED_FULL),
         shrub,
         seed: SUMMED_SEED + index(at),
+        core,
+        along: axis,
       }
     })
     .collect()
