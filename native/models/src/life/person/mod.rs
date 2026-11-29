@@ -12,6 +12,7 @@
 //! - `body.rs`: the body as one skin, lofted round the bones and blended at the joints.
 //! - `loft.rs`: rings of points round a bone, joined into one surface.
 //! - `outline.rs`: where a garment over the shoulders reaches, and where its top edge runs.
+//! - `skin_outline.rs`: where the body's own skin is, which a collar round the neck is built to.
 //! - `trunk.rs`: the tunic over chest and hips, and the belt.
 //! - `limbs.rs`: hose, boots and sleeves.
 //! - `hand.rs`: [`Hand`], a palm, four fingers and a thumb, at rest or closed on a handle;
@@ -42,6 +43,7 @@ mod outline;
 mod palm;
 mod parts;
 mod person;
+mod skin_outline;
 mod trunk;
 mod wear;
 mod worn;

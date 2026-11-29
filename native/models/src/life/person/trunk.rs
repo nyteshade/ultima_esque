@@ -20,6 +20,11 @@ use super::parts::{BODY, dyed_cloth, iron, leather};
 /// cloth to clear the skin without looking padded.
 const ABOVE_BELT: f64 = 0.015;
 
+/// How far the tunic's top edge is tucked below the cloak's own top edge, in metres: 1 cm,
+/// so that a figure swaying about its z axis cannot lift the tunic's edge, which is the
+/// nearer the middle, above the cloak's and show a patch of it at the shoulder blade.
+const UNDER_CLOAK: f64 = 0.010;
+
 /// How far it stands off at the hem, in metres: 3 cm, so the thighs swing inside it.
 const AT_HEM: f64 = 0.030;
 
@@ -107,14 +112,18 @@ pub(super) fn add_trunk(mesh: &mut LifeMesh, detail: &Detail) {
     .collect();
 
   // The top edge is not a level ring: it falls from the throat to the shoulder point and
-  // runs level from there round the back, so the tunic hangs off the shoulder's round.
+  // runs level from there round the back, so the tunic hangs off the shoulder's round. It
+  // is tucked [`UNDER_CLOAK`] below the cloak's own top edge, which follows the same line
+  // at a wider reach: the two are one curve in x and y, so a figure that sways about z
+  // would otherwise lift the tunic's edge, which is the nearer the middle, above the
+  // cloak's and show a patch of tunic at the shoulder blade.
   rings.push(
     (0..sides)
       .map(|step| {
         let angle = std::f64::consts::TAU * real(step) / real(sides);
         let reach = outline_at(SHOULDER) + offset_at(SHOULDER);
         let x = reach * angle.cos();
-        let y = shoulder_line(x);
+        let y = shoulder_line(x) - UNDER_CLOAK;
         let (_, depth) = trunk_at(y);
         let out = offset_at(y);
 

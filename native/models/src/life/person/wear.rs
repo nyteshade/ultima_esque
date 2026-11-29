@@ -5,16 +5,17 @@ use crate::detail::Detail;
 use crate::math::Vec3;
 use crate::mesh::Shading;
 use crate::number::{real, share_byte};
+use crate::shape::Shape;
 
 use super::super::dye::Dye;
 use super::super::hung::Hung;
 use super::super::life_mesh::LifeMesh;
 use super::super::life_piece::LifePiece;
-use super::super::sculpt::turned;
 use super::body::{hip_on, hip_share, trunk_at};
-use super::loft::{fewest, folded_ring, loft, panel};
+use super::loft::{fewest, folded_ring, loft, panel, ring};
 use super::outline::{SHOULDER, cloak_across_at, outline_at, shoulder_line};
-use super::parts::{BODY, CLOAK, dyed_cloth};
+use super::parts::{BODY, CLOAK, SHOULDERS, dyed_cloth};
+use super::skin_outline::{body_at, body_rings};
 
 /// Where the skirt's waist is, in metres above the soles.
 const SKIRT_TOP: f64 = 1.06;
@@ -83,6 +84,24 @@ const SHOULDERED_FROM: f64 = 1.16;
 /// See [`SHOULDERED_FROM`].
 const SHOULDERED_TO: f64 = 1.40;
 
+/// The heights between which the cloak's side corners pass from swinging on its own bone to
+/// following the upper arm under them, in metres above the soles: from the shoulder down to
+/// the cuff. A cloak with no arm holes is pressed outward by the arm as it swings, so the
+/// cloth at its sides goes with the arm a little; the front and back edges, which the arm
+/// never touches, keep swinging on the cloak's own bone.
+const ARM_FOLLOW_FROM: f64 = 1.42;
+/// See [`ARM_FOLLOW_FROM`].
+const ARM_FOLLOW_TO: f64 = 0.86;
+
+/// The most of the upper arm's bone a corner of the cloak's side follows, 0–1: a little over
+/// half, so the cloth moves with the arm without being pulled off the body.
+const ARM_FOLLOW_MOST: f64 = 1.0;
+
+/// How far round the cloak a corner must be before it follows the arm at all, as a share of
+/// the cloak's own half-width there: 0.55, so only the corners at the sides follow and the
+/// back and the front edges, where the arm never presses, keep swinging on the cloak's bone.
+const SIDE_FROM: f64 = 0.40;
+
 /// How thick the cloak's cloth is, in metres: 5 mm, which is what a wool cloak measures.
 const CLOAK_THICKNESS: f64 = 0.005;
 
@@ -98,10 +117,20 @@ const CLOAK_HEM_RISE: f64 = 0.045;
 /// together over the shoulder, where the cloth turns from hanging to lying on it.
 const CLOAK_RINGS: [f64; 10] = [0.42, 0.58, 0.76, 0.96, 1.16, 1.30, 1.40, 1.46, 1.485, 1.50];
 
-/// The collar the cloak is fastened by, round the neck: radius and height of its band.
-const COLLAR: [(f64, f64); 3] = [(0.115, 1.50), (0.100, 1.545), (0.072, 1.565)];
-/// See [`COLLAR`].
-const COLLAR_STRETCH: Vec3 = Vec3::new(1.1, 1.0, 0.85);
+/// The collar the cloak is fastened by, round the neck: the heights of its band, in metres
+/// above the soles, from where it meets the shoulders up to where it stands at the throat.
+const COLLAR_RINGS: [f64; 5] = [1.47, 1.50, 1.535, 1.555, 1.575];
+
+/// How far the collar stands off the body's own skin, in metres: 4 mm, so that it sits on
+/// the neck all the way round and no skin shows through it. It is built from the body's
+/// own outline at each height (`body_at`), so it follows the trapezius where it widens
+/// into the shoulders and the neck where it narrows.
+const COLLAR_OUT: f64 = 0.003;
+
+/// How much further the collar stands off the body at its top edge than at its base, as a
+/// share of the body's own reach there: a tenth, so the band flares a little as it rises
+/// and its top edge stands clear of the neck instead of cutting into it.
+const COLLAR_FLARE: f64 = 0.02;
 
 /// Sides round anything turned that is worn, up close.
 const WORN_SIDES: usize = 28;
@@ -154,6 +183,54 @@ fn add_skirt(mesh: &mut LifeMesh, detail: &Detail) {
       .dyed(Dye::Tunic)
       .of(LifePiece::Skirt)
   });
+}
+
+/// How much of the upper arm's bone a corner of the cloak at `at` follows, 0–1: nothing at
+/// the front and back edges, where the arm never presses on the cloth, and
+/// [`ARM_FOLLOW_MOST`] at the sides below the shoulder, fading out toward the cuff.
+fn arm_follow(at: Vec3) -> f64 {
+  let up = ((at.y - CLOAK_HEM) / (CLOAK_TOP - CLOAK_HEM)).clamp(0.0, 1.0);
+  let out = CLOAK_TOP_OUT + (CLOAK_HEM_OUT - CLOAK_TOP_OUT) * (1.0 - up) * (1.0 - up);
+  let half_across = cloak_across_at(at.y, out).max(f64::EPSILON);
+  // How far round the cloak the corner is: 1 at the sides, 0 at the front and back edges.
+  let side = (at.x.abs() / half_across).clamp(0.0, 1.0);
+  // Only the corners well round the side follow: the back and the front edges, where the
+  // arm never presses, keep swinging on the cloak's own bone.
+  let side = ((side - SIDE_FROM) / (1.0 - SIDE_FROM)).clamp(0.0, 1.0);
+  let side = side * side * (3.0 - 2.0 * side);
+  // A band that is nothing at the shoulder and at the cuff and most in between, so the
+  // cloth is not pulled off the body above nor off the hem below.
+  let down = ((ARM_FOLLOW_FROM - at.y) / (ARM_FOLLOW_FROM - ARM_FOLLOW_TO)).clamp(0.0, 1.0);
+  let band = (down * (1.0 - down) * 4.0).clamp(0.0, 1.0);
+
+  ARM_FOLLOW_MOST * side * band
+}
+
+/// The shoulder on the `x` side of the middle: the first for a corner on the -x side.
+fn shoulder_on(x: f64) -> usize {
+  if x < 0.0 { SHOULDERS[0] } else { SHOULDERS[1] }
+}
+
+/// The collar band round the neck, built from the body's own outline at each of its
+/// heights so that it sits on the skin all the way round: the trapezius where it widens
+/// into the shoulders, and the neck where it narrows.
+fn collar(detail: &Detail) -> Shape {
+  let sides = detail.sides(WORN_SIDES);
+  let body = body_rings(detail);
+  let rings: Vec<Vec<Vec3>> = COLLAR_RINGS
+    .iter()
+    .map(|&y| {
+      let (across, depth) = body_at(&body, y);
+      // The band flares a little as it rises, so its top edge stands off the neck.
+      let rise = ((y - COLLAR_RINGS[0]) / (COLLAR_RINGS[COLLAR_RINGS.len() - 1] - COLLAR_RINGS[0]))
+        .clamp(0.0, 1.0);
+      let out = COLLAR_OUT + COLLAR_FLARE * rise * across;
+
+      ring(Vec3::new(0.0, y, 0.0), across + out, depth + out, sides)
+    })
+    .collect();
+
+  loft(&rings, false)
 }
 
 /// The cloak: hung from both shoulders, wrapping round them and clasped at the throat, and
@@ -216,15 +293,26 @@ fn add_cloak(mesh: &mut LifeMesh, detail: &Detail) {
     |at| {
       let share = ((at.y - SHOULDERED_FROM) / (SHOULDERED_TO - SHOULDERED_FROM)).clamp(0.0, 1.0);
       let share = share * share * (3.0 - 2.0 * share);
+      let arm = arm_follow(at);
 
-      Hung::on(CLOAK)
-        .with_blend(BODY, share_byte(share * 255.0))
-        .dyed(Dye::Cloak)
-        .of(LifePiece::Cloak)
+      // Over the shoulders the corner lies on the body; below them it swings on the cloak's
+      // own bone. Where the arm presses on the cloth, that part of it goes with the upper
+      // arm instead, so the cloth is pushed out as the arm swings rather than left behind.
+      if arm > share {
+        Hung::on(CLOAK)
+          .with_blend(shoulder_on(at.x), share_byte(arm * 255.0))
+          .dyed(Dye::Cloak)
+          .of(LifePiece::Cloak)
+      } else {
+        Hung::on(CLOAK)
+          .with_blend(BODY, share_byte(share * 255.0))
+          .dyed(Dye::Cloak)
+          .of(LifePiece::Cloak)
+      }
     },
   );
   mesh.add(
-    &turned(detail, &COLLAR, WORN_SIDES, COLLAR_STRETCH, Vec3::ZERO),
+    &collar(detail),
     &dyed_cloth(),
     Shading::Round,
     Hung::on(BODY).dyed(Dye::Cloak).of(LifePiece::Cloak),

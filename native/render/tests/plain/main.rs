@@ -69,6 +69,8 @@ mod overlay;
 #[cfg(test)]
 mod person_cloak_arms;
 #[cfg(test)]
+mod person_cloak_fit;
+#[cfg(test)]
 mod person_cloth;
 #[cfg(test)]
 mod person_clothes;

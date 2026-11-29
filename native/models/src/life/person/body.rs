@@ -83,7 +83,7 @@ const SHOULDER_AT: f64 = 1.505;
 /// from the crotch up to where the neck goes into the skull. The shared build: a chest
 /// [`CHEST`] across and [`CHEST_DEPTH`] deep, a waist [`WAIST`], hips [`HIPS_ACROSS`], and
 /// the trapezius falling from the neck to the shoulders at about 17 degrees.
-const TRUNK: [(f64, f64, f64); 13] = [
+pub(super) const TRUNK: [(f64, f64, f64); 13] = [
   (0.84, HIPS_ACROSS / 2.0 * 0.86, 0.100),
   (0.90, HIPS_ACROSS / 2.0 * 0.96, 0.110),
   (0.96, HIPS_ACROSS / 2.0, 0.115),
@@ -101,7 +101,7 @@ const TRUNK: [(f64, f64, f64); 13] = [
 
 /// The neck's own rings above the trunk: (height, half-width, half-depth). It is [`NECK`]
 /// across and sits under the back of the skull.
-const NECK_RINGS: [(f64, f64, f64); 2] = [
+pub(super) const NECK_RINGS: [(f64, f64, f64); 2] = [
   (1.560, NECK / 2.0, 0.058),
   (1.600, NECK / 2.0 * 0.97, 0.056),
 ];
@@ -172,11 +172,11 @@ const BLEND: f64 = 0.08;
 const TRUNK_SIDES: usize = 32;
 
 /// Rings up the trunk up close: enough that the waist and the chest read as curves.
-const TRUNK_RINGS: usize = 14;
+pub(super) const TRUNK_RINGS: usize = 14;
 
 /// The fewest rings a trunk is built with, however far off it is drawn: below this the
 /// waist and the chest are one straight cone, and the figure stops looking like a person.
-const FEWEST_TRUNK_RINGS: usize = 6;
+pub(super) const FEWEST_TRUNK_RINGS: usize = 6;
 
 /// The fewest rings a limb is built with, however far off it is drawn: enough for the knee
 /// and the elbow to bend at.
