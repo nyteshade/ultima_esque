@@ -7,7 +7,7 @@ use crate::shape::{Shape, ball};
 /// How many times wider a cone that holds no cluster is opened before the direction is
 /// taken to be empty: twice, which bridges a gap between two boughs but not the hollow
 /// under a crown.
-const EMPTY_CONE_WIDENING: f64 = 2.0;
+pub(super) const EMPTY_CONE_WIDENING: f64 = 2.0;
 
 /// The nearest a shell comes to the crown's middle, in metres, where there are no
 /// leaves at all (the hollow under a crown): a hand's width, so that its faces there
@@ -69,10 +69,9 @@ impl CrownHull<'_> {
 
   /// The shell that holds `inside` of the clusters, stretched about the crown's middle,
   /// each way along each axis by its own amount, until it reaches exactly as far east,
-  /// west, north, south and up as `around` does (the corners of the level it stands in
-  /// for). A shell of few faces cuts the corners its own corners miss; this puts its
-  /// outline back where the crown's is. Below the middle it is left as it is: a crown's
-  /// underside is hollow.
+  /// west, north, south, up and down as `around` does (the corners of the level it
+  /// stands in for). A shell of few faces cuts the corners its own corners miss; this
+  /// puts its outline back where the crown's is, above the middle and below it.
   pub(super) fn fitted_shell(&self, inside: f64, around: &[Vec3]) -> Shape {
     let shell = self.shell(inside, 0.0);
     let reach = |points: &[Vec3]| {

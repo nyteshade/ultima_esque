@@ -14,7 +14,7 @@ use crate::prop::tree::fit::fit_height;
 use crate::prop::tree::timber::{Skin, add_bole, add_skin, cover, mean_colour};
 
 use super::chains::limbs;
-use super::crown_hull::CrownHull;
+use super::crown_hull::{CrownHull, EMPTY_CONE_WIDENING};
 use super::dead::build_dead;
 use super::foliage::{Crown, Layer, SHOOT_OUTWARD, add_leaves, crown_normal, sprays};
 use super::grow::{Grown, grow};
@@ -175,7 +175,11 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     add_skin(&mut ragged, &limbs(&nodes), &skin, far, |_| false);
 
     let covered: Vec<[Vec3; 3]> = ragged.triangles().collect();
-    let corners: Vec<Vec3> = covered.iter().flatten().copied().collect();
+    // The shell is fitted to the crown's own leaves, not to the wood: a trunk runs down
+    // to the ground, and a shell stretched to its foot would be a cone, not a crown.
+    // The shell is fitted to the crown's own leaves, not to the wood: a trunk runs down
+    // to the ground, and a shell stretched to its foot would be a cone, not a crown.
+    let crown_corners: Vec<Vec3> = foliage.triangles().flatten().collect();
     let places: Vec<Vec3> = all.iter().map(|spray| spray.at).collect();
     let shell = CrownHull {
       leaves: &places,
@@ -183,7 +187,7 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
       cuts: STAND_IN_CUTS,
       cone_degrees: STAND_IN_CONE_DEGREES,
     }
-    .fitted_shell(STAND_IN_HOLDS, &corners);
+    .fitted_shell(STAND_IN_HOLDS, &crown_corners);
 
     // The shell keeps the corners that reach farthest each way, so the crown's
     // outline stays where it is, and every other corner is drawn in toward the
@@ -263,7 +267,6 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     }
 
     let shell = drawn_in(east_west, upright, north_south);
-
     // And it is lit as the leaves are. (Its colour is set corner by corner below, from
     // the leaves each corner stands for.)
     let paint = Paint::linear([0.0; 3], Surface::Leaf).blown(wind);
@@ -281,34 +284,44 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
 
       (Vec3::new(x, y, z) - center).unit_or(Vec3::Y)
     };
-    let within = STAND_IN_CONE_DEGREES.to_radians().cos();
-
     for vertex in &mut model.sheets.vertices {
       let toward = way(vertex.position);
       let (mut sum, mut count) = (Vec3::ZERO, 0_usize);
       let (mut shown, mut weight) = ([0.0; 3], 0.0);
 
-      for leaf in &foliage.vertices {
-        if way(leaf.position).dot(toward) < within {
-          continue;
+      // A corner of the shell that stands where no leaf of the rung before it lies its
+      // way (the underside of a crown, which the shell now reaches down to) looks in a
+      // cone opened wider once, as [`CrownHull::reach`] does, before it falls back on the
+      // whole crown's mean.
+      for widening in [1.0, EMPTY_CONE_WIDENING] {
+        let within = (STAND_IN_CONE_DEGREES * widening).to_radians().cos();
+
+        for leaf in &foliage.vertices {
+          if way(leaf.position).dot(toward) < within {
+            continue;
+          }
+
+          let [x, y, z] = leaf.normal.map(f64::from);
+          let normal = Vec3::new(x, y, z);
+
+          sum = sum + normal;
+          count += 1;
+
+          // What shows of a leaf from this side is its colour, weighed by how much of it
+          // faces that way: a leaf turned edge-on shows little, one facing the eye shows
+          // all of it.
+          let faces = normal.dot(toward).max(0.0) + SHOWS_FACING;
+
+          for (channel, total) in shown.iter_mut().enumerate() {
+            *total += f64::from(leaf.color[channel]) * faces;
+          }
+
+          weight += faces;
         }
 
-        let [x, y, z] = leaf.normal.map(f64::from);
-        let normal = Vec3::new(x, y, z);
-
-        sum = sum + normal;
-        count += 1;
-
-        // What shows of a leaf from this side is its colour, weighed by how much of it
-        // faces that way: a leaf turned edge-on shows little, one facing the eye shows
-        // all of it.
-        let faces = normal.dot(toward).max(0.0) + SHOWS_FACING;
-
-        for (channel, total) in shown.iter_mut().enumerate() {
-          *total += f64::from(leaf.color[channel]) * faces;
+        if count > 0 {
+          break;
         }
-
-        weight += faces;
       }
 
       let (lit, agree) = if count > 0 {
