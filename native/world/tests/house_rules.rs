@@ -53,7 +53,10 @@ const MAX_LINES: usize = 400;
 /// over them (render's tests `cloth_picture.rs`, `person_sleeves.rs` and
 /// `person_cloak_arms.rs`); and the 2 of the hedge's lighting (models' test
 /// `library/hedge_light.rs` and the far stand-in's painting moved out of
-/// `yard/hedgerow.rs` into `yard/hedgerow_standin.rs`).
+/// `yard/hedgerow.rs` into `yard/hedgerow_standin.rs`); and the one that times the ship's
+/// and the camp's models (`models/examples/life_model_cost.rs`, which says whether they
+/// are worth building off the frame's thread); and the one of the window's own picture
+/// size (`game/tests/plain/fitted_scale.rs`).
 const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 3
   + 4
@@ -72,7 +75,9 @@ const FEWEST_SOURCES: usize = 1200 + 44 + 45 + 315 + 11 + 2 + 5 + 1 + 10 + 1 - 1
   + 1
   + 3
   + 3
-  + 2;
+  + 2
+  + 1
+  + 1;
 
 /// The crates of the workspace: world, rules, models, render, game, sound and the tests'
 /// fixture_support.
