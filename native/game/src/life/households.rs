@@ -141,7 +141,7 @@ impl Households {
     gaits: &mut FigureGaits,
     living: &mut Vec<Living>,
   ) -> Vec<([f64; 2], Option<&'static str>)> {
-    let (manifest, sampler) = world;
+    let (manifest, _sampler) = world;
     let (land, solids) = land;
     let tile = manifest.tile_size_meters;
     let [cx, _, cz] = moment.camera;
@@ -178,7 +178,6 @@ impl Households {
       hour: moment.hour,
     };
     let avatar = moment.avatar_meters(tile);
-    let ground = |x: f64, z: f64| sampler.height_at(x / tile, z / tile) * tile;
     let mut awake = Vec::new();
 
     for ((landmark, standing), home) in &mut self.homes {
@@ -216,8 +215,10 @@ impl Households {
             )
           }
           _ => {
+            // The floor under them, in metres above sea level, as the land's own solids
+            // give it: a storey's boards, a step, or the ground itself. The hint is the
+            // height their post or bed marks, which is what the floor is looked for from.
             let hint = home.stands.get(number).copied().unwrap_or(0.0);
-            let below = ground(resident.x, resident.z);
             let height = solids
               .and_then(|solids| {
                 solids
@@ -225,7 +226,7 @@ impl Households {
                   .ok()
                   .flatten()
               })
-              .map_or(hint, |floor| below + floor);
+              .unwrap_or(hint);
 
             awake.push(([resident.x, resident.z], resident.trade));
 

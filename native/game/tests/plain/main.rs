@@ -42,6 +42,10 @@ mod hud;
 #[cfg(test)]
 mod indoors;
 #[cfg(test)]
+mod inn_storeys;
+#[cfg(test)]
+mod inside_spot;
+#[cfg(test)]
 mod land;
 #[cfg(test)]
 mod land_sites;
