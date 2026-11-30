@@ -128,11 +128,11 @@ fn every_way_a_house_is_built_gives_a_sound_plan() {
 fn floors_under_a_roof_are_their_own_surface_and_rain_wets_the_street_not_them() {
   for surface in [Surface::FlagFloor, Surface::BoardFloor] {
     assert!(!surface.wets_in_rain(), "{surface:?}");
-    assert!(surface.drawn_as().wets_in_rain() || surface.drawn_as() == Surface::Wood);
+    assert!(surface.drawn_as().wets_in_rain() || surface.drawn_as() == Surface::Planking);
   }
 
   assert_eq!(Surface::FlagFloor.drawn_as(), Surface::Stone);
-  assert_eq!(Surface::BoardFloor.drawn_as(), Surface::Wood);
+  assert_eq!(Surface::BoardFloor.drawn_as(), Surface::Planking);
 
   // A street's flags are stone, which rain wets.
   let mut paving = 0;

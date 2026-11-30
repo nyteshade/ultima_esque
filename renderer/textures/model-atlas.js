@@ -81,14 +81,14 @@ const PATTERNS = {
   leaf: (u, v) => 0.82 + 0.2 * fbm(u, v, 14, 3, 601),
   stone: (u, v) => 0.87 + 0.1 * fbm(u, v, 12, 4, 701) + 0.06 * fbm(u, v, 48, 2, 709),
   plain: () => 1,
+  // One piece of sawn timber, with no seam: each beam, board and leg is a part of its
+  // own, and a seam painted across it would split it in two.
   wood: (u, v) => {
     const plank = Math.floor(u * KNOT.planks)
-    const across = u * KNOT.planks - plank
-    const seam = across < 0.035 ? 0.55 : 1
-    const knot = woodKnot(plank, across, v)
+    const knot = woodKnot(plank, u * KNOT.planks - plank, v)
     const streak = fbm(u + 0.02 * fbm(0.2, v, 2, 2, 811) + knot.bend, 0.11, 30, 2, 823)
 
-    return (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3, 2, 839)) * seam * knot.gray
+    return (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3, 2, 839)) * knot.gray
   },
   masonry: (u, v) => {
     const course = Math.floor(u * 8)
@@ -103,7 +103,7 @@ const PATTERNS = {
 /**
  * Makes the texture every vertex-colored model shares. It multiplies the model's color
  * and doubles as its bump map, so bark gets furrows, crowns get mottling, stone gets
- * grain, timber gets planks with grain and knots, and walls get coursed blocks. Each
+ * grain, timber gets its grain and knots, and walls get coursed blocks. Each
  * pattern repeats across its own strip and down the texture.
  *
  * Only the direction down the texture can repeat freely. Wood grain and masonry blocks

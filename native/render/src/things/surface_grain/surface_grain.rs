@@ -3,7 +3,7 @@
 use models::Surface;
 use rules::textures::ground_detail_pixel;
 
-use super::atlas_patterns::{bark, leaf, masonry, stone, wood};
+use super::atlas_patterns::{bark, leaf, masonry, planks, stone, wood};
 use super::more_patterns::{cloth, metal, plaster, thatch, tile};
 
 /// Width and height of each surface's picture, in texels. The browser version's atlas is
@@ -53,8 +53,8 @@ pub fn has_grain(surface: Surface) -> bool {
 /// - brick: the masonry's pattern at brick size: four stretchers of 23 cm and their 1 cm
 ///   joints along (0.96 m) and eight courses of 7.5 cm up (0.6 m);
 /// - plaster: five blotches to a repeat, each most of a meter: 3 m;
-/// - wood: four planks to a repeat, each 20 cm wide: 0.8 m across, and its grain twice as
-///   far along;
+/// - wood and planking: four planks to a repeat, each 20 cm wide: 0.8 m across, and its
+///   grain twice as far along (a piece of wood keeps a plank's lanes for its knots);
 /// - thatch: sixty stalks' worth to a repeat at a couple of centimeters a bundle: 1.2 m;
 /// - tile: six courses of 20 cm up the roof and five tiles of 24 cm across: 1.2 m;
 /// - metal: ten hammer marks of 3 cm: 0.3 m;
@@ -71,7 +71,7 @@ pub fn grain_span(surface: Surface) -> [f64; 2] {
     Surface::Masonry => [2.0, 2.0],
     Surface::Brick => [0.96, 0.6],
     Surface::Plaster => [3.0, 3.0],
-    Surface::Wood | Surface::BoardFloor => [0.8, 1.6],
+    Surface::Wood | Surface::BoardFloor | Surface::Planking => [0.8, 1.6],
     Surface::Thatch | Surface::Tile => [1.2, 1.2],
     Surface::Cloth => [0.125, 0.125],
     Surface::Plain | Surface::Glass | Surface::LitGlass | Surface::Glow | Surface::Water => {
@@ -92,7 +92,8 @@ pub fn grain_pixel(surface: Surface, across: f64, up: f64) -> u8 {
     // The atlas's masonry runs its courses along its first coordinate.
     Surface::Masonry | Surface::Brick => masonry(up, across),
     Surface::Plaster => plaster(across, up),
-    Surface::Wood | Surface::BoardFloor => wood(across, up),
+    Surface::Wood => wood(across, up),
+    Surface::BoardFloor | Surface::Planking => planks(across, up),
     Surface::Thatch => thatch(across, up),
     Surface::Tile => tile(across, up),
     Surface::Metal => metal(across, up),

@@ -32,14 +32,13 @@ pub(super) fn stone(u: f64, v: f64) -> f64 {
   0.87 + 0.1 * fbm(u, v, 12.0, 4, 701.0) + 0.06 * fbm(u, v, 48.0, 2, 709.0)
 }
 
-/// Sawn timber: four planks across a repeat with dark seams between, streaked along
-/// their length, with a knot here and there inside a plank, the streaks parting round
-/// it. `wood` in model-atlas.js.
+/// One piece of sawn timber: streaked along its length, with a knot here and there, the
+/// streaks parting round it. `wood` in model-atlas.js. The knots keep to four lanes
+/// across a repeat (`wood_knot`), as a plank's do, but no seam is drawn between the lanes:
+/// a piece of timber is modelled on its own, with its own joints round it.
 pub(super) fn wood(u: f64, v: f64) -> f64 {
   let plank = (u * PLANKS).floor();
-  let across = u * PLANKS - plank;
-  let seam = if across < 0.035 { 0.55 } else { 1.0 };
-  let knot = wood_knot(plank, across, v);
+  let knot = wood_knot(plank, u * PLANKS - plank, v);
   let streak = fbm(
     u + 0.02 * fbm(0.2, v, 2.0, 2, 811.0) + knot.bend,
     0.11,
@@ -48,8 +47,25 @@ pub(super) fn wood(u: f64, v: f64) -> f64 {
     823.0,
   );
 
-  (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3.0, 2, 839.0)) * seam * knot.gray
+  (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3.0, 2, 839.0)) * knot.gray
 }
+
+/// Boards drawn as one sheet: four planks across a repeat, each the grain of [`wood`],
+/// with a dark seam between each and the next. The browser version has no such surface.
+pub(super) fn planks(u: f64, v: f64) -> f64 {
+  let seam = if (u * PLANKS).fract() < SEAM {
+    SEAM_GRAY
+  } else {
+    1.0
+  };
+
+  wood(u, v) * seam
+}
+
+/// The share of a plank's width its seam takes, and how dark the seam is.
+const SEAM: f64 = 0.035;
+/// See [`SEAM`].
+const SEAM_GRAY: f64 = 0.55;
 
 /// Coursed stonework: eight courses to a repeat along `u`, four blocks to a repeat along
 /// `v` with every other course shifted half a block, mortar between, each block its own

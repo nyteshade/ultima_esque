@@ -11,6 +11,7 @@ use super::footprint::Footprint;
 use super::lay::{
   Blocked, Coursing, Face, Grained, Tones, fine_share, pieces_are_laid, pillow, vary,
 };
+use super::materials::laid_block;
 use super::shell_lattice::BOARDS_THICKNESS;
 use super::stairwell::Stairwell;
 
@@ -198,7 +199,7 @@ impl BuildingPlan {
         (false, false) => Vec3::Z,
       };
 
-      tones.paint(&mut mesh, &paint.along(way), Shading::Flat);
+      tones.paint(&mut mesh, &laid_block(&paint).along(way), Shading::Flat);
     }
 
     mesh

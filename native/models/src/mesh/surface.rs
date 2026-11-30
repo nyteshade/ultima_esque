@@ -19,7 +19,9 @@ pub enum Surface {
   Masonry,
   /// Limewashed or plastered wall, as the inside of a house.
   Plaster,
-  /// Sawn timber: planks, beams, furniture.
+  /// One piece of sawn timber: a beam, a post, a board, a leg of a stool. Its grain runs
+  /// along it with a knot here and there, and no seam: each piece is modelled on its own,
+  /// with a real joint round it. Boards drawn as one sheet are [`Surface::Planking`].
   Wood,
   /// Thatch and loose straw or hay.
   Thatch,
@@ -45,15 +47,20 @@ pub enum Surface {
   /// takes the wet a street's flags take.
   FlagFloor,
   /// Sawn boards laid under cover: a floor, a stair's treads, a ceiling, a roof's deck
-  /// under its covering. Drawn as [`Surface::Wood`], but rain never reaches it.
+  /// under its covering. Drawn as [`Surface::Planking`], but rain never reaches it; a
+  /// floor laid board by board near the eye is of [`Surface::Wood`].
   BoardFloor,
   /// Fired brick laid in courses with mortar between: a brick house's walls.
   Brick,
+  /// Boards drawn as one sheet, the seams between them painted by the grain: a boarded
+  /// wall or a shingled roof too far off for its boards to be laid one by one. Near the
+  /// eye each board is laid as a piece of its own, of [`Surface::Wood`].
+  Planking,
 }
 
 impl Surface {
   /// Every surface, in the order of its number.
-  pub const ALL: [Self; 19] = [
+  pub const ALL: [Self; 20] = [
     Self::Plain,
     Self::Bark,
     Self::Leaf,
@@ -73,6 +80,7 @@ impl Surface {
     Self::FlagFloor,
     Self::BoardFloor,
     Self::Brick,
+    Self::Planking,
   ];
 
   /// The surface's number, for a vertex attribute or a material table: its place in
@@ -99,6 +107,7 @@ impl Surface {
       Self::FlagFloor => 16,
       Self::BoardFloor => 17,
       Self::Brick => 18,
+      Self::Planking => 19,
     }
   }
 
@@ -116,7 +125,8 @@ impl Surface {
       | Self::Tile
       | Self::FlagFloor
       | Self::BoardFloor
-      | Self::Brick => ROUGH,
+      | Self::Brick
+      | Self::Planking => ROUGH,
       Self::Bark | Self::Thatch | Self::Plaster | Self::Cloth | Self::Earth => MATT,
       Self::Leaf => LEAFY,
       Self::Metal => WORN_METAL,
@@ -149,17 +159,18 @@ impl Surface {
       Self::FlagFloor => "flag-floor",
       Self::BoardFloor => "board-floor",
       Self::Brick => "brick",
+      Self::Planking => "planking",
     }
   }
 
   /// The surface this one is drawn as: its grain, its bump and how it takes light. A
-  /// floor under cover is drawn as the stone or wood it is laid in; every other surface
-  /// is drawn as itself.
+  /// floor under cover is drawn as the stone it is laid in or the planking it is boarded
+  /// with; every other surface is drawn as itself.
   #[must_use]
   pub fn drawn_as(self) -> Self {
     match self {
       Self::FlagFloor => Self::Stone,
-      Self::BoardFloor => Self::Wood,
+      Self::BoardFloor => Self::Planking,
       other => other,
     }
   }

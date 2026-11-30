@@ -37,9 +37,9 @@ fn every_surface_with_a_grain_has_a_picture_that_varies_and_stays_light() {
     }
   }
 
-  // Eleven materials, and the two floors under cover and brick, each painted as the
-  // stone, wood or masonry it is drawn as.
-  assert_eq!(painted, 14);
+  // Eleven materials, and the two floors under cover, brick and planking, each painted as
+  // the stone, planks or masonry it is drawn as.
+  assert_eq!(painted, 15);
 }
 
 #[test]
@@ -124,7 +124,8 @@ fn wood_picture() -> Vec<u8> {
 fn wood_is_painted_texel_for_texel_as_the_browser_paints_it() {
   // Figures from model-atlas.js's own `wood` and `woodKnot`, run in Node over the same
   // 256 by 256 texels: the sum of the grays, the sum weighted by (7x + 13y) mod 101, the
-  // texels darker than 120 (the knots' hearts), and seven texels by name.
+  // texels darker than 120 (the knots' hearts: a piece of wood has no seams), and seven
+  // texels by name.
   let picture = wood_picture();
   let side = GRAIN_TEXELS as usize;
   let sum: u64 = picture.iter().map(|gray| u64::from(*gray)).sum();
@@ -149,8 +150,8 @@ fn wood_is_painted_texel_for_texel_as_the_browser_paints_it() {
   .map(|(x, y)| picture[y * side + x])
   .collect();
 
-  assert_eq!((sum, weighted, dark), (13_066_468, 653_329_215, 2301));
-  assert_eq!(picks, [230, 203, 205, 203, 120, 120, 211]);
+  assert_eq!((sum, weighted, dark), (13_356_474, 667_817_345, 217));
+  assert_eq!(picks, [230, 203, 205, 203, 219, 219, 211]);
 }
 
 /// A count of texels as a number to measure with.

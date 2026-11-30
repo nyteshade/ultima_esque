@@ -108,7 +108,7 @@ impl Materials {
     let wooden = build == WallBuild::Timber;
     let outside = match build {
       WallBuild::Stone => Surface::Masonry,
-      WallBuild::Timber => Surface::Wood,
+      WallBuild::Timber => Surface::Planking,
       WallBuild::Framed | WallBuild::MudBrick => Surface::Plaster,
       WallBuild::Brick => Surface::Brick,
     };
@@ -118,7 +118,7 @@ impl Materials {
       wall: Paint::new(wall, outside).mottled(WALL_MOTTLE),
       plinth: Paint::new(PLINTH, Surface::Stone).mottled(WALL_MOTTLE),
       plaster: if wooden {
-        Paint::new(wall, Surface::Wood)
+        Paint::new(wall, Surface::Planking)
       } else {
         Paint::new(PLASTER, Surface::Plaster)
       },
@@ -130,7 +130,16 @@ impl Materials {
       },
       boards: Paint::new(PLANK_FLOOR, Surface::BoardFloor),
       timber: Paint::new(TIMBER, Surface::Wood),
-      roof: Paint::new(roof, cover).mottled(WALL_MOTTLE),
+      // A shingled roof drawn whole shows its courses of shingles as planking does.
+      roof: Paint::new(
+        roof,
+        if cover == Surface::Wood {
+          Surface::Planking
+        } else {
+          cover
+        },
+      )
+      .mottled(WALL_MOTTLE),
       door: Paint::new(DOOR, Surface::Wood),
       joinery: Paint::new(JOINERY, Surface::Wood),
       stack: Paint::new(STACK, Surface::Masonry).mottled(WALL_MOTTLE),
@@ -139,16 +148,18 @@ impl Materials {
   }
 }
 
-/// The paint of a stone or a brick laid as a block of its own, from `paint`, that of the
-/// wall or the stack it is laid in. A wall drawn whole takes its courses and joints from
-/// its grain (`Surface::Masonry`, `Surface::Brick`); a block laid on its own has real
-/// joints round it already, and that grain would lay a second set across it, out of line
-/// with the first, crossing in the middle of the stones. So a laid stone or brick takes
-/// the grain of stone in one piece, and anything else keeps its own.
+/// The paint of a stone, a brick or a board laid as a piece of its own, from `paint`, that
+/// of the wall, the stack or the floor it is laid in. A wall or a floor drawn whole takes
+/// its courses and joints from its grain (`Surface::Masonry`, `Surface::Brick`, and the
+/// seams of `Surface::Planking` and `Surface::BoardFloor`); a piece laid on its own has
+/// real joints round it already, and that grain would lay a second set across it, out of
+/// line with the first. So a laid stone or brick takes the grain of stone in one piece, a
+/// laid board that of one piece of wood, and anything else keeps its own.
 #[must_use]
 pub(super) fn laid_block(paint: &Paint) -> Paint {
   match paint.surface {
     Surface::Masonry | Surface::Brick => paint.on(Surface::Stone),
+    Surface::Planking | Surface::BoardFloor => paint.on(Surface::Wood),
     _ => *paint,
   }
 }
