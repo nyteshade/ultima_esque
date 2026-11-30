@@ -3,8 +3,8 @@
 use rules::textures::painted;
 
 use super::detail_map::{DETAIL_MAP_CHANNELS, DETAIL_MAP_TEXELS, detail_map};
-use super::rock_grain::{ROCK_GRAIN_TEXELS, rock_grain_pixel};
-use super::soil_grain::{SOIL_GRAIN_TEXELS, soil_grain_pixel};
+use super::rock_grain::rock_grain_pixel;
+use super::soil_grain::soil_grain_pixel;
 use crate::gpu::Gpu;
 use crate::render_error::RenderError;
 use crate::water::painted_texture;
@@ -32,16 +32,30 @@ impl GrainGroup {
   /// [`RenderError::TextureBytes`] if a painting is not the size its texture is.
   pub(crate) fn new(gpu: &Gpu) -> Result<Self, RenderError> {
     let device = &gpu.device;
-    let gray = |label, texels, pixel: fn(f64, f64) -> u8| {
+    let gray = |label, bytes: &[u8]| {
       painted_texture(
         gpu,
         label,
         wgpu::TextureFormat::R8Unorm,
-        texels,
+        DETAIL_MAP_TEXELS,
         GRAY_CHANNELS,
-        &painted(texels, |u, v| [pixel(u, v)]),
+        bytes,
       )
     };
+    // The three are painted side by side, each on a thread of its own, since each is a
+    // million texels or more of noise. The rock's and the soil's are drawn as finely as the
+    // map (`DETAIL_MAP_TEXELS`), not at the browser's 256.
+    let (map, rock, soil) = std::thread::scope(|scope| {
+      let rock = scope.spawn(|| painted(DETAIL_MAP_TEXELS, |u, v| [rock_grain_pixel(u, v)]));
+      let soil = scope.spawn(|| painted(DETAIL_MAP_TEXELS, |u, v| [soil_grain_pixel(u, v)]));
+      let map = detail_map();
+
+      (
+        map,
+        rock.join().unwrap_or_default(),
+        soil.join().unwrap_or_default(),
+      )
+    });
     let views = [
       painted_texture(
         gpu,
@@ -49,10 +63,10 @@ impl GrainGroup {
         wgpu::TextureFormat::Rgba8Unorm,
         DETAIL_MAP_TEXELS,
         DETAIL_MAP_CHANNELS,
-        &detail_map(),
+        &map,
       )?,
-      gray("rock grain", ROCK_GRAIN_TEXELS, rock_grain_pixel)?,
-      gray("soil grain", SOIL_GRAIN_TEXELS, soil_grain_pixel)?,
+      gray("rock grain", &rock)?,
+      gray("soil grain", &soil)?,
     ];
     let entries: Vec<wgpu::BindGroupLayoutEntry> = (0_u32..)
       .zip(&views)

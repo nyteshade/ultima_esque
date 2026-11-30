@@ -1,7 +1,7 @@
 // @ts-check
 
 import * as THREE from 'three'
-import { fbm } from '/shared/noise.mjs'
+import { fbm, smoothstep } from '/shared/noise.mjs'
 
 /**
  * Fills a square canvas texture pixel by pixel.
@@ -168,7 +168,9 @@ export function createSandTexture() {
 export function createSoilTexture() {
   return paintTexture(256, (u, v) => {
     const clods = fbm(u, v, 14, 3, 1501)
-    const litter = fbm(u, v, 46, 2, 1511) > 0.25 ? 0.82 : 1
+    // Litter fades in over a band of its noise rather than at one value, so that seen
+    // up close its edge is soft and not a stair of texels.
+    const litter = 1 - 0.18 * smoothstep(0.19, 0.31, fbm(u, v, 46, 2, 1511))
     const gray = Math.round(255 * Math.min(1, (0.84 + 0.14 * clods) * litter))
 
     return [gray, gray, gray]

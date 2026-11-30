@@ -130,8 +130,8 @@ fn the_soil_is_painted_as_the_javascript_paints_it() {
     SOIL_GRAIN_TEXELS,
     soil_grain_pixel,
     &FromNode {
-      sum: 13_441_573,
-      weighted: 690_592_664,
+      sum: 13_439_992,
+      weighted: 690_430_508,
       picks: [228, 228, 229, 179, 227, 231, 229],
     },
   );
@@ -309,7 +309,7 @@ fn the_steepest_slope_fits_its_byte() {
     texels += 1;
   }
 
-  assert_eq!(texels, 256 * 256);
+  assert_eq!(texels, (DETAIL_MAP_TEXELS * DETAIL_MAP_TEXELS) as usize);
   // The figure SLOPE_GAIN's derivation quotes, in steps of gray a texel.
-  assert_eq!(steepest, 9.5);
+  assert_eq!(steepest, 3.0);
 }
