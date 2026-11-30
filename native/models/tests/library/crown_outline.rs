@@ -208,3 +208,16 @@ fn a_broadleafs_horizon_stand_in_keeps_its_lobes_and_its_light() {
 
   assert!(found.is_empty(), "{}", found.join("\n"));
 }
+
+#[test]
+#[ignore = "prints the measures of every level; run by hand when tuning a stand-in"]
+fn print_the_crowns_outlines() {
+  for name in BROADLEAVES {
+    for (level, looking, roughness, lobes, brightness) in measured(name) {
+      println!(
+        "{name} level {level} {looking:?}: roughness {roughness:.3}, {lobes} lobes, \
+         brightness {brightness:.4}"
+      );
+    }
+  }
+}

@@ -15,6 +15,7 @@ mod envelope;
 mod foliage;
 mod grow;
 mod habit;
+mod hollows;
 mod jungle;
 mod lianas;
 mod node;

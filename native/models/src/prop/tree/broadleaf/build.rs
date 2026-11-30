@@ -18,6 +18,7 @@ use super::crown_hull::{CrownHull, EMPTY_CONE_WIDENING};
 use super::dead::build_dead;
 use super::foliage::{Crown, Layer, SHOOT_OUTWARD, add_leaves, crown_normal, sprays};
 use super::grow::{Grown, grow};
+use super::hollows::shade_hollows;
 use super::lianas::add_lianas;
 use super::variety::varied;
 use super::{acacia, ash, jungle, oak};
@@ -53,8 +54,13 @@ const SHADE_OUTWARD: f64 = 0.4;
 const SHOWS_FACING: f64 = 0.1;
 
 /// How finely the one shell that stands for a crown on the horizon is cut: 80
-/// triangles.
+/// triangles, under the 100 a horizon's stand-in may have, since thousands are drawn.
 const STAND_IN_CUTS: u32 = 1;
+
+/// How far round from each corner the shell keeps where it is (the farthest east, west,
+/// north, south and up) the corners near it are drawn in less, in degrees: the shell
+/// rounds over each.
+const STAND_IN_EASED_DEGREES: f64 = 25.0;
 
 /// Half the angle of the cone that shell is smoothed over, in degrees: twenty, a main
 /// limb's whole head of leaves, the smallest lump of a crown still there on the horizon.
@@ -212,15 +218,32 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
       .collect();
     // Sideways and upright are drawn in by their own shares: the view from above sets
     // the first, and with that the views from the side set the second.
+    // A corner kept where it is among its drawn-in neighbours stood up as a spike, and the
+    // corner kept at the top made a peak, so the crowns read as pointed eggs. The corners
+    // round each kept corner are drawn in the less the nearer they are to it, so the
+    // shell rounds over it as a crown does over its topmost clump.
+    let kept_ways: Vec<Vec3> = farthest
+      .iter()
+      .map(|&at| (shell.points[at] - center).unit_or(Vec3::Y))
+      .collect();
+    let eased_from = STAND_IN_EASED_DEGREES.to_radians().cos();
     let drawn_in = |east_west: f64, upright: f64, north_south: f64| {
       let mut dented = shell.clone();
 
-      for (at, point) in dented.points.iter_mut().enumerate() {
-        if !farthest.contains(&at) {
-          let from = *point - center;
+      for point in &mut dented.points {
+        let from = *point - center;
+        let way = from.unit_or(Vec3::Y);
+        let kept = kept_ways
+          .iter()
+          .map(|kept_way| {
+            let near = ((way.dot(*kept_way) - eased_from) / (1.0 - eased_from)).clamp(0.0, 1.0);
 
-          *point = center + Vec3::new(from.x * east_west, from.y * upright, from.z * north_south);
-        }
+            near * near * (3.0 - 2.0 * near)
+          })
+          .fold(0.0, f64::max);
+        let drawn = Vec3::new(from.x * east_west, from.y * upright, from.z * north_south);
+
+        *point = center + drawn + (from - drawn) * kept;
       }
 
       dented
@@ -344,6 +367,8 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
       vertex.normal = [narrow(lit.x), narrow(lit.y), narrow(lit.z)];
       vertex.color = shown.map(|channel| narrow(channel * agree));
     }
+
+    shade_hollows(&mut model.sheets, center);
   } else {
     add_skin(&mut model.solid, &limbs(&nodes), &skin, detail, |_| false);
   }
