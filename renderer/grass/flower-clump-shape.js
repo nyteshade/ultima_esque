@@ -28,9 +28,17 @@ const HEAD_RANGE = 0.03
 /** Half the width of a stem at the ground, in meters. */
 const STEM_HALF_WIDTH = 0.012
 
-/** How far a head's petals rise above the top of the stem and hang below it, in head sizes. */
-const PETAL_RISE = 1.5
-const PETAL_HANG = 0.6
+/**
+ * A head is a ring of `PETALS` petals round the top of its stem, each a small kite cupped
+ * up from the middle: its tip `PETAL_OUT` head sizes out and `PETAL_UP` up from the stem's
+ * top, its widest `PETAL_WIDEST` of the way to the tip and `PETAL_HALF_WIDTH` head sizes
+ * to each side there. Two crossed cards read as little flags on their stems.
+ */
+const PETALS = 6
+const PETAL_OUT = 0.82
+const PETAL_UP = 0.57
+const PETAL_WIDEST = 0.45
+const PETAL_HALF_WIDTH = 0.3
 
 /**
  * How light the stem, the upper petals and the lower petals are. The heads are white or
@@ -41,11 +49,6 @@ const STEM_LIGHT = 0.22
 const UPPER_LIGHT = 1.25
 const LOWER_LIGHT = 1.0
 
-/**
- * The two ways a head's petals lie across each other, as east and south parts, so the
- * head shows from every side.
- */
-const CROSSED = [[1, 0], [0, 1]]
 
 /**
  * Works out one small stand of wildflowers: a few thin stems, each topped by a flower
@@ -82,17 +85,28 @@ export function flowerClumpShape() {
 
     triangle([[x - STEM_HALF_WIDTH, 0, z], [x + STEM_HALF_WIDTH, 0, z], [x, height, z]], STEM_LIGHT)
 
-    for (const [dx, dz] of CROSSED) {
-      triangle([
-        [x - dx * head, height, z - dz * head],
-        [x + dx * head, height, z + dz * head],
-        [x, height + head * PETAL_RISE, z],
-      ], UPPER_LIGHT)
-      triangle([
-        [x - dx * head, height, z - dz * head],
-        [x + dx * head, height, z + dz * head],
-        [x, height - head * PETAL_HANG, z],
-      ], LOWER_LIGHT)
+    // The ring is turned by the stem's own turn, so each stand's heads differ.
+    for (let petal = 0; petal < PETALS; petal++) {
+      const way = turn + petal / PETALS * Math.PI * 2
+      const outX = Math.cos(way) * head
+      const outZ = Math.sin(way) * head
+      const middle = [x, height, z]
+      const tip = [x + outX * PETAL_OUT, height + head * PETAL_UP, z + outZ * PETAL_OUT]
+      const widest = [
+        x + outX * PETAL_OUT * PETAL_WIDEST,
+        height + head * PETAL_UP * PETAL_WIDEST,
+        z + outZ * PETAL_OUT * PETAL_WIDEST,
+      ]
+      const left = [
+        widest[0] - outZ * PETAL_HALF_WIDTH, widest[1], widest[2] + outX * PETAL_HALF_WIDTH,
+      ]
+      const right = [
+        widest[0] + outZ * PETAL_HALF_WIDTH, widest[1], widest[2] - outX * PETAL_HALF_WIDTH,
+      ]
+
+      // Folded along its midrib: one half lit more than the other.
+      triangle([middle, left, tip], UPPER_LIGHT)
+      triangle([middle, tip, right], LOWER_LIGHT)
     }
   }
 

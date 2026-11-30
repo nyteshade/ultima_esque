@@ -9,8 +9,8 @@ use rules::grass::{
 /// Triangles in one blade: a strip of three.
 const BLADE_TRIANGLES: usize = 3;
 
-/// Triangles in one flower: a stem and two crossed petals of two each.
-const FLOWER_TRIANGLES: usize = 5;
+/// Triangles in one flower: a stem and a ring of six petals of two each.
+const FLOWER_TRIANGLES: usize = 13;
 
 #[test]
 fn each_triangle_of_a_clump_is_sent_once_where_the_rule_gives_it_facing_both_ways() {

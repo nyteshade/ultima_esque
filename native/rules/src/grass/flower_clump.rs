@@ -36,13 +36,20 @@ const HEAD_RANGE: f64 = 0.03;
 /// Half the width of a stem at the ground, in meters. Same value as `STEM_HALF_WIDTH`.
 const STEM_HALF_WIDTH: f64 = 0.012;
 
-/// How far a head's petals rise above the top of the stem, in head sizes. Same value as
-/// `PETAL_RISE`.
-const PETAL_RISE: f64 = 1.5;
-
-/// How far a head's petals hang below the top of the stem, in head sizes. Same value as
-/// `PETAL_HANG`.
-const PETAL_HANG: f64 = 0.6;
+/// A head is a ring of [`PETALS`] petals round the top of its stem, each a small kite
+/// cupped up from the middle: its tip [`PETAL_OUT`] head sizes out and [`PETAL_UP`] up from
+/// the stem's top, its widest [`PETAL_WIDEST`] of the way to the tip and
+/// [`PETAL_HALF_WIDTH`] head sizes to each side there. Two crossed cards read as little
+/// flags on their stems. Same values as `PETALS` and its kin.
+const PETALS: u32 = 6;
+/// See [`PETALS`].
+const PETAL_OUT: f64 = 0.82;
+/// See [`PETALS`].
+const PETAL_UP: f64 = 0.57;
+/// See [`PETALS`].
+const PETAL_WIDEST: f64 = 0.45;
+/// See [`PETALS`].
+const PETAL_HALF_WIDTH: f64 = 0.3;
 
 /// How light a stem is: dark, so the clump's tint leaves it looking like a stem. Same
 /// value as `STEM_LIGHT`.
@@ -55,10 +62,6 @@ const UPPER_LIGHT: f64 = 1.25;
 /// How light the lower petals are. Same value as `LOWER_LIGHT`.
 const LOWER_LIGHT: f64 = 1.0;
 
-/// The two ways a head's petals lie across each other, as east and south parts, so the
-/// head shows from every side. Same values as `CROSSED`.
-const CROSSED: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
-
 /// A full turn is this many half turns. Same value as the `* 2` in `flowerClumpShape`.
 const HALF_TURNS: f64 = 2.0;
 
@@ -70,8 +73,7 @@ fn triangle(shape: &mut ClumpShape, corners: [[f64; 3]; 3], light: f64) {
 }
 
 /// Works out one small stand of wildflowers, with its roots at height 0:
-/// `flowerClumpShape`. A few thin stems, each topped by a flower head made of two crossed
-/// petals.
+/// `flowerClumpShape`. A few thin stems, each topped by a flower head of a ring of petals.
 #[must_use]
 pub fn flower_clump_shape() -> ClumpShape {
   let mut rng = Mulberry32::new(FLOWER_SEED);
@@ -95,20 +97,36 @@ pub fn flower_clump_shape() -> ClumpShape {
       STEM_LIGHT,
     );
 
-    for [dx, dz] in CROSSED {
-      let left = [x - dx * head, height, z - dz * head];
-      let right = [x + dx * head, height, z + dz * head];
+    // The ring is turned by the stem's own turn, so each stand's heads differ.
+    for petal in 0..PETALS {
+      let way = turn + f64::from(petal) / f64::from(PETALS) * PI * HALF_TURNS;
+      let out_x = cos(way) * head;
+      let out_z = sin(way) * head;
+      let middle = [x, height, z];
+      let tip = [
+        x + out_x * PETAL_OUT,
+        height + head * PETAL_UP,
+        z + out_z * PETAL_OUT,
+      ];
+      let widest = [
+        x + out_x * PETAL_OUT * PETAL_WIDEST,
+        height + head * PETAL_UP * PETAL_WIDEST,
+        z + out_z * PETAL_OUT * PETAL_WIDEST,
+      ];
+      let left = [
+        widest[0] - out_z * PETAL_HALF_WIDTH,
+        widest[1],
+        widest[2] + out_x * PETAL_HALF_WIDTH,
+      ];
+      let right = [
+        widest[0] + out_z * PETAL_HALF_WIDTH,
+        widest[1],
+        widest[2] - out_x * PETAL_HALF_WIDTH,
+      ];
 
-      triangle(
-        &mut shape,
-        [left, right, [x, height + head * PETAL_RISE, z]],
-        UPPER_LIGHT,
-      );
-      triangle(
-        &mut shape,
-        [left, right, [x, height - head * PETAL_HANG, z]],
-        LOWER_LIGHT,
-      );
+      // Folded along its midrib: one half lit more than the other.
+      triangle(&mut shape, [middle, left, tip], UPPER_LIGHT);
+      triangle(&mut shape, [middle, tip, right], LOWER_LIGHT);
     }
   }
 

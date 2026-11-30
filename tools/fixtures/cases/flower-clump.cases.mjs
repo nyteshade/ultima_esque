@@ -6,8 +6,11 @@ import {
 } from '../../../renderer/grass/flower-clump-shape.js'
 import { table } from '../table.mjs'
 
-/** Corners a flower is given as: a stem and four petals, each once facing each way. */
-const CORNERS_PER_FLOWER = 30
+/**
+ * Corners a flower is given as: a stem and six petals of two triangles each, every triangle
+ * once facing each way.
+ */
+const CORNERS_PER_FLOWER = 78
 
 /** @type {import('../fixture-source.mjs').FixtureSource} */
 export default {

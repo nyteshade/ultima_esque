@@ -34,7 +34,7 @@ import { createTallWorld } from '../tools/fixtures/tall-world.mjs'
 /** Corners in one triangle, and triangles in one blade and in one flower, both faces counted. */
 const CORNERS = 3
 const BLADE_TRIANGLES = 6
-const FLOWER_TRIANGLES = 10
+const FLOWER_TRIANGLES = 26
 
 /** The way the wind blows in these tests: east and a little south, of length 1. */
 const DOWNWIND = { x: 0.936, z: 0.351 }
@@ -69,7 +69,7 @@ test('a clump of grass is fourteen blades rooted at the ground, none taller than
   assert.equal(colors[0], 0.4024611878222786)
 })
 
-test('a stand of flowers is five stems with a head of crossed petals on each', () => {
+test('a stand of flowers is five stems with a head of a ring of petals on each', () => {
   const { positions, colors } = flowerClumpShape()
 
   assert.equal(positions.length, FLOWERS * FLOWER_TRIANGLES * CORNERS * NUMBERS_PER_CORNER)

@@ -1,8 +1,9 @@
 //! `rules::grass::flower_clump_shape` against `renderer/grass/flower-clump-shape.js`.
 //!
-//! Each stem is placed by a sine and a cosine. Every corner in this fixture has
-//! JavaScript's bits and is held to them; if another platform's sine differs in the last
-//! place, the remedy is `Fixture::check_close`.
+//! Each stem is placed, and each petal turned, by a sine and a cosine, which V8 and Rust
+//! may round apart in the last place: with six petals a head, a few corners do, by a part
+//! in ten thousand million million. So the stand is held within `Fixture::check_close`'s
+//! tolerance, and everything else in it exactly.
 
 use super::blade_clump::shape;
 use fixture_support::Fixture;
@@ -26,5 +27,6 @@ fn the_figures_are_the_javascript_ones() {
 
 #[test]
 fn every_stem_stands_and_every_head_opens_the_same() {
-  Fixture::tracked("flower-clump").check("flowerClumpShape", 1, |_| shape(&flower_clump_shape()));
+  Fixture::tracked("flower-clump")
+    .check_close("flowerClumpShape", 1, |_| shape(&flower_clump_shape()));
 }
