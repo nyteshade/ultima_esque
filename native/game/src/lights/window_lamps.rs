@@ -121,6 +121,7 @@ pub(super) fn window_lamp(window: &ListedWindow, night: f64, hour: f64) -> Optio
     // A window shows no flame: its light is the glow behind the glass.
     flame: [0.0; 2],
     room: None,
+    facing: None,
     window: true,
   })
 }

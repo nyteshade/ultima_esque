@@ -172,6 +172,7 @@ impl<'world> RoadLife<'world> {
           radius: FIRE_SOURCE,
           flame: [FLAME[0] * width, FLAME[1] * height],
           room: None,
+          facing: None,
           window: false,
         });
         fires.push(CampFire {

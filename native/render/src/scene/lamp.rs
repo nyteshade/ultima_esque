@@ -31,6 +31,11 @@ pub struct Lamp {
   /// of doors. A lamp lights only the inside of its own room, and one out of doors only
   /// what is out of doors: walls stand between, which nothing else here knows of.
   pub room: Option<usize>,
+  /// The way the light shines, for a light that comes in through an opening: the day at a
+  /// window or a door, which lights the room before it and not the wall it is in. Its
+  /// light falls off with the cosine of the angle from this way, as from a lit panel, and
+  /// none goes behind it. `None` for a flame or a lamp, which shines all round.
+  pub facing: Option<[f64; 3]>,
   /// True for the light a lit window throws into the street. Such a lamp yields to every
   /// other when the frame's list fills up: a street lamp or a carried lantern lights the
   /// way, and a window only brightens the wall it is in.

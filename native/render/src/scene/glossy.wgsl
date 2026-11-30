@@ -202,7 +202,12 @@ fn lamps_on(
     let soft = saturate(1.0 - share * share * share * share);
     let source = lamp.room.y;
     let spread = pow(squared + source * source, lamp.light_decay.w * 0.5);
-    let falls = soft * soft / max(spread, LAMP_NEAREST_FALLOFF);
+    // The day at an opening shines into the room as a lit panel does, by the cosine of the
+    // angle from the way it faces, and lights neither the wall it is in nor what lies
+    // behind it; a flame shines all round.
+    let panel = saturate(dot(-to_lamp, lamp.facing.xyz));
+    let shines = select(1.0, panel, lamp.facing.w > 0.5);
+    let falls = soft * soft / max(spread, LAMP_NEAREST_FALLOFF) * shines;
     let between = normalize(to_lamp + to_eye);
     let weight = glance_weight(saturate(dot(to_eye, between)));
     let mirrored = GLOSS_MIRROR_SHARE * (1.0 - weight) + weight;

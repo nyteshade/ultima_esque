@@ -32,6 +32,9 @@ struct GpuLamp {
   /// x: the room it lights, as a place in the rooms, or -1 out of doors. y: the radius of
   /// its source, in meters. z, w: the width and height of its flame, in meters, 0 for none.
   room: [f32; 4],
+  /// xyz: the way it shines, of length one, for a light that shines one way
+  /// (`Lamp::facing`). w: 1 for such a light, 0 for one that shines all round.
+  facing: [f32; 4],
 }
 
 /// One room as the shaders read it (`Room` in frame.wgsl).
@@ -195,6 +198,16 @@ impl LightList {
           narrow(lamp.flame[0]),
           narrow(lamp.flame[1]),
         ],
+        facing: lamp.facing.map_or([0.0; 4], |[x, y, z]| {
+          let length = (x * x + y * y + z * z).sqrt().max(f64::MIN_POSITIVE);
+
+          [
+            narrow(x / length),
+            narrow(y / length),
+            narrow(z / length),
+            1.0,
+          ]
+        }),
       };
     }
 

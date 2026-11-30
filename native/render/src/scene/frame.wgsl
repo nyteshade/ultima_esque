@@ -83,6 +83,9 @@ struct Lamp {
   // x: the room it lights, or -1 out of doors. y: the radius of its source, in meters.
   // z, w: the width and height of its flame, in meters, 0 for none.
   room: vec4<f32>,
+  // xyz: the way it shines, for a light that shines one way. w: 1 for such a light, 0 for
+  // one that shines all round.
+  facing: vec4<f32>,
 }
 
 // The inside of one room (GpuRoom).

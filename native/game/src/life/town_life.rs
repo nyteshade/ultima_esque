@@ -233,6 +233,7 @@ impl TownLife {
             radius: LANTERN_FLAME[0].max(LANTERN_FLAME[1]) / 2.0,
             flame: [0.0; 2],
             room: None,
+            facing: None,
             window: false,
           });
         }

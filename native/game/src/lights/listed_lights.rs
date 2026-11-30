@@ -66,6 +66,9 @@ pub(super) struct ListedLamp {
   pub(super) radius: f64,
   /// How wide and tall its flame is, in meters, 0 for none (`render::Lamp::flame`).
   pub(super) flame: [f64; 2],
+  /// The way it shines, on the map, for the day at an opening; `None` for a light that
+  /// shines all round (`render::Lamp::facing`).
+  pub(super) facing: Option<[f64; 3]>,
 }
 
 /// One building's rooms on the map, and how to tell which holds a point.
@@ -210,6 +213,7 @@ pub(super) fn listed_lights(
             room: None,
             radius: source_radius(size),
             flame: size,
+            facing: None,
           },
           Some(first_room + room),
         ));
@@ -250,6 +254,7 @@ pub(super) fn listed_lights(
           room: None,
           radius: source_radius(flame),
           flame,
+          facing: None,
         },
         None,
       ));
@@ -305,7 +310,7 @@ fn day_at_openings(
   lamps: &mut Vec<(f64, ListedLamp, Option<usize>)>,
 ) {
   let plan = building.plan;
-  let mut largest: Vec<Option<(f64, Vec3, f64)>> = vec![None; plan.rooms.len()];
+  let mut largest: Vec<Option<(f64, Vec3, f64, Vec3)>> = vec![None; plan.rooms.len()];
 
   for opening in plan
     .openings
@@ -330,18 +335,21 @@ fn day_at_openings(
     let size = opening.width * opening.height;
 
     if let Some(slot) = largest.get_mut(room)
-      && slot.is_none_or(|(kept, _, _)| size > kept)
+      && slot.is_none_or(|(kept, _, _, _)| size > kept)
     {
       // The day comes in through the whole opening: a source as wide as its narrower side.
-      *slot = Some((size, at, opening.width.min(opening.height) / 2.0));
+      *slot = Some((size, at, opening.width.min(opening.height) / 2.0, -frame.z));
     }
   }
 
   for (room, chosen) in largest.into_iter().enumerate() {
-    let Some((_, at, radius)) = chosen else {
+    let Some((_, at, radius, into_room)) = chosen else {
       continue;
     };
+    // The way into the room, turned onto the map as the building is.
+    let [way_x, way_y, way_z] = building.placed(at + into_room);
     let at = building.placed(at);
+    let facing = [way_x - at[0], way_y - at[1], way_z - at[2]];
 
     lamps.push((
       (at[0] - x).hypot(at[2] - z),
@@ -353,6 +361,7 @@ fn day_at_openings(
         room: None,
         radius,
         flame: [0.0; 2],
+        facing: Some(facing),
       },
       Some(first_room + room),
     ));

@@ -219,6 +219,7 @@ pub fn below_landmark_by(
       radius: TORCH_SOURCE,
       flame: TORCH_FLAME,
       room: Some(0),
+      facing: None,
       window: false,
     })
     .collect();

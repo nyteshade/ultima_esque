@@ -14,6 +14,7 @@ fn lamp(east: f64, window: bool) -> Lamp {
     radius: 0.1,
     flame: [0.0; 2],
     room: None,
+    facing: None,
     window,
   }
 }

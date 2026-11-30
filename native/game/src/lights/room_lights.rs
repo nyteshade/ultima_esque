@@ -153,6 +153,7 @@ impl RoomLights {
           // The flame grows and shrinks with the light it gives, as it wavers and as the
           // fire is banked: its area with the light, so each side with the root of it.
           flame: listed.flame.map(|side| side * share.max(0.0).sqrt()),
+          facing: listed.facing,
           window: false,
         })
       }));
