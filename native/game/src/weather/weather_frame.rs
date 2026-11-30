@@ -47,10 +47,8 @@ pub fn weather_frame(
   weather: &mut WeatherRun,
   (smoke, hearths): (&mut ChimneySmoke, &mut HearthSmoke),
 ) -> Result<(SceneAir, WeatherTimes), GameError> {
-  let manifest = &world.manifest;
-  let tile = manifest.tile_size_meters;
   let mut times = WeatherTimes::default();
-  let mut began = Instant::now();
+  let began = Instant::now();
   let at = Standpoint::of(world, view, aspect)?;
   let daylight = Daylight::at(clock.hour, clock.days);
   let camera = &view.camera;
@@ -68,33 +66,57 @@ pub fn weather_frame(
 
   let air = outdoors(world, clock, &at, &weather.now());
   times.weather = since(began);
-  began = Instant::now();
+
+  let (chimneys, fires) = smoke_frame(world, clock, view, weather, &air, (smoke, hearths))?;
+
+  times.chimneys = chimneys;
+  times.hearths = fires;
+
+  Ok((air, times))
+}
+
+/// Sends the chimneys' smoke up within the view's reach and the hearths' up from the
+/// fires inside the rooms near the camera, for the frame `weather_frame` has stepped
+/// `weather` for and lit by `air`: the part of [`weather_frame`] that does so, and nothing
+/// of the weather itself, which it leaves as it is. A picture calls it again once the view
+/// is built, since the smoke is listed only from the chimneys and hearths already built.
+/// Answers how long the chimneys and the hearths took, in milliseconds.
+///
+/// # Errors
+///
+/// [`GameError::Render`] when a settlement near cannot be fitted to its ground.
+pub(crate) fn smoke_frame(
+  world: &World,
+  clock: &DayClock,
+  view: &BenchFrame,
+  weather: &WeatherRun,
+  air: &SceneAir,
+  (smoke, hearths): (&mut ChimneySmoke, &mut HearthSmoke),
+) -> Result<(f64, f64), GameError> {
+  let manifest = &world.manifest;
+  let tile = manifest.tile_size_meters;
+  let map_meters = (
+    f64::from(manifest.width_tiles) * tile,
+    f64::from(manifest.height_tiles) * tile,
+  );
+  let camera = &view.camera;
+  let mut began = Instant::now();
 
   smoke.step(
     camera,
-    (
-      f64::from(manifest.width_tiles) * tile,
-      f64::from(manifest.height_tiles) * tile,
-    ),
+    map_meters,
     air.fog.far_meters,
     weather.seconds,
     air.wind,
     clock.hour,
   )?;
-  times.chimneys = since(began);
+
+  let chimneys = since(began);
+
   began = Instant::now();
+  hearths.step(camera, map_meters, weather.seconds)?;
 
-  hearths.step(
-    camera,
-    (
-      f64::from(manifest.width_tiles) * tile,
-      f64::from(manifest.height_tiles) * tile,
-    ),
-    weather.seconds,
-  )?;
-  times.hearths = since(began);
-
-  Ok((air, times))
+  Ok((chimneys, since(began)))
 }
 
 /// Runs the weather of a run on by `seconds` before its first frame (`--weather-seconds`),

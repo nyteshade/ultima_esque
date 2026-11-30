@@ -26,7 +26,9 @@ use crate::player::{pose_for_picture, start_player};
 use crate::sound::inside_building;
 use crate::standpoint::Standpoint;
 use crate::starting_camera::starting_camera;
-use crate::weather::{ChimneySmoke, HearthSmoke, WeatherRun, weather_ahead, weather_frame};
+use crate::weather::{
+  ChimneySmoke, HearthSmoke, WeatherRun, smoke_frame, weather_ahead, weather_frame,
+};
 
 /// Size of a screenshot when `--size` is not given, in pixels: full HD, large enough to judge
 /// the ground by and small enough to read at a glance.
@@ -252,12 +254,6 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
   }
 
   let water = view.water.drawn(weather.surface());
-  let scene_weather = weather.scene(
-    &air,
-    &view.camera,
-    &world.manifest,
-    smoke.scene(hearths.puffs()),
-  );
   // Under the ground only the level's own torches shine, in the one room the level is.
   let (lamps, rooms) = match &below {
     Some(below) => (below.lamps.clone(), vec![below.room]),
@@ -266,21 +262,59 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       lights.rooms().to_vec(),
     ),
   };
-  let frame = SceneFrame {
-    camera: &view.camera,
-    air: &air,
-    water: &water,
-    weather: &scene_weather,
-    figure: view.figure.as_ref(),
-    life: &living,
-    loose: &loose,
-    gates: &ovals,
-    dark: view.gate.dark,
-    grass: grass_focus(&world, &options.land, &view)?,
-    ground: GroundReadiness::WholeView,
-    lamps: &lamps,
-    rooms: &rooms,
-  };
+  let grass = grass_focus(&world, &options.land, &view)?;
+  // The frame, with the weather `$weather` draws: the same in every other part both times
+  // it is prepared.
+  macro_rules! frame_with {
+    ($weather:expr) => {
+      SceneFrame {
+        camera: &view.camera,
+        air: &air,
+        water: &water,
+        weather: $weather,
+        figure: view.figure.as_ref(),
+        life: &living,
+        loose: &loose,
+        gates: &ovals,
+        dark: view.gate.dark,
+        grass,
+        ground: GroundReadiness::WholeView,
+        lamps: &lamps,
+        rooms: &rooms,
+      }
+    };
+  }
+
+  // Prepared once to build everything in view, the houses with it. The smoke is listed
+  // only from the chimneys and hearths already built, which before this was none, so it
+  // is sent up again now and the frame prepared again with it, or a picture would never
+  // show a chimney smoking. The second preparing finds everything built and uploads
+  // nothing new.
+  scene.prepare(
+    &gpu,
+    &frame_with!(&weather.scene(
+      &air,
+      &view.camera,
+      &world.manifest,
+      smoke.scene(hearths.puffs()),
+    )),
+  )?;
+  smoke_frame(
+    &world,
+    &clock,
+    &view,
+    &weather,
+    &air,
+    (&mut smoke, &mut hearths),
+  )?;
+
+  let scene_weather = weather.scene(
+    &air,
+    &view.camera,
+    &world.manifest,
+    smoke.scene(hearths.puffs()),
+  );
+  let frame = frame_with!(&scene_weather);
   let report = scene.prepare(&gpu, &frame)?;
 
   target.draw(&gpu, &scene, None)?;
