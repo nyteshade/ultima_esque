@@ -17,14 +17,63 @@ use super::{cave_dressing, crypt_dressing};
 /// `renderer/interiors/dungeon/dungeon.js`.
 const FLOOR_THICKNESS: f64 = 0.4;
 
-/// How many pieces each 4 m cell of wall is cut into, each way and up, up close: enough
-/// for a cave's walls to bulge and lean a metre at a time.
+/// How many pieces each 4 m cell of wall is cut into, each way and up, up close: a
+/// crypt's walls are flat, and four is enough for them.
 const WALL_PIECES: usize = 4;
 
-/// How far a cave's walls are pushed in and out, in metres. Same reach as the rough
-/// wall of `renderer/interiors/dungeon/rough-wall.js`, which is roughened by 0.22 of
+/// How many pieces each 4 m cell of a cave is cut into, each way and up, up close: ten, a
+/// corner every 40 cm, so that the rock's lumps of [`CAVE_LUMPS`] show as rounded rock. Cut
+/// into four and pushed about a corner at a time, the walls were a few big flat facets
+/// with sharp creases between them.
+const CAVE_PIECES: usize = 10;
+
+/// How far a cave's walls are pushed in and out, in metres, in all. Same reach as the
+/// rough wall of `renderer/interiors/dungeon/rough-wall.js`, which is roughened by 0.22 of
 /// its 2 m half-width.
 const CAVE_ROUGH: f64 = 0.45;
+
+/// The sizes of a cave wall's bulges and of the lumps on them, in metres, and the share of
+/// [`CAVE_ROUGH`] each takes: the rock leans and swells a couple of metres at a time, and
+/// is knobbly a hand or two across.
+const CAVE_LUMPS: [(f64, f64); 2] = [(2.5, 0.78), (0.6, 0.22)];
+
+/// How far a cave's roof hangs down at most below the walls' height, in metres: it is rock,
+/// not a ceiling, and swells down in lumps as its walls swell in.
+const CAVE_ROOF_HANG: f64 = 0.5;
+
+/// The size of the swells of a cave's roof, in metres.
+const CAVE_ROOF_LUMP: f64 = 2.0;
+
+/// How near the walls' height a corner must be to be one of the roof's, in metres.
+const ON_THE_ROOF: f64 = 1e-6;
+
+/// Smooth noise of `point` at lumps about `size` metres across, -1 to 1: the hashed
+/// values at the corners of a lattice of that size, blended between by a smooth step each
+/// way, so that it rounds from one lattice corner to the next with no crease.
+fn lump(point: Vec3, size: f64, seed: u32) -> f64 {
+  let at = point * (1.0 / size);
+  let base = Vec3::new(at.x.floor(), at.y.floor(), at.z.floor());
+  let smooth = |value: f64| value * value * (3.0 - 2.0 * value);
+  let (tx, ty, tz) = (
+    smooth(at.x - base.x),
+    smooth(at.y - base.y),
+    smooth(at.z - base.z),
+  );
+  let corner = |dx: f64, dy: f64, dz: f64| scatter(base + Vec3::new(dx, dy, dz), seed);
+  let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+  let near = mix(
+    mix(corner(0.0, 0.0, 0.0), corner(1.0, 0.0, 0.0), tx),
+    mix(corner(0.0, 1.0, 0.0), corner(1.0, 1.0, 0.0), tx),
+    ty,
+  );
+  let far = mix(
+    mix(corner(0.0, 0.0, 1.0), corner(1.0, 0.0, 1.0), tx),
+    mix(corner(0.0, 1.0, 1.0), corner(1.0, 1.0, 1.0), tx),
+    ty,
+  );
+
+  mix(near, far, tz)
+}
 
 /// Seed of a cave's roughness. Any fixed number serves.
 const ROUGH_SEED: u32 = 0x0c0a_7e55;
@@ -49,6 +98,10 @@ const ROCK_MOTTLE: f64 = 0.08;
 /// How far a cave's floor rises above its lowest, at most, in metres.
 const UNEVEN: f64 = 0.1;
 
+/// The size of the swells of a cave's floor, in metres: it rises and falls smoothly, as a
+/// floor of trodden rock and grit does, not a corner at a time.
+const FLOOR_SWELL: f64 = 1.5;
+
 impl Modelled for DungeonLevel {
   /// The level: its floor, its walls and its roof as one closed mass of rock (rough and leaning
   /// in a cave, square in a crypt), the steps at the way in, the pit at the way down,
@@ -56,7 +109,11 @@ impl Modelled for DungeonLevel {
   fn model(&self, detail: Detail) -> Model {
     let mut model = Model::new();
     let half = f64::from(GRID) * CELL / 2.0;
-    let pieces = detail.bands(WALL_PIECES);
+    let pieces = detail.bands(if self.kind == DungeonKind::Cave {
+      CAVE_PIECES
+    } else {
+      WALL_PIECES
+    });
     let cells = usize::try_from(GRID).unwrap_or(0);
     let lines: Vec<f64> = (0..=cells * pieces)
       .map(|at| -half + real(at) * CELL / real(pieces))
@@ -123,14 +180,24 @@ impl Modelled for DungeonLevel {
       } else if y == 0.0 {
         // A cave's floor is never level: it rises and dips by a hand's breadth,
         // which a walker's feet take without a step.
-        point + Vec3::Y * (UNEVEN * scatter(point, ROUGH_SEED + 2).abs())
+        point + Vec3::Y * (UNEVEN * (0.5 + 0.5 * lump(point, FLOOR_SWELL, ROUGH_SEED + 2)))
       } else {
-        point
-          + Vec3::new(
-            scatter(point, ROUGH_SEED),
-            0.0,
-            scatter(point, ROUGH_SEED + 1),
-          ) * rough
+        // Smooth swells and lumps, not every corner on its own: the rock rounds from one
+        // corner to the next. The roof hangs down in swells of its own.
+        let lumpy = |seed: u32| {
+          CAVE_LUMPS
+            .iter()
+            .zip(0..)
+            .map(|(&(size, share), octave)| lump(point, size, seed + octave * 16) * share)
+            .sum::<f64>()
+        };
+        let hang = if (y - WALL_HEIGHT).abs() < ON_THE_ROOF {
+          CAVE_ROOF_HANG * (0.5 + 0.5 * lump(point, CAVE_ROOF_LUMP, ROUGH_SEED + 4))
+        } else {
+          0.0
+        };
+
+        point + Vec3::new(lumpy(ROUGH_SEED), 0.0, lumpy(ROUGH_SEED + 1)) * rough - Vec3::Y * hang
       }
     });
     let floor = Paint::new(self.kind.floor(), Surface::FlagFloor).mottled(ROCK_MOTTLE);
