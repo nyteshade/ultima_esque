@@ -95,6 +95,4 @@ mod water_marks;
 #[cfg(test)]
 mod weather;
 #[cfg(test)]
-mod weather_step;
-#[cfg(test)]
 mod window_lamps;

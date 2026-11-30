@@ -22,6 +22,12 @@ world.workspace = true
 name = "plain"
 path = "tests/plain/main.rs"
 
+# What is held to a time on the clock; apart from `plain`, so that its other tests do not
+# share the cores while the clock runs.
+[[test]]
+name = "timing"
+path = "tests/timing/main.rs"
+
 # What only the drawn picture can show; draws on this machine's GPU.
 [[test]]
 name = "picture"
