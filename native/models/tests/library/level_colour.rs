@@ -52,11 +52,11 @@ const VIEWS: [(Vec3, &str); 3] = [(Vec3::Z, "south"), (Vec3::X, "east"), (Vec3::
 /// grain of stone in one piece (`Surface::Stone`); farther off the wall is drawn whole,
 /// and its grain paints the same joints (`Surface::Masonry`, `Surface::Brick`). Both are
 /// the one material, so they are counted together; the colour rule still holds them to
-/// one colour. So are boards, laid one by one of [`Surface::Wood`] up close and drawn as
+/// one colour. So are a roof's slates and tiles, and boards, laid one by one of [`Surface::Wood`] up close and drawn as
 /// one sheet of planking farther off.
 fn kin(surface: Surface) -> Surface {
   match surface {
-    Surface::Masonry | Surface::Brick => Surface::Stone,
+    Surface::Masonry | Surface::Brick | Surface::Tile => Surface::Stone,
     Surface::Planking | Surface::BoardFloor => Surface::Wood,
     other => other,
   }

@@ -7,6 +7,7 @@ use crate::number::{index, real, whole};
 use crate::shape::Shape;
 
 use super::lay::{Face, Tones, fine_share, outward, vary};
+use super::materials::laid_block;
 use super::roofing::RoofUnit;
 
 /// How far the tails of the lowest course hang past the eaves' edge, in metres: an inch
@@ -194,5 +195,5 @@ pub(super) fn lay_units(
     }
   }
 
-  tones.paint_along(mesh, paint, Shading::Flat, slope.up_slope);
+  tones.paint_along(mesh, &laid_block(paint), Shading::Flat, slope.up_slope);
 }
