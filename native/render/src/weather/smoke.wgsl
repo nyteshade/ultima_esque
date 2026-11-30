@@ -53,7 +53,12 @@ fn fs_main(in: PuffOutput) -> @location(0) vec4<f32> {
     frame.camera_right.xyz * in.on_card.x + frame.camera_up.xyz * in.on_card.y + toward_eye * through,
   );
   let lit = lit_and_hazed(weather.smoke.rgb, 1.0, 0.0, in.position, normal, normal);
-  let opacity = weather.smoke.a * through;
+  // Smoke has no edge: it thins out into the air. Its depth through the puff, cubed, falls
+  // to nothing at the rim with no slope there, where the depth itself falls steeply and
+  // draws a ring round every puff: up close, a hearth's column of puffs showed as a stack
+  // of beads. Scaled by 5/3 so that a puff hides as much as it did over its whole card
+  // (the depth's mean over a disc is 2/3, its cube's 2/5).
+  let opacity = min(weather.smoke.a * through * through * through * (5.0 / 3.0), 1.0);
 
   // Weighed by how much it hides: the blend adds it to what the puff leaves.
   return vec4<f32>(lit * opacity, opacity);

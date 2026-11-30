@@ -5,10 +5,9 @@ use std::sync::Arc;
 use models::MarkerKind;
 use render::{Camera, SmokePuff};
 use rules::interiors::furnishing::Point;
-use rules::interiors::smoke_puffs::{PUFFS, puff_at};
-use rules::weather::DOWNWIND;
 use world::wrap::nearest_wrapped_delta;
 
+use super::hearth_puff::{HEARTH_PUFFS, hearth_puff_at};
 use crate::game_error::GameError;
 use crate::land::{Land, Making, Subject};
 
@@ -30,24 +29,23 @@ const FIRE_FROM_POWER: f64 = 8.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Hearth {
   /// Where the flame burns, in meters east, above mean sea level and south: the point the
-  /// model marks its light at, a little above the fire bed and in front of the jambs.
+  /// model marks its light at, on the ash at the middle of the fire.
   flame: Point,
   /// Which of the hearths listed it is, from 0: neighbouring hearths send up their puffs out
-  /// of step (`rules::interiors::smoke_puffs::puff_at`).
+  /// of step (`hearth_puff_at`).
   order: f64,
 }
 
 /// The smoke of the hearths near the camera: every fire a building marks
 /// (`MarkerKind::Light` of power [`FIRE_FROM_POWER`] or more) within [`HEARTH_REACH`], each
-/// sending up its puffs from the flame as a chimney does (`interiors/smoke.js`), bending
-/// downwind. How thick the smoke is drawn is the chimneys' own rule
+/// sending up its puffs from the flame straight into the flue, by the rule of smoke in
+/// still air (`hearth_puff_at`): seen in the fireplace's opening and gone under its
+/// lintel. How thick the smoke is drawn is the chimneys' own rule
 /// (`rules::interiors::smoke_puffs::smoke_opacity` of the hour's fires), which the frame
 /// applies to both.
 ///
 /// Only a building's lights are taken: a street lamp, a cresset and a waystone are marked
-/// the same way and burn as brightly, and none of them smokes. A puff that rises past the
-/// room's ceiling is hidden by it, so the smoke is seen going up the flue rather than
-/// through the roof.
+/// the same way and burn as brightly, and none of them smokes.
 pub struct HearthSmoke {
   /// What stands on the land, or `None` on bare ground, where nothing burns.
   land: Option<Arc<Land>>,
@@ -73,7 +71,7 @@ impl HearthSmoke {
   }
 
   /// Moves the smoke on for `camera` on a map `map_meters` wide and deep, when the weather's
-  /// clock stands at `seconds` and the wind blows `wind` hard (0–1). The hearths are listed
+  /// clock stands at `seconds`: indoors no wind blows. The hearths are listed
   /// again once the camera has moved [`LISTED_AGAIN_AFTER`] from where they were listed.
   ///
   /// How solid the smoke is drawn is not this step's: the chimneys' smoke and the hearths'
@@ -92,7 +90,6 @@ impl HearthSmoke {
     camera: &Camera,
     map_meters: (f64, f64),
     seconds: f64,
-    wind: f64,
   ) -> Result<(), GameError> {
     let Some(land) = &self.land else {
       return Ok(());
@@ -161,15 +158,8 @@ impl HearthSmoke {
     self.puffs.clear();
 
     for hearth in &self.hearths {
-      for puff in 0..PUFFS {
-        let shown = puff_at(
-          hearth.flame,
-          hearth.order,
-          f64::from(puff),
-          seconds,
-          wind,
-          (DOWNWIND.x, DOWNWIND.z),
-        );
+      for puff in 0..HEARTH_PUFFS {
+        let shown = hearth_puff_at(hearth.flame, hearth.order, f64::from(puff), seconds);
 
         self.puffs.push(SmokePuff {
           at: [shown.at.x, shown.at.y, shown.at.z],

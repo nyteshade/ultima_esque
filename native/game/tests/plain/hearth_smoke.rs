@@ -3,9 +3,10 @@
 
 use std::sync::{Arc, LazyLock};
 
-use game::{HearthSmoke, Land, Standing, Subject};
+use game::{HEARTH_PUFFS, HEARTH_RISE, HearthSmoke, Land, Standing, Subject, hearth_puff_at};
 use models::{BuildingKind, Vec3};
 use render::Camera;
+use rules::interiors::furnishing::Point;
 
 use crate::meridian::meridian;
 use crate::places;
@@ -17,9 +18,6 @@ static LAND: LazyLock<Arc<Land>> = LazyLock::new(|| Arc::new(Land::new(meridian(
 /// puff's place is a rule of the clock and the smoke shows at every hour.
 const SECONDS: f64 = 12.0;
 
-/// How hard the wind blows, 0–1: a breeze, so the puffs lean a little.
-const WIND: f64 = 0.3;
-
 /// How high above a room's floor the camera stands, in meters: an eye's height.
 const EYE: f64 = 1.6;
 
@@ -27,10 +25,9 @@ const EYE: f64 = 1.6;
 /// height there, so that it looks over the fields as a walker does.
 const OPEN_EYE: f64 = 2.0;
 
-/// How far from the camera a puff may be, in meters: the hearth's own reach (30 m) and the
-/// farthest the wind carries a puff in its life (17 m, `puff_at`'s drift in a gale) and a
+/// How far from the camera a puff may be, in meters: the hearth's own reach (30 m) and a
 /// little for its sway.
-const PUFF_REACH: f64 = 50.0;
+const PUFF_REACH: f64 = 31.0;
 
 /// The inn nearest the map's corner, with where it stands.
 fn an_inn() -> (Arc<Land>, Standing) {
@@ -89,7 +86,7 @@ fn standing_in_an_inn_at_night_there_is_smoke_from_its_hearth() {
   let camera = Camera::new(east, stood.y + plan.floor_level(0) + EYE, south, 0.0, 0.0);
   let mut smoke = HearthSmoke::new(Some(Arc::clone(&land)));
 
-  smoke.step(&camera, map_meters(), SECONDS, WIND).unwrap();
+  smoke.step(&camera, map_meters(), SECONDS).unwrap();
 
   assert!(
     !smoke.puffs().is_empty(),
@@ -121,11 +118,46 @@ fn standing_in_an_open_field_there_is_no_smoke() {
   let camera = Camera::new(x * tile, OPEN_EYE, y * tile, 0.0, 0.0);
   let mut smoke = HearthSmoke::new(Some(land));
 
-  smoke.step(&camera, map_meters(), SECONDS, WIND).unwrap();
+  smoke.step(&camera, map_meters(), SECONDS).unwrap();
 
   assert!(
     smoke.puffs().is_empty(),
     "{} puffs of smoke in open country",
     smoke.puffs().len()
   );
+}
+
+#[test]
+fn a_hearths_smoke_rises_straight_up_its_flue_and_is_gone_under_the_lintel() {
+  // The foot of a flame, and the lintel over it: 1.15 m above the hearthstone, which lies
+  // 9 cm under the foot of the flame.
+  let flame = Point::new(100.0, 20.0, 200.0);
+  let lintel = flame.y + 1.15 - 0.09;
+
+  for hearth in 0..3 {
+    for tenth in 0..200 {
+      let seconds = f64::from(tenth) / 10.0;
+
+      for puff in 0..HEARTH_PUFFS {
+        let shown = hearth_puff_at(flame, f64::from(hearth), f64::from(puff), seconds);
+        let half = shown.size / 2.0;
+
+        // No wind carries it out of the fireplace: it stays over the fire, a few
+        // centimeters either way, and no card of it reaches the fireback 25 cm behind.
+        assert!(
+          (shown.at.x - flame.x).hypot(shown.at.z - flame.z) < 0.06,
+          "a puff at {:?} has left the fire at {flame:?}",
+          shown.at
+        );
+        assert!(half < 0.25, "a puff {} m across", shown.size);
+        // It rises, and no part of it reaches the lintel.
+        assert!(shown.at.y >= flame.y && shown.at.y <= flame.y + HEARTH_RISE);
+        assert!(
+          shown.at.y + half < lintel,
+          "a puff reaches {} over a lintel at {lintel}",
+          shown.at.y + half
+        );
+      }
+    }
+  }
 }

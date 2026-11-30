@@ -91,7 +91,6 @@ pub fn weather_frame(
       f64::from(manifest.height_tiles) * tile,
     ),
     weather.seconds,
-    air.wind,
   )?;
   times.hearths = since(began);
 
