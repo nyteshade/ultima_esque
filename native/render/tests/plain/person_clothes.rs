@@ -227,7 +227,12 @@ fn the_clothes_follow_the_same_bones_as_the_body() {
       // rings, which are not at the body's heights, so they differ a little; what matters is
       // that both follow one rule of height, and that the cloth is outside the body at rest
       // (which the tests above prove).
-      if bone != vertex.bone || bone_b != vertex.bone_b {
+      // A corner of the cloth with no share of a second bone follows the first alone, and
+      // names it twice: the middle of a gown's front and back hangs from the waist and goes
+      // with neither leg. It follows the body's own first bone, so it agrees.
+      let alone = weight == 0 && bone_b == bone;
+
+      if bone != vertex.bone || (bone_b != vertex.bone_b && !alone) {
         wrong += 1;
       }
 

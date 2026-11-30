@@ -29,6 +29,11 @@ const SKIRT_TOP_OUT: f64 = 0.020;
 /// How far it stands off at the hem, in metres: it falls away from the hips.
 const SKIRT_HEM_OUT: f64 = 0.150;
 
+/// How far out from the middle of its front and back, as a share of the trunk's half-width
+/// there, the gown goes wholly with the leg on that side: nearer the middle it goes the less
+/// with the leg the nearer it is, and with the body at the middle itself.
+const SKIRT_LEG_SIDE: f64 = 0.8;
+
 /// How deep the skirt's folds are at the hem, in metres: 2 cm.
 const SKIRT_FOLD: f64 = 0.020;
 
@@ -83,6 +88,13 @@ const CLOAK_WRAP: f64 = 2.90;
 const SHOULDERED_FROM: f64 = 1.16;
 /// See [`SHOULDERED_FROM`].
 const SHOULDERED_TO: f64 = 1.40;
+
+/// How much of the body the cloak still goes with at [`SHOULDERED_FROM`], 0–1, falling
+/// evenly to nothing at its hem. A cloak's skirt does not swing as one stiff plane from the
+/// shoulders: the cloth near the body goes with the body and the hem the furthest, so the
+/// cloak bends back in a curve. Swung wholly on its own bone below the shoulders, a cloak
+/// streaming behind a walker or lifted by the wind stood out as flat sheets.
+const DRAPE_AT_SHOULDERED: f64 = 0.6;
 
 /// The heights between which the cloak's side corners pass from swinging on its own bone to
 /// following the upper arm under them, in metres above the soles: from the shoulder down to
@@ -176,10 +188,21 @@ fn add_skirt(mesh: &mut LifeMesh, detail: &Detail) {
     .collect();
 
   // The gown follows the hips by the same rule the body's own skin does, so that a sitter's
-  // gown goes with the thighs instead of standing off them.
+  // gown goes with the thighs instead of standing off them; but less and less toward the
+  // middle of its front and back, where the cloth hangs between the legs from the waist and
+  // goes with neither leg. Followed wholly by the hip on its own side, a walker's gown
+  // parted down the middle of the front and the back as the legs swung opposite ways, and
+  // its halves stood out as two flat sheets.
   mesh.add_by(&loft(&rings, false), &dyed_cloth(), Shading::Round, |at| {
+    let (across, _) = trunk_at(at.y.min(SKIRT_TOP));
+    let aside = (at.x.abs() / (across * SKIRT_LEG_SIDE)).clamp(0.0, 1.0);
+    let aside = aside * aside * (3.0 - 2.0 * aside);
+
     Hung::on(BODY)
-      .with_blend(hip_on(at.x), hip_share(at.y))
+      .with_blend(
+        hip_on(at.x),
+        share_byte(f64::from(hip_share(at.y)) / f64::from(u8::MAX) * aside),
+      )
       .dyed(Dye::Tunic)
       .of(LifePiece::Skirt)
   });
@@ -294,6 +317,11 @@ fn add_cloak(mesh: &mut LifeMesh, detail: &Detail) {
       let share = ((at.y - SHOULDERED_FROM) / (SHOULDERED_TO - SHOULDERED_FROM)).clamp(0.0, 1.0);
       let share = share * share * (3.0 - 2.0 * share);
       let arm = arm_follow(at);
+      // Below the shoulders the cloth still goes a little with the body, the less the nearer
+      // the hem: the drape, by which the cloak bends back in a curve.
+      let drape =
+        ((at.y - CLOAK_HEM) / (SHOULDERED_FROM - CLOAK_HEM)).clamp(0.0, 1.0) * DRAPE_AT_SHOULDERED;
+      let on_body = share + (1.0 - share) * drape;
 
       // Over the shoulders the corner lies on the body; below them it swings on the cloak's
       // own bone. Where the arm presses on the cloth, that part of it goes with the upper
@@ -305,7 +333,7 @@ fn add_cloak(mesh: &mut LifeMesh, detail: &Detail) {
           .of(LifePiece::Cloak)
       } else {
         Hung::on(CLOAK)
-          .with_blend(BODY, share_byte(share * 255.0))
+          .with_blend(BODY, share_byte(on_body * 255.0))
           .dyed(Dye::Cloak)
           .of(LifePiece::Cloak)
       }
