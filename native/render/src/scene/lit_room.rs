@@ -22,8 +22,9 @@ pub struct LitRoom {
   /// timber frame's posts, the face under an upper storey's overhang) faces out and is lit
   /// as out of doors.
   pub wall: f64,
-  /// How much of the room's full light all round it has this frame, 0-1: as much as its
-  /// lamps and the day at its openings throw back from its walls, floor and ceiling, so a
-  /// room with nothing lit is dark.
+  /// How much of the room's full light all round it has this frame: as much as its lamps
+  /// and the day at its openings throw back from its walls, floor and ceiling, so a room
+  /// with nothing lit is dark. 1 is a room fully lit by its lamps; the day can bring a
+  /// well-glazed room above that.
   pub all_round: f64,
 }

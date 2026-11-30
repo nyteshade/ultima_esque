@@ -22,7 +22,7 @@ const LISTED_AGAIN_AFTER: f64 = 6.0;
 
 /// A flame this strong or stronger, as three.js counts a light, is a fire on a hearth (13 in
 /// the models); a weaker one is a candle's (1.6), a sconce's (5) or a brazier's (6), which
-/// give no smoke worth drawing. Same value as `FIRE_FROM_POWER` in `lights/listed_lights.rs`.
+/// give no smoke worth drawing. Same value as `CANDLE_BELOW_POWER` in `lights/room_lights.rs`.
 const FIRE_FROM_POWER: f64 = 8.0;
 
 /// One hearth's fire, and which of the hearths listed it is.

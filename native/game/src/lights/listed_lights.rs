@@ -127,9 +127,11 @@ pub(super) fn listed_lights(
   (x, z): (f64, f64),
   reach: f64,
   most: usize,
-) -> Result<(Vec<LitRoom>, Vec<ListedLamp>, bool), GameError> {
+) -> Result<ListedLights, GameError> {
   let tile = land.world().manifest.tile_size_meters;
-  let mut rooms: Vec<(f64, LitRoom)> = Vec::new();
+  // Each room's distance from the camera, the room, and the area of its openings in
+  // outside walls, square meters.
+  let mut rooms: Vec<(f64, LitRoom, f64)> = Vec::new();
   let mut lamps: Vec<(f64, ListedLamp, Option<usize>)> = Vec::new();
   let markers = land.markers_near_by(x / tile, z / tile, reach, Making::OnlyBuilt)?;
   let sites = land.sites_near_by(x, z, reach, Making::OnlyBuilt)?;
@@ -173,6 +175,7 @@ pub(super) fn listed_lights(
             wall: plan.wall_thickness,
             all_round: 1.0,
           },
+          0.0,
         ));
       }
 
@@ -220,7 +223,11 @@ pub(super) fn listed_lights(
         flame += 1.0;
       }
 
-      day_at_openings(&building, first_room, x, z, &mut lamps);
+      let openings = day_at_openings(&building, first_room, x, z, &mut lamps);
+
+      for (listed, area) in rooms[first_room..].iter_mut().zip(openings) {
+        listed.2 = area;
+      }
     }
   }
 
@@ -291,26 +298,43 @@ pub(super) fn listed_lights(
     })
     .collect();
 
-  Ok((
-    order.into_iter().map(|at| rooms[at].1).collect(),
+  Ok(ListedLights {
+    openings: order.iter().map(|&at| rooms[at].2).collect(),
+    rooms: order.into_iter().map(|at| rooms[at].1).collect(),
     lamps,
     whole,
-  ))
+  })
+}
+
+/// What [`listed_lights`] lists.
+pub(super) struct ListedLights {
+  /// The nearest rooms, the nearest first.
+  pub(super) rooms: Vec<LitRoom>,
+  /// The area of each room's windows and doors in its outside walls, in square meters:
+  /// what lets the day in.
+  pub(super) openings: Vec<f64>,
+  /// The lamps, the nearest first, each naming its room's place among `rooms`.
+  pub(super) lamps: Vec<ListedLamp>,
+  /// False when something was not built yet and was left out, to be listed again soon.
+  pub(super) whole: bool,
 }
 
 /// Adds the day coming in at each room's largest opening in an outside wall: a lamp
 /// [`DAY_IN_INSIDE`] in from it and level with its middle, much as the browser
 /// version hangs one inside a room's door. `first_room` is the place of the building's
-/// first room in the list being made; distances are from (`x`, `z`).
+/// first room in the list being made; distances are from (`x`, `z`). Answers the area of
+/// every room's openings in its outside walls, square meters, room by room as the plan
+/// lists them.
 fn day_at_openings(
   building: &PlacedBuilding<'_>,
   first_room: usize,
   x: f64,
   z: f64,
   lamps: &mut Vec<(f64, ListedLamp, Option<usize>)>,
-) {
+) -> Vec<f64> {
   let plan = building.plan;
   let mut largest: Vec<Option<(f64, Vec3, f64, Vec3)>> = vec![None; plan.rooms.len()];
+  let mut areas = vec![0.0; plan.rooms.len()];
 
   for opening in plan
     .openings
@@ -333,6 +357,10 @@ fn day_at_openings(
       continue;
     };
     let size = opening.width * opening.height;
+
+    if let Some(area) = areas.get_mut(room) {
+      *area += size;
+    }
 
     if let Some(slot) = largest.get_mut(room)
       && slot.is_none_or(|(kept, _, _, _)| size > kept)
@@ -366,4 +394,6 @@ fn day_at_openings(
       Some(first_room + room),
     ));
   }
+
+  areas
 }

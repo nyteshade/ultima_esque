@@ -11,7 +11,7 @@ use rules::interiors::room_light::{
 };
 use world::wrap::nearest_wrapped_delta;
 
-use super::listed_lights::{LampKind, ListedLamp, listed_lights};
+use super::listed_lights::{LampKind, ListedLamp, ListedLights, listed_lights};
 use super::window_lamps::{ListedWindow, listed_windows, window_lamp};
 use crate::game_error::GameError;
 use crate::land::Land;
@@ -26,6 +26,45 @@ const LISTED_REACH: f64 = 120.0;
 /// meters: about a room's width, so the nearest rooms stay the ones listed as the camera
 /// walks through a building.
 const LISTED_AGAIN_AFTER: f64 = 6.0;
+
+/// A flame weaker than this, as three.js counts a light, is a candle's, a sconce's, a
+/// lantern's or a brazier's (1.6 to 6 in the models); one this strong or stronger is a
+/// fire on a hearth or in a forge (13). Same value as `FIRE_FROM_POWER` in
+/// `weather/hearth_smoke.rs`.
+const CANDLE_BELOW_POWER: f64 = 8.0;
+
+/// How much day comes into a room ([`day_coming_in`]) at or below which its candles burn
+/// in full, and at or above which they are out: no one burns candles in a room the day
+/// lights. A fire burns by day as by night, for cooking and for work.
+const CANDLES_LIT_BELOW: (f64, f64) = (0.35, 0.65);
+
+/// How much of the sun's share of the day a sky of cloud takes from a room: under full
+/// cloud the day comes in at this share of its clear-sky light.
+const CLOUD_DIMS_TO: f64 = 0.45;
+
+/// The share of a room's floor its windows and doors must have for the day to light it
+/// all round in full: a tenth, the glazing builders give a room to be well lit by day.
+const WELL_LIT_OPENINGS: f64 = 0.1;
+
+/// How much light all round the day gives a well-lit room in full day, as a share of the
+/// full light of a room lit by its lamps (`render::LitRoom::all_round` of 1, the browser
+/// version's room light): daylight indoors is several times the light of a lamp-lit room,
+/// and held to that, a chapel at noon with its candles out was gloomier than by night.
+const DAY_ALL_ROUND: f64 = 2.0;
+
+/// How much day comes into a room, 0-1, when it is `day` (0 night to 1 day) under a sky
+/// letting through `sun` of the sun.
+fn day_coming_in(day: f64, sun: f64) -> f64 {
+  day * (CLOUD_DIMS_TO + (1.0 - CLOUD_DIMS_TO) * sun.clamp(0.0, 1.0))
+}
+
+/// How fully a candle burns, 0-1, when `coming_in` of the day comes into its room.
+fn candles_lit(coming_in: f64) -> f64 {
+  let (dim, light) = CANDLES_LIT_BELOW;
+  let out = ((coming_in - dim) / (light - dim)).clamp(0.0, 1.0);
+
+  1.0 - out * out * (3.0 - 2.0 * out)
+}
 
 /// The strength of lamps, as three.js counts a light, for each square meter of a room's
 /// floor that lights the room all round as fully as the browser version's room light
@@ -55,6 +94,9 @@ pub struct RoomLights {
   listed_lamps: Vec<ListedLamp>,
   /// The lit windows listed, the nearest first.
   listed_windows: Vec<ListedWindow>,
+  /// The area of each listed room's windows and doors in its outside walls, square
+  /// meters, in the rooms' order.
+  openings: Vec<f64>,
   /// This frame's lamps.
   lamps: Vec<Lamp>,
 }
@@ -69,6 +111,7 @@ impl RoomLights {
       rooms: Vec::new(),
       listed_lamps: Vec::new(),
       listed_windows: Vec::new(),
+      openings: Vec::new(),
       lamps: Vec::new(),
     }
   }
@@ -104,10 +147,16 @@ impl RoomLights {
     });
 
     if stale {
-      let (rooms, lamps, whole) = listed_lights(land, (east, south), LISTED_REACH, MOST_ROOMS)?;
+      let ListedLights {
+        rooms,
+        openings,
+        lamps,
+        whole,
+      } = listed_lights(land, (east, south), LISTED_REACH, MOST_ROOMS)?;
       let (windows, windows_whole) = listed_windows(land, (east, south), LISTED_REACH)?;
 
       self.rooms = rooms;
+      self.openings = openings;
       self.listed_lamps = lamps;
       self.listed_windows = windows;
       let whole = whole && windows_whole;
@@ -116,6 +165,7 @@ impl RoomLights {
     }
 
     let night = 1.0 - day;
+    let coming_in = day_coming_in(day, sun);
 
     self.lamps.clear();
     self
@@ -124,7 +174,12 @@ impl RoomLights {
         // Its strength now, how much of its full strength that is, its reach and falloff.
         let (power, share, reach, decay) = match listed.kind {
           LampKind::Flame { index, sleepers } => {
-            let share = flicker_level(seconds, index) * fires_fed(sleepers, hour);
+            let lit = if listed.power < CANDLE_BELOW_POWER {
+              candles_lit(day_coming_in(day, sun))
+            } else {
+              1.0
+            };
+            let share = flicker_level(seconds, index) * fires_fed(sleepers, hour) * lit;
 
             (listed.power * share, share, FLAME_REACH, FLAME_DECAY)
           }
@@ -178,8 +233,14 @@ impl RoomLights {
         .sum();
       let floor = (room.half[0] - room.wall) * (room.half[2] - room.wall) * 4.0;
 
-      room.all_round =
+      // And by the day its windows and doors let in, thrown about it the same way: in full
+      // where they are a tenth of its floor and the day is bright.
+      let openings = self.openings.get(place).copied().unwrap_or(0.0);
+      let by_day = (openings / (WELL_LIT_OPENINGS * floor.max(1.0))).min(1.0) * coming_in;
+      let by_lamps =
         (power / (FULL_LIGHT_PER_SQUARE_METER * floor.max(1.0))).clamp(LEAST_ROOM_LIGHT, 1.0);
+
+      room.all_round = by_lamps + DAY_ALL_ROUND * by_day;
     }
 
     Ok(())
