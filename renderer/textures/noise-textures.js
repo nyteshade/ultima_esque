@@ -133,10 +133,10 @@ export function createWaterNormalTexture() {
 export function createRockTexture() {
   return paintTexture(256, (u, v) => {
     const fold = 0.12 * fbm(u, v, 3, 3, 1301)
-    const strata = Math.sin((v + u * 0.25 + fold) * Math.PI * 2 * 9)
+    const strata = Math.sin((v + u * (1 / 3) + fold) * Math.PI * 2 * 9)
     const crack = Math.abs(fbm(u, v, 7, 3, 1307)) < 0.02 ? 0.8 : 1
     const grit = fbm(u, v, 40, 2, 1319)
-    const ledge = Math.max(0, Math.sin((v + u * 0.25 + fold) * Math.PI * 2 * 3 + 1.3)) ** 6
+    const ledge = Math.max(0, Math.sin((v + u * (1 / 3) + fold) * Math.PI * 2 * 3 + 1.3)) ** 6
     const stone = 0.78 + 0.13 * strata + 0.13 * grit - 0.2 * ledge
     const gray = Math.round(255 * Math.min(1, stone * crack))
 
@@ -152,7 +152,7 @@ export function createRockTexture() {
 export function createSandTexture() {
   return paintTexture(256, (u, v) => {
     const drift = 0.08 * fbm(u, v, 4, 2, 1401)
-    const ripple = Math.sin((u + v * 0.3 + drift) * Math.PI * 2 * 14)
+    const ripple = Math.sin((u + v * (2 / 7) + drift) * Math.PI * 2 * 14)
     const grain = fbm(u, v, 64, 1, 1409)
     const gray = Math.round(255 * Math.min(1, 0.9 + 0.05 * ripple + 0.05 * grain))
 

@@ -18,8 +18,9 @@ pub const ROCK_GRAIN_TEXELS: u32 = 256;
 const FOLD: (f64, f64, u32, f64) = (0.12, 3.0, 3, 1301.0);
 
 /// The strata lean this far down the texture for each repeat across it. Same value as the
-/// `0.25` of `v + u * 0.25 + fold`.
-const LEAN: f64 = 0.25;
+/// `1 / 3` of `v + u * (1 / 3) + fold`. A third, so that one repeat across moves the strata
+/// three whole bands and the ledges one, and the texture meets itself with no line.
+const LEAN: f64 = 1.0 / 3.0;
 
 /// Bands of harder and softer stone down one repeat. Same value as the `9` of `strata`.
 const STRATA: f64 = 9.0;

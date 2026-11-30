@@ -18,8 +18,9 @@ pub const SAND_GRAIN_TEXELS: u32 = 256;
 const DRIFT: (f64, f64, u32, f64) = (0.08, 4.0, 2, 1401.0);
 
 /// The ripples lean this far across the texture for each repeat down it. Same value as
-/// the `0.3` of `u + v * 0.3 + drift`.
-const LEAN: f64 = 0.3;
+/// the `2 / 7` of `u + v * (2 / 7) + drift`. Two sevenths, so that one repeat down moves the
+/// ripples four whole waves and the texture meets itself with no line.
+const LEAN: f64 = 2.0 / 7.0;
 
 /// Wind ripples across one repeat. Same value as the `14` of `ripple`.
 const RIPPLES: f64 = 14.0;

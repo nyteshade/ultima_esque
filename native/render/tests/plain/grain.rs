@@ -104,9 +104,9 @@ fn the_rock_is_painted_as_the_javascript_paints_it() {
     ROCK_GRAIN_TEXELS,
     rock_grain_pixel,
     &FromNode {
-      sum: 12_418_057,
-      weighted: 584_723_443,
-      picks: [212, 206, 201, 228, 182, 206, 190],
+      sum: 12_411_361,
+      weighted: 572_469_876,
+      picks: [212, 206, 201, 229, 218, 201, 159],
     },
   );
 }
@@ -117,9 +117,9 @@ fn the_sand_is_painted_as_the_javascript_paints_it() {
     SAND_GRAIN_TEXELS,
     sand_grain_pixel,
     &FromNode {
-      sum: 15_043_309,
-      weighted: 894_224_241,
-      picks: [226, 223, 224, 223, 221, 209, 215],
+      sum: 15_044_629,
+      weighted: 894_365_217,
+      picks: [226, 223, 224, 212, 228, 212, 215],
     },
   );
 }
@@ -135,6 +135,62 @@ fn the_soil_is_painted_as_the_javascript_paints_it() {
       picks: [228, 228, 229, 179, 227, 231, 229],
     },
   );
+}
+
+/// The mean step of gray between neighbouring texels of a painted texture: across inside
+/// it, across its wrap (the last column to the first), down inside it and down its wrap.
+fn steps_of_gray(texels: u32, pixel: fn(f64, f64) -> u8) -> [f64; 4] {
+  let bytes = painted(texels, |u, v| [pixel(u, v)]);
+  let side = texels as usize;
+  let gray = |column: usize, row: usize| i32::from(bytes[row * side + column]);
+  let mut sums = [0_i32; 4];
+
+  for row in 0..side {
+    for column in 0..side {
+      let across = (gray(column, row) - gray((column + 1) % side, row)).abs();
+      let down = (gray(column, row) - gray(column, (row + 1) % side)).abs();
+
+      sums[usize::from(column == side - 1)] += across;
+      sums[2 + usize::from(row == side - 1)] += down;
+    }
+  }
+
+  let inside = f64::from(texels * (texels - 1));
+  let wrap = f64::from(texels);
+
+  [
+    f64::from(sums[0]) / inside,
+    f64::from(sums[1]) / wrap,
+    f64::from(sums[2]) / inside,
+    f64::from(sums[3]) / wrap,
+  ]
+}
+
+#[test]
+fn each_grain_meets_itself_across_its_wrap_with_no_line() {
+  // Before the strata leaned a third and the ripples two sevenths, the rock stepped 29.35
+  // across its wrap against 4.32 inside, and the sand 9.10 down it against 2.07: a line
+  // every 12.8 m on a cliff and every 6.4 m on a beach.
+  for (name, texels, pixel) in [
+    (
+      "rock",
+      ROCK_GRAIN_TEXELS,
+      rock_grain_pixel as fn(f64, f64) -> u8,
+    ),
+    ("sand", SAND_GRAIN_TEXELS, sand_grain_pixel),
+    ("soil", SOIL_GRAIN_TEXELS, soil_grain_pixel),
+  ] {
+    let [across, across_wrap, down, down_wrap] = steps_of_gray(texels, pixel);
+
+    assert!(
+      across_wrap <= across,
+      "{name}: {across_wrap} across the wrap, {across} inside"
+    );
+    assert!(
+      down_wrap <= down,
+      "{name}: {down_wrap} down the wrap, {down} inside"
+    );
+  }
 }
 
 #[test]
