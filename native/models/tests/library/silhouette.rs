@@ -137,4 +137,54 @@ impl Silhouette {
 
     (held > 0).then(|| real(covered) / real(held))
   }
+
+  /// The middle of what is covered, as metres across and up the picture; `None` when
+  /// nothing is.
+  pub(crate) fn middle(&self) -> Option<(f64, f64)> {
+    let (mut count, mut across, mut up) = (0_usize, 0.0, 0.0);
+
+    for row in 0..self.rows {
+      for column in 0..self.columns {
+        if self.covered[row * self.columns + column] {
+          count += 1;
+          across += real(column) + 0.5;
+          up += real(row) + 0.5;
+        }
+      }
+    }
+
+    (count > 0).then(|| {
+      (
+        self.origin.0 + across / real(count) * self.cell,
+        self.origin.1 + up / real(count) * self.cell,
+      )
+    })
+  }
+
+  /// How far out from `from` (metres across and up the picture) the outline lies along
+  /// the way `angle` radians round from across: the farthest covered cell along the ray,
+  /// in metres, stepping half a cell at a time. `None` when the ray meets nothing.
+  pub(crate) fn reach(&self, from: (f64, f64), angle: f64) -> Option<f64> {
+    let (step, (cos, sin)) = (self.cell / 2.0, (angle.cos(), angle.sin()));
+    let longest = real(self.columns.max(self.rows)) * self.cell * 2.0;
+    let mut farthest = None;
+    let mut distance = 0.0;
+
+    while distance < longest {
+      let column = ((from.0 + cos * distance - self.origin.0) / self.cell).floor();
+      let row = ((from.1 + sin * distance - self.origin.1) / self.cell).floor();
+
+      if column >= 0.0 && row >= 0.0 {
+        let (column, row) = (whole(column), whole(row));
+
+        if column < self.columns && row < self.rows && self.covered[row * self.columns + column] {
+          farthest = Some(distance);
+        }
+      }
+
+      distance += step;
+    }
+
+    farthest
+  }
 }

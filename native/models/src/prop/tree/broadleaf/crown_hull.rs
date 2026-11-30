@@ -69,9 +69,9 @@ impl CrownHull<'_> {
 
   /// The shell that holds `inside` of the clusters, stretched about the crown's middle,
   /// each way along each axis by its own amount, until it reaches exactly as far east,
-  /// west, north, south, up and down as `around` does (the corners of the level it
+  /// west, north, south and up as `around` does (the corners of the level it
   /// stands in for). A shell of few faces cuts the corners its own corners miss; this
-  /// puts its outline back where the crown's is, above the middle and below it.
+  /// puts its outline back where the crown's is, to each side and above.
   pub(super) fn fitted_shell(&self, inside: f64, around: &[Vec3]) -> Shape {
     let shell = self.shell(inside, 0.0);
     let reach = |points: &[Vec3]| {
@@ -109,11 +109,11 @@ impl CrownHull<'_> {
             (wanted_low.x, shell_low.x),
             (wanted_high.x, shell_high.x),
           ),
-          stretch(
-            from.y,
-            (shell_low.y, shell_low.y),
-            (wanted_high.y, shell_high.y),
-          ),
+          // Upward only: below its middle the shell keeps its own reach. Stretched down to
+          // the lowest leaf as well, an acacia's flat crown stood in at the horizon 13.5%
+          // lighter from above than the crown it stands for (the level test allows
+          // 12.5%), and a broadleaf's outline barely changed.
+          stretch(from.y, (1.0, 1.0), (wanted_high.y, shell_high.y)),
           stretch(
             from.z,
             (wanted_low.z, shell_low.z),

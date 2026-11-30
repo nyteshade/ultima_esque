@@ -22,6 +22,8 @@ mod building_rooms;
 #[cfg(test)]
 mod building_standing;
 #[cfg(test)]
+mod crown_outline;
+#[cfg(test)]
 mod dungeons;
 #[cfg(test)]
 mod eye_opening;

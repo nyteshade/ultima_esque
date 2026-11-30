@@ -177,8 +177,6 @@ pub(in crate::prop::tree) fn build(prop: &Prop, detail: Detail) -> Option<Model>
     let covered: Vec<[Vec3; 3]> = ragged.triangles().collect();
     // The shell is fitted to the crown's own leaves, not to the wood: a trunk runs down
     // to the ground, and a shell stretched to its foot would be a cone, not a crown.
-    // The shell is fitted to the crown's own leaves, not to the wood: a trunk runs down
-    // to the ground, and a shell stretched to its foot would be a cone, not a crown.
     let crown_corners: Vec<Vec3> = foliage.triangles().flatten().collect();
     let places: Vec<Vec3> = all.iter().map(|spray| spray.at).collect();
     let shell = CrownHull {
