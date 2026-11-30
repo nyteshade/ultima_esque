@@ -6,6 +6,8 @@
 use world::noise::fbm;
 use world::rng::hash_ints;
 
+use super::wood_knot::{PLANKS, wood_knot};
+
 /// 2^32: what a hash is divided by to make it a share. Same value as the `4294967296` in
 /// model-atlas.js.
 const HASH_SPAN: f64 = 4_294_967_296.0;
@@ -31,17 +33,22 @@ pub(super) fn stone(u: f64, v: f64) -> f64 {
 }
 
 /// Sawn timber: four planks across a repeat with dark seams between, streaked along
-/// their length, with a knot here and there. `wood` in model-atlas.js.
+/// their length, with a knot here and there inside a plank, the streaks parting round
+/// it. `wood` in model-atlas.js.
 pub(super) fn wood(u: f64, v: f64) -> f64 {
-  let seam = if (u * 4.0) % 1.0 < 0.035 { 0.55 } else { 1.0 };
-  let streak = fbm(u + 0.02 * fbm(0.2, v, 2.0, 2, 811.0), 0.11, 30.0, 2, 823.0);
-  let knot = if fbm(u, v, 5.0, 1, 853.0) > 0.62 {
-    0.72
-  } else {
-    1.0
-  };
+  let plank = (u * PLANKS).floor();
+  let across = u * PLANKS - plank;
+  let seam = if across < 0.035 { 0.55 } else { 1.0 };
+  let knot = wood_knot(plank, across, v);
+  let streak = fbm(
+    u + 0.02 * fbm(0.2, v, 2.0, 2, 811.0) + knot.bend,
+    0.11,
+    30.0,
+    2,
+    823.0,
+  );
 
-  (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3.0, 2, 839.0)) * seam * knot
+  (0.8 + 0.14 * streak + 0.06 * fbm(u, v, 3.0, 2, 839.0)) * seam * knot.gray
 }
 
 /// Coursed stonework: eight courses to a repeat along `u`, four blocks to a repeat along
