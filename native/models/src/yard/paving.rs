@@ -43,8 +43,13 @@ const BED_DOWN: f64 = 0.02;
 const BED_COLOR: [u8; 3] = [0x6f, 0x69, 0x5c];
 
 /// How far one flag differs in brightness from the next, as a share. paving.js ran
-/// from 0.86 to 1.1 of the colour.
-const TONE: f64 = 0.12;
+/// from 0.86 to 1.1 of the colour; flags of one quarry, worn and weathered unevenly,
+/// differ more than that in sunlight, so wider here.
+const TONE: f64 = 0.16;
+
+/// How far one flag is warmer or cooler than the next, as a share of its red and its
+/// blue: sandstone runs from buff to gray within one street.
+const WARMTH: f64 = 0.06;
 
 /// How many pieces the camber is drawn in across the paving, from across a street.
 const CAMBER_CUTS: usize = 6;
@@ -194,7 +199,9 @@ pub(super) fn build(width: f64, depth: f64, color: [u8; 3], detail: Detail) -> M
       // Turning the long axis onto z mirrors the flag; turn it face out again.
       let flag = if along_x { flag } else { flag.inside_out() };
 
-      kit.add(&flag, &stone.toned(chance.tone(TONE)), Shading::Soft);
+      let paint = stone.toned(chance.tone(TONE)).warmed(chance.about(WARMTH));
+
+      kit.add(&flag, &paint, Shading::Soft);
       from = to;
     }
   }

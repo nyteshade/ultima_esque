@@ -77,6 +77,19 @@ impl Paint {
     }
   }
 
+  /// The same paint, warmer by `warmth` (redder and less blue) or, where it is less than
+  /// nothing, cooler: a share of each channel, green left as it is. One stone of a quarry
+  /// is buff and the next gray.
+  #[must_use]
+  pub fn warmed(self, warmth: f64) -> Self {
+    let [red, green, blue] = self.color;
+
+    Self {
+      color: [red * (1.0 + warmth), green, blue * (1.0 - warmth)],
+      ..self
+    }
+  }
+
   /// The same paint on a part that runs along `direction`: a post's up, a beam's length.
   /// Its grain then follows the part. For a part that bends (a limb, a rope), paint it
   /// with [`crate::Mesh::add_along`] instead, which asks the direction point by point.
