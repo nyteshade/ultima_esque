@@ -99,18 +99,20 @@ fn rise_of(detail: vec4<f32>, footprint: Footprint) -> vec2<f32> {
 
 // The rock's grain at a point: laid on from the east, from above and from the south, and
 // blended by which way the surface faces, so that a cliff shows level strata instead of a
-// map smeared down it from above. three.js's `triplanarTextures` as ground-material.js
-// calls it. `place` is the point on the map, in meters east and south, and `height` how
+// map smeared down it from above. As ground-material.js lays it. `place` is the point on the map, in meters east and south, and `height` how
 // high it stands, in meters; `footprint` and `climb` are how the place and the height
 // change from pixel to pixel (`climb.x` across, `climb.y` down); `normal` is the unit
 // normal the light sees.
 fn rock_at(place: vec2<f32>, height: f32, footprint: Footprint, climb: vec2<f32>, normal: vec3<f32>) -> f32 {
   let facing = normalize(abs(normal));
   let shares = facing / (facing.x + facing.y + facing.z);
-  // Seen from the east: height across the map, south up it.
+  // Seen from the east: south across the map, height up it, as from the south east is
+  // across and height up, so the strata, which run across the map, lie level on a cliff
+  // facing east or west as on one facing south. three.js's `triplanarTextures` lays this
+  // side as height across and south up, which stood a west-facing cliff's strata on end.
   var from_east: Footprint;
-  from_east.across = vec2<f32>(climb.x, footprint.across.y);
-  from_east.down = vec2<f32>(climb.y, footprint.down.y);
+  from_east.across = vec2<f32>(footprint.across.y, climb.x);
+  from_east.down = vec2<f32>(footprint.down.y, climb.y);
   // From above: south across the map, east up it.
   var from_above: Footprint;
   from_above.across = footprint.across.yx;
@@ -121,7 +123,7 @@ fn rock_at(place: vec2<f32>, height: f32, footprint: Footprint, climb: vec2<f32>
   from_south.down = vec2<f32>(footprint.down.x, climb.y);
   let none = vec2<f32>(0.0);
 
-  return painted_at(rock_grain, vec2<f32>(height, place.y), from_east, ROCK_SPAN.yz, none).r * shares.x
+  return painted_at(rock_grain, vec2<f32>(place.y, height), from_east, ROCK_SPAN.zy, none).r * shares.x
     + painted_at(rock_grain, place.yx, from_above, ROCK_SPAN.zx, none).r * shares.y
     + painted_at(rock_grain, vec2<f32>(place.x, height), from_south, ROCK_SPAN.xy, none).r * shares.z;
 }

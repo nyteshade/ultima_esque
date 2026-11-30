@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import {
   attribute, float, Fn, If, mix, normalWorld, positionWorld, sin, smoothstep, texture, time,
-  triplanarTextures, uniform, uv, vec2, vec3,
+  uniform, uv, vec2, vec3,
 } from 'three/tsl'
 import { seaSurfaceNode } from '../sea-surface-node.js'
 import {
@@ -93,15 +93,18 @@ export function createGroundMaterial(manifest) {
   const damp = smoothstep(DAMP.from + TIDE_REACH, DAMP.to + TIDE_REACH, above).oneMinus()
     .mul(DAMP.strength)
   // Rock is laid on from three sides and blended by which way the surface faces, so a
-  // cliff shows level strata instead of a texture smeared down it from above.
-  const rockFace = triplanarTextures(
-    texture(createRockTexture()),
-    null,
-    null,
-    float(1 / 12.8),
-    positionWorld,
-    normalWorld,
-  ).r
+  // cliff shows level strata instead of a texture smeared down it from above. As three.js's
+  // `triplanarTextures`, but seen from the east the map is laid south across and height up,
+  // as from the south it is east across and height up: three.js lays that side height
+  // across and south up, which stood the strata of a cliff facing east or west on end.
+  // native/render/src/terrain/terrain.wgsl lays it the same way.
+  const rockTexture = createRockTexture()
+  const rockScale = float(1 / 12.8)
+  const rockFacing = normalWorld.normalize().abs()
+  const rockShares = rockFacing.div(rockFacing.dot(vec3(1)))
+  const rockFace = texture(rockTexture, positionWorld.zy.mul(rockScale)).r.mul(rockShares.x)
+    .add(texture(rockTexture, positionWorld.zx.mul(rockScale)).r.mul(rockShares.y))
+    .add(texture(rockTexture, positionWorld.xy.mul(rockScale)).r.mul(rockShares.z))
   const ground = attribute('color', 'vec3').mul(wetness.mul(-WET_DARKER).add(1)).mul(
     texture(detail, uv()).r.mul(grass)
       .add(rockFace.mul(made.x))
