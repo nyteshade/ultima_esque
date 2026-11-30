@@ -43,9 +43,10 @@ impl Kit {
     stone: (f64, f64),
     seed: u32,
   ) {
-    // Every part of a coursed mass, its stones, its joints and the block that stands
-    // for them from farther off, is masonry to a renderer at every level, so it keeps
-    // its grain where the level changes.
+    // Where the joints are not laid, the mass is masonry to a renderer, whose grain paints
+    // its joints. Where they are, each stone has its own real joints round it and takes
+    // the grain of stone in one piece: masonry's painted joints would cross it out of
+    // line with its own.
     let paint = &paint.on(Surface::Masonry);
 
     if !self.shows(stone.1) {
@@ -68,7 +69,7 @@ impl Kit {
     // stone and joint mix to.
     let jointed = self.shows(JOINT);
     let (joint, paint) = if jointed {
-      (JOINT, *paint)
+      (JOINT, paint.laid())
     } else {
       let open = (1.0 - JOINT / stone.0) * (1.0 - JOINT / stone.1);
 

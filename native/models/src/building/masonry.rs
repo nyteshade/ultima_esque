@@ -8,7 +8,7 @@ use super::building_style::STONE_HOUSE_WALL;
 use super::lay::{
   Coursing, Tones, between, fine_share, is_stand_in, pieces_are_laid, pillow, vary,
 };
-use super::materials::{WallBuild, laid_block};
+use super::materials::WallBuild;
 use super::opening::{Fill, WallRef};
 use super::plinth::PLINTH_HEIGHT;
 use super::shutters::SHUTTER_GREEN;
@@ -283,7 +283,7 @@ impl BuildingPlan {
 
       tones.paint(
         &mut mesh,
-        &laid_block(&self.materials.wall).along(way),
+        &self.materials.wall.laid().along(way),
         Shading::Flat,
       );
     }

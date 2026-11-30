@@ -130,6 +130,11 @@ impl Kit {
       return;
     }
 
+    // Up close each stone has its own real joints round it, so the stones and the mortar
+    // between take the grain of stone in one piece: a coursed grain would paint a second
+    // set of joints across them, out of line with their own.
+    let paint = &paint.laid();
+
     self.add(&core, &paint.toned(MORTAR_TONE), Shading::Soft);
 
     // On the coarser rung the stones are drawn larger, so that there are half as many.

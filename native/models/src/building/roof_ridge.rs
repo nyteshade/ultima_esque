@@ -9,7 +9,6 @@ use crate::number::{nearest, real};
 use super::building_plan::BuildingPlan;
 use super::gable_frame::GableFrame;
 use super::lay::{Tones, vary};
-use super::materials::laid_block;
 
 /// Length of one ridge tile, in metres: 13 inches, the old half-round "hog-back".
 const RIDGE_TILE: f64 = 0.33;
@@ -83,7 +82,7 @@ impl BuildingPlan {
     }
 
     // Each ridge tile is laid on its own, with its own joints.
-    tones.paint(&mut mesh, &laid_block(&paint), Shading::Soft);
+    tones.paint(&mut mesh, &paint.laid(), Shading::Soft);
     mesh
   }
 }
