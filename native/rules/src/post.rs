@@ -61,7 +61,7 @@ const FADE_FROM_SHARE_OF_NEAR: f64 = 0.5;
 /// complete. Same value as `(fog.far - fog.near) * 0.55` in post.js.
 const FADE_FULL_SHARE_OF_HAZE: f64 = 0.55;
 
-/// The distances ahead of the camera, in meters, between which soft shadow fades out:
+/// The distances from the eye, in meters, between which soft shadow fades out:
 /// what the haze has hidden casts no visible shadow. Without this, distant things that
 /// have faded into the haze would still show as dark specks. Mirrors `hazeNear` and
 /// `hazeFar` in post.js.

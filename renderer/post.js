@@ -4,8 +4,9 @@ import * as THREE from 'three'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import {
-  float, interleavedGradientNoise, mix, pass, renderOutput, screenCoordinate, screenUV,
-  smoothstep, uniform, vec4,
+  cameraFar, cameraNear, cameraProjectionMatrixInverse, float, getViewPosition,
+  interleavedGradientNoise, mix, pass, projectionDepth, renderOutput, screenCoordinate,
+  screenUV, smoothstep, uniform, vec4,
 } from 'three/tsl'
 
 /**
@@ -48,10 +49,16 @@ export function createPost(renderer, scene, camera) {
   occlusion.samples.value = 12
 
   // What the haze has hidden casts no visible shadow. Without this, distant trees and
-  // rocks that have faded into fog would still show as dark specks of soft shadow.
+  // rocks that have faded into fog would still show as dark specks of soft shadow. The
+  // fade is by distance from the eye, as the haze is: by depth straight ahead, a point
+  // toward a corner of the picture is up to a quarter nearer than it is, and its soft
+  // shadow would still darken ground the haze has nearly hidden.
+  // native/render/src/post/occlusion.wgsl fades the same way.
   const hazeNear = uniform(100)
   const hazeFar = uniform(1000)
-  const lost = smoothstep(hazeNear, hazeFar, view.getViewZNode().negate())
+  const depth = projectionDepth(view.getTextureNode('depth').r, cameraNear, cameraFar)
+  const fromEye = getViewPosition(screenUV, depth, cameraProjectionMatrixInverse).length()
+  const lost = smoothstep(hazeNear, hazeFar, fromEye)
   const soft = mix(occlusion.getTextureNode().r, float(1), lost)
   const shaded = color.mul(soft.mul(0.85).add(0.15))
 

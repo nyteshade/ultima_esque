@@ -64,13 +64,13 @@ pub fn mist(hour: f64, arid: f64, freezing: bool) -> f64 {
 }
 
 /// The haze between the eye and the distance: nothing is hazed nearer than `near_meters`,
-/// and everything is lost in it by `far_meters`, both measured straight ahead of the
-/// camera. Between the two the ground fades smoothly into the haze's colour.
+/// and everything is lost in it by `far_meters`, both measured from the eye, whichever
+/// way a point lies. Between the two the ground fades smoothly into the haze's colour.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fog {
-  /// Where the haze begins, in meters ahead of the camera.
+  /// Where the haze begins, in meters from the eye.
   pub near_meters: f64,
-  /// Where the haze is complete, in meters ahead of the camera.
+  /// Where the haze is complete, in meters from the eye.
   pub far_meters: f64,
 }
 
