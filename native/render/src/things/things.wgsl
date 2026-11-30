@@ -96,6 +96,25 @@ fn sky_mirrored(position: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
   return sky * share * cloud_light(position);
 }
 
+// What a window pane at `position` facing along `normal` mirrors toward the eye from the
+// street. Glass is smooth, so it mirrors as still water does, by the same share at each
+// angle: the sky where the mirrored ray looks up into it, the haze at the horizon, and,
+// where it looks down, the ground and the walls across the street, lit as the ground
+// light lights them. A pane faced squarely shows little of it; one seen along a street
+// shows the sky bright in it.
+fn pane_mirrored(position: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+  let to_eye = normalize(frame.camera_position.xyz - position);
+  let mirrored_ray = reflect(-to_eye, normal);
+  let facing = saturate(dot(normal, to_eye));
+  let weight = glance_weight(facing);
+  let share = GLOSS_MIRROR_SHARE * (1.0 - weight) + weight;
+  let above = mix(frame.haze_color.rgb, frame.sky_light.rgb, saturate(mirrored_ray.y * 2.0));
+  let below = mix(frame.haze_color.rgb, frame.ground_light.rgb, saturate(-mirrored_ray.y * 4.0));
+  let seen = select(below, above, mirrored_ray.y >= 0.0);
+
+  return seen * share * cloud_light(position);
+}
+
 // The colour of a point of a thing: its own colour under its surface's grain, lit,
 // shadowed and hazed. `front` is whether the triangle is seen from its outer side; `dx`
 // and `dy` are how `in.local` changes to the next pixel right and down.
@@ -159,7 +178,8 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   }
 
   // A pane seen from inside a room near the camera shows the day beyond it or the dark;
-  // from the street, dark glass by day and, with a lamp behind it, warm light after dark.
+  // from the street, dark glass by day and, with a lamp behind it, warm light after dark,
+  // each mirroring the sky and the street.
   let glass = in.surface == SURFACE_LIT_GLASS || in.surface == SURFACE_GLASS;
   let from_inside = glass && room_holding(frame.camera_position.xyz) >= 0;
 
@@ -167,9 +187,10 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
     color = mix(ROOM_PANE_NIGHT, ROOM_PANE_DAY, frame.cloud_reach.w);
   } else if in.surface == SURFACE_LIT_GLASS {
     color = frame.lamp.rgb;
-    glow = FLAME_COLOR * frame.lamp.a;
+    glow = FLAME_COLOR * frame.lamp.a + pane_mirrored(in.position, outward);
   } else if in.surface == SURFACE_GLASS {
     color = frame.lamp.rgb;
+    glow = pane_mirrored(in.position, outward);
   } else if in.surface == SURFACE_GLOW {
     // What gives its own light is as bright as it is painted, whatever falls on it.
     glow = in.color;
