@@ -47,6 +47,12 @@ const CAVE_ROOF_LUMP: f64 = 2.0;
 /// How near the walls' height a corner must be to be one of the roof's, in metres.
 const ON_THE_ROOF: f64 = 1e-6;
 
+/// How far a cave's roof hangs below the walls' height over the point `x` east and `z`
+/// south of the level's middle, in metres: what its dripstone is hung from.
+pub(super) fn cave_roof_hang(x: f64, z: f64) -> f64 {
+  CAVE_ROOF_HANG * (0.5 + 0.5 * lump(Vec3::new(x, WALL_HEIGHT, z), CAVE_ROOF_LUMP, ROUGH_SEED + 4))
+}
+
 /// Smooth noise of `point` at lumps about `size` metres across, -1 to 1: the hashed
 /// values at the corners of a lattice of that size, blended between by a smooth step each
 /// way, so that it rounds from one lattice corner to the next with no crease.
@@ -192,7 +198,7 @@ impl Modelled for DungeonLevel {
             .sum::<f64>()
         };
         let hang = if (y - WALL_HEIGHT).abs() < ON_THE_ROOF {
-          CAVE_ROOF_HANG * (0.5 + 0.5 * lump(point, CAVE_ROOF_LUMP, ROUGH_SEED + 4))
+          cave_roof_hang(x, z)
         } else {
           0.0
         };
