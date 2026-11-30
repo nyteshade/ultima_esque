@@ -8,7 +8,7 @@ use crate::mesh::{Paint, Shading, Surface};
 use crate::model::Model;
 use crate::number::{nearest, real};
 use crate::prop::Prop;
-use crate::shape::{Shape, lump, quad_sheet};
+use crate::shape::{Shape, lump};
 
 use super::dice::Dice;
 use super::leaves::{cluster, leaf};
@@ -284,12 +284,43 @@ fn foliage(
     let toward = leafy_direction(&mut flowers);
     let out = mass.outward(toward);
     let aside = out.any_square().turned_about(out, flowers.angle());
-    let at = mass.point(toward, DOT_DEPTH) - (aside + out.cross(aside)) * (size / 2.0);
 
-    sheet.merge(&quad_sheet(at, aside * size, out.cross(aside) * size));
+    sheet.merge(&round_dot(
+      mass.point(toward, DOT_DEPTH),
+      aside,
+      out.cross(aside),
+      size,
+    ));
   }
 
   parts.sheet(sheet, Paint::new(color, Surface::Leaf), true);
+}
+
+/// Corners round a berry or a flower: six, so it reads as round and not as a square.
+const DOT_CORNERS: usize = 6;
+
+/// A berry or a flower as a small flat round, a polygon of [`DOT_CORNERS`] corners about
+/// `middle` in the plane of `aside` and `up` (each one metre long), covering as much as a
+/// square `size` metres across: a square read as a flake of confetti, not a blossom.
+fn round_dot(middle: Vec3, aside: Vec3, up: Vec3, size: f64) -> Shape {
+  let corners = real(DOT_CORNERS);
+  // A regular polygon of `n` corners at radius r covers n/2 r^2 sin(2 pi / n).
+  let radius = size * (2.0 / (corners * (std::f64::consts::TAU / corners).sin())).sqrt();
+  let mut shape = Shape::new();
+  let centre = shape.point(middle);
+  let rim: Vec<u32> = (0..DOT_CORNERS)
+    .map(|corner| {
+      let angle = std::f64::consts::TAU * real(corner) / corners;
+
+      shape.point(middle + (aside * angle.cos() + up * angle.sin()) * radius)
+    })
+    .collect();
+
+  for (at, &corner) in rim.iter().enumerate() {
+    shape.triangle(centre, corner, rim[(at + 1) % DOT_CORNERS]);
+  }
+
+  shape
 }
 
 /// How far out the berries or flowers sit, as a share of the way from the clump's
