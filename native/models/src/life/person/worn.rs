@@ -67,15 +67,25 @@ const CAP: [(f64, f64); 5] = [
 /// See [`CAP`].
 const CAP_AT: Vec3 = Vec3::new(0.0, 0.0, -0.01);
 
-/// An apron: width, length and thickness, where its top hangs and how far it curves back
-/// round the body.
+/// An apron: width, length and thickness, where its top hangs, how far forward its hem
+/// hangs of its top, and how far it curves back round the body. It is tied snug at the
+/// belt over the tunic, hangs close before the thighs and just clear of the knees, and
+/// wraps round them at its sides: hung 4 cm off the belly and falling 6 cm forward, it
+/// stood out like a board.
 const APRON: (f64, f64, f64) = (0.34, 0.5, 0.012);
 /// See [`APRON`].
-const APRON_TOP: Vec3 = Vec3::new(0.0, 1.04, 0.16);
+const APRON_TOP: Vec3 = Vec3::new(0.0, 1.04, 0.14);
 /// See [`APRON`].
-const APRON_FALL: f64 = 0.06;
+const APRON_FALL: f64 = 0.015;
 /// See [`APRON`].
-const APRON_CURVE: f64 = 1.4;
+const APRON_CURVE: f64 = 2.4;
+/// The soft folds an apron falls in from the belt, where it is gathered: how far apart
+/// they are across it, in metres, and how deep they are at the belt and at the hem.
+const APRON_FOLD_EVERY: f64 = 0.085;
+/// See [`APRON_FOLD_EVERY`].
+const APRON_FOLD_DEPTH: (f64, f64) = (0.003, 0.010);
+/// Bands across the apron, enough for four to each fold.
+const APRON_BANDS_ACROSS: usize = 16;
 
 /// A beard over the jaw and the moustache above the lips.
 const BEARD_AT: Vec3 = Vec3::new(0.0, 1.622, 0.068);
@@ -213,14 +223,23 @@ pub(super) fn add_worn(mesh: &mut LifeMesh, detail: &Detail) {
 /// An apron hung from the belt, curving back round the body.
 fn add_apron(mesh: &mut LifeMesh, detail: &Detail) {
   let (width, length, thickness) = APRON;
-  let panel = slab(width, length, thickness, detail.bands(8), detail.bands(6)).bent(|at| {
+  let panel = slab(
+    width,
+    length,
+    thickness,
+    detail.bands(APRON_BANDS_ACROSS),
+    detail.bands(6),
+  )
+  .bent(|at| {
     // 0 at the top, 1 at the hem.
     let down = 0.5 - at.y / length;
+    let fold_depth = APRON_FOLD_DEPTH.0 + (APRON_FOLD_DEPTH.1 - APRON_FOLD_DEPTH.0) * down;
+    let fold = fold_depth * (at.x * std::f64::consts::TAU / APRON_FOLD_EVERY).cos();
 
     Vec3::new(
       at.x,
       APRON_TOP.y - length * down,
-      APRON_TOP.z + APRON_FALL * down - APRON_CURVE * at.x * at.x + at.z,
+      APRON_TOP.z + APRON_FALL * down - APRON_CURVE * at.x * at.x + fold + at.z,
     )
   });
 

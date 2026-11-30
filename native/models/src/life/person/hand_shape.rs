@@ -40,8 +40,11 @@ pub(super) const FINGER_INSET: [f64; 4] = [0.0130, 0.0310, 0.0490, 0.0660];
 const KNUCKLE_DROP: [f64; 4] = [0.0, -0.003, 0.0, 0.007];
 
 /// How the fingers are bent when the hand hangs, in radians at the knuckle, at the next
-/// joint and at the last: about 15°, 20° and 10°, which is a hand at rest.
-const CURL: [f64; 3] = [0.262, 0.349, 0.175];
+/// joint and at the last: about 30°, 40° and 15°, the cascade of a relaxed hand, whose
+/// fingers curl in more from the index to the little finger. At 15°, 20° and 10° the
+/// fingers stood nearly straight, and with the little finger leaning out the hand read as
+/// splayed.
+const CURL: [f64; 3] = [0.524, 0.698, 0.262];
 
 /// How much more the little finger curls than the others, in radians over its joints: the
 /// smallest finger folds in the furthest.
