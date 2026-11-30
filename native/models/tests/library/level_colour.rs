@@ -47,6 +47,31 @@ const MOST_CELLS_ACROSS: f64 = 1024.0;
 /// The directions looked from: south, east and above.
 const VIEWS: [(Vec3, &str); 3] = [(Vec3::Z, "south"), (Vec3::X, "east"), (Vec3::Y, "above")];
 
+/// The surface `surface` is counted with when two levels are compared. A wall's stones
+/// and bricks are laid one by one up close, with real joints round each, and take the
+/// grain of stone in one piece (`Surface::Stone`); farther off the wall is drawn whole,
+/// and its grain paints the same joints (`Surface::Masonry`, `Surface::Brick`). Both are
+/// the one material, so they are counted together; the colour rule still holds them to
+/// one colour.
+fn kin(surface: Surface) -> Surface {
+  match surface {
+    Surface::Masonry | Surface::Brick => Surface::Stone,
+    other => other,
+  }
+}
+
+/// The shares of what shows, `shares` by surface, with each surface's share counted with
+/// its kin's (`kin`).
+fn by_kin(shares: &[f64]) -> Vec<f64> {
+  let mut kin_shares = vec![0.0; shares.len()];
+
+  for surface in Surface::ALL {
+    kin_shares[usize::from(kin(surface).id())] += shares[usize::from(surface.id())];
+  }
+
+  kin_shares
+}
+
 /// Every way `coarse` departs in colour or material from `fine` by more than the rule
 /// allows, as sentences; `None` for a pair too small on screen to judge.
 fn departures(name: &str, rung: Detail, fine: &Model, coarse: &Model) -> Option<Vec<String>> {
@@ -91,16 +116,21 @@ fn departures(name: &str, rung: Detail, fine: &Model, coarse: &Model) -> Option<
       continue;
     }
 
-    for surface in Surface::ALL {
+    let (before_kin, after_kin) = (by_kin(&before.surfaces), by_kin(&after.surfaces));
+
+    for surface in Surface::ALL
+      .into_iter()
+      .filter(|surface| kin(*surface) == *surface)
+    {
       let at = usize::from(surface.id());
-      let change = after.surfaces[at] - before.surfaces[at];
+      let change = after_kin[at] - before_kin[at];
 
       if change.abs() > SURFACE_SHARE {
         found.push(format!(
           "{name} at {lod} from the {from}: {} is {:.0}% of what shows where the finer level has {:.0}%",
           surface.name(),
-          after.surfaces[at] * 100.0,
-          before.surfaces[at] * 100.0
+          after_kin[at] * 100.0,
+          before_kin[at] * 100.0
         ));
       }
     }

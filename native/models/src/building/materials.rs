@@ -138,3 +138,17 @@ impl Materials {
     }
   }
 }
+
+/// The paint of a stone or a brick laid as a block of its own, from `paint`, that of the
+/// wall or the stack it is laid in. A wall drawn whole takes its courses and joints from
+/// its grain (`Surface::Masonry`, `Surface::Brick`); a block laid on its own has real
+/// joints round it already, and that grain would lay a second set across it, out of line
+/// with the first, crossing in the middle of the stones. So a laid stone or brick takes
+/// the grain of stone in one piece, and anything else keeps its own.
+#[must_use]
+pub(super) fn laid_block(paint: &Paint) -> Paint {
+  match paint.surface {
+    Surface::Masonry | Surface::Brick => paint.on(Surface::Stone),
+    _ => *paint,
+  }
+}

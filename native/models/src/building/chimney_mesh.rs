@@ -13,6 +13,7 @@ use super::lay::{
   Coursing, Face, Tones, between, fine_share, is_stand_in, loft, pieces_are_laid, pillow, vary,
 };
 use super::masonry::JOINT_TONE;
+use super::materials::laid_block;
 use super::wall_side::WallSide;
 
 /// How far each of the two corbelled courses at the head of a stack oversails the one
@@ -291,6 +292,6 @@ impl BuildingPlan {
       }
     }
 
-    tones.paint(mesh, &self.materials.stack, Shading::Flat);
+    tones.paint(mesh, &laid_block(&self.materials.stack), Shading::Flat);
   }
 }
