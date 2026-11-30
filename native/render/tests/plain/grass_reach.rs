@@ -231,10 +231,10 @@ fn from_high_above_a_patch_is_not_drawn_at_all() {
     )
   };
 
-  // A blade 7.5 cm wide, widened at most twice, is half a pixel wide 391 m off in this
-  // picture and a quarter of one at 782 m; the patch's tops are 21.5 m up.
+  // A blade 4 cm wide, widened at most twice, is half a pixel wide 208 m off in this
+  // picture and a quarter of one at 417 m; the patch's tops are 21.5 m up.
   assert_eq!(from(100.0), 1.0);
-  assert_eq!(from(400.0), 1.0);
-  assert!(from(600.0) > 0.0 && from(600.0) < 1.0);
-  assert_eq!(from(900.0), 0.0);
+  assert_eq!(from(200.0), 1.0);
+  assert!(from(330.0) > 0.0 && from(330.0) < 1.0);
+  assert_eq!(from(500.0), 0.0);
 }

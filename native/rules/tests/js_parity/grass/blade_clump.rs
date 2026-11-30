@@ -1,8 +1,9 @@
 //! `rules::grass::blade_clump_shape` against `renderer/grass/blade-clump-shape.js`.
 //!
-//! Each blade is turned by a sine and a cosine. Every corner in this fixture has
-//! JavaScript's bits and is held to them; if another platform's sine differs in the last
-//! place, the remedy is `Fixture::check_close`.
+//! Each blade is turned by a sine and a cosine, which V8 and Rust may round apart in the
+//! last place: with fourteen blades one corner's place does, by a part in ten thousand
+//! million million. So the clump is held within `Fixture::check_close`'s tolerance, and
+//! everything else in it exactly.
 
 use fixture_support::{Fixture, JsValue};
 use rules::grass::{
@@ -49,5 +50,9 @@ fn the_figures_are_the_javascript_ones() {
 
 #[test]
 fn every_blade_is_rooted_leans_and_tapers_the_same() {
-  Fixture::tracked("blade-clump").check("bladeClumpShape", 1, |_| shape(&blade_clump_shape()));
+  Fixture::tracked("blade-clump").check_close(
+    "bladeClumpShape",
+    1,
+    |_| shape(&blade_clump_shape()),
+  );
 }

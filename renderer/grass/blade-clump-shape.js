@@ -10,11 +10,17 @@ import { mulberry32 } from '../../shared/rng.mjs'
 /** Height of the tallest blade in a clump before scaling, in meters. */
 export const BLADE_HEIGHT = 0.55
 
-/** Blades in one clump. */
-export const BLADES = 8
+/**
+ * Blades in one clump: fourteen, each narrow, where eight broad ones read as cut card up
+ * close.
+ */
+export const BLADES = 14
 
-/** Width of a blade at its root, in meters. */
-export const BLADE_WIDTH = 0.075
+/**
+ * Width of a blade at its root, in meters: 4 cm, a broad blade of meadow grass with the
+ * blades beside it it hides, where 7.5 cm was a leaf, not a blade.
+ */
+export const BLADE_WIDTH = 0.04
 
 /** Seed of the clump: every clump of grass in the world is a copy of this one. */
 export const BLADE_SEED = 8675309
@@ -43,6 +49,10 @@ const TAPER = 0.75
 /** How light a blade is at its root, and how much lighter at its tip. */
 const ROOT_LIGHT = 0.38
 const LIGHT_RANGE = 0.72
+
+/** How light a whole blade is beside the others: from this, by up to `TONE_RANGE`. */
+const TONE_LEAST = 0.85
+const TONE_RANGE = 0.3
 
 /** Numbers that place one corner: east, up, south. */
 export const NUMBERS_PER_CORNER = 3
@@ -73,6 +83,7 @@ export function bladeClumpShape() {
     const spread = ROOT_NEAR + ROOT_SPREAD * rng()
     const height = BLADE_HEIGHT * (SHORTEST + HEIGHT_RANGE * rng())
     const lean = height * (LEAN_LEAST + LEAN_RANGE * rng())
+    const tone = TONE_LEAST + TONE_RANGE * rng()
     const dirX = Math.cos(turn)
     const dirZ = Math.sin(turn)
     const rootX = dirX * spread
@@ -82,7 +93,7 @@ export function bladeClumpShape() {
       rootX + dirX * lean * t * t - dirZ * half * side * (1 - TAPER * t),
       height * t,
       rootZ + dirZ * lean * t * t + dirX * half * side * (1 - TAPER * t),
-      ROOT_LIGHT + LIGHT_RANGE * t,
+      (ROOT_LIGHT + LIGHT_RANGE * t) * tone,
     ]
     const rootLeft = point(0, -1)
     const rootRight = point(0, 1)

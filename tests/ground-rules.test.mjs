@@ -51,7 +51,7 @@ const BROKEN_CLOCK = [NaN, Infinity, -Infinity, -0.25]
 /** @param {string} hex - A color as `#rrggbb`. @returns {THREE.Color} It in linear light. */
 const colorOf = (hex) => new THREE.Color(hex)
 
-test('a clump of grass is eight blades rooted at the ground, none taller than the tallest', () => {
+test('a clump of grass is fourteen blades rooted at the ground, none taller than the tallest', () => {
   const { positions, colors } = bladeClumpShape()
 
   assert.equal(positions.length, BLADES * BLADE_TRIANGLES * CORNERS * NUMBERS_PER_CORNER)
@@ -63,9 +63,10 @@ test('a clump of grass is eight blades rooted at the ground, none taller than th
   assert.ok(Math.max(...heights) <= BLADE_HEIGHT)
   assert.ok(Math.max(...heights) > BLADE_HEIGHT * 0.55)
   assert.deepEqual(bladeClumpShape(), { positions, colors })
-  // Pinned: the first blade's first corner and its light, as the page has always drawn it.
-  assert.deepEqual(positions.slice(0, 3), [0.1431346121451166, 0, 0.033697030155264554])
-  assert.equal(colors[0], 0.38)
+  // Pinned: the first blade's first corner and its light, the root's 0.38 by the blade's own
+  // shade.
+  assert.deepEqual(positions.slice(0, 3), [0.14218593614062403, 0, 0.01999791486710953])
+  assert.equal(colors[0], 0.4024611878222786)
 })
 
 test('a stand of flowers is five stems with a head of crossed petals on each', () => {

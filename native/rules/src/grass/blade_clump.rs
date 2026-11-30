@@ -13,11 +13,14 @@ use super::clump_shape::ClumpShape;
 /// `BLADE_HEIGHT` in blade-clump-shape.js.
 pub const BLADE_HEIGHT: f64 = 0.55;
 
-/// Blades in one clump. Same value as `BLADES`.
-pub const BLADES: u32 = 8;
+/// Blades in one clump: fourteen, each narrow, where eight broad ones read as cut card up
+/// close. Same value as `BLADES`.
+pub const BLADES: u32 = 14;
 
-/// Width of a blade at its root, in meters. Same value as `BLADE_WIDTH`.
-pub const BLADE_WIDTH: f64 = 0.075;
+/// Width of a blade at its root, in meters: 4 cm, a broad blade of meadow grass with the
+/// blades beside it it hides, where 7.5 cm was a leaf, not a blade. Same value as
+/// `BLADE_WIDTH`.
+pub const BLADE_WIDTH: f64 = 0.04;
 
 /// Seed of the clump: every clump of grass in the world is a copy of this one. Same value
 /// as `BLADE_SEED`.
@@ -55,6 +58,12 @@ const ROOT_LIGHT: f64 = 0.38;
 /// See [`ROOT_LIGHT`].
 const LIGHT_RANGE: f64 = 0.72;
 
+/// How light a whole blade is beside the others: from this, by up to [`TONE_RANGE`]. Same
+/// values as `TONE_LEAST` and `TONE_RANGE`.
+const TONE_LEAST: f64 = 0.85;
+/// See [`TONE_LEAST`].
+const TONE_RANGE: f64 = 0.3;
+
 /// A blade's width is this many half widths, and a full turn this many half turns. Same
 /// value as the `/ 2` and the `* 2` in `bladeClumpShape`.
 const HALVES: f64 = 2.0;
@@ -72,6 +81,7 @@ pub fn blade_clump_shape() -> ClumpShape {
     let spread = ROOT_NEAR + ROOT_SPREAD * rng.next_f64();
     let height = BLADE_HEIGHT * (SHORTEST + HEIGHT_RANGE * rng.next_f64());
     let lean = height * (LEAN_LEAST + LEAN_RANGE * rng.next_f64());
+    let tone = TONE_LEAST + TONE_RANGE * rng.next_f64();
     let dir_x = cos(turn);
     let dir_z = sin(turn);
     let root_x = dir_x * spread;
@@ -86,7 +96,7 @@ pub fn blade_clump_shape() -> ClumpShape {
           height * t,
           root_z + dir_z * lean * t * t + dir_x * half * side * (1.0 - TAPER * t),
         ],
-        ROOT_LIGHT + LIGHT_RANGE * t,
+        (ROOT_LIGHT + LIGHT_RANGE * t) * tone,
       )
     };
     let root_left = point(0.0, -1.0);
