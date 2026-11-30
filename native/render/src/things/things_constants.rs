@@ -84,6 +84,11 @@ pub(super) fn wind_constants() -> Vec<WgslConstant> {
 /// is, how rough, the colour of a lamp's flame, and the sizes on screen a thing thins out
 /// between.
 pub(super) fn surface_constants() -> Vec<WgslConstant> {
+  // Still water seen into shows little of what lies under it: most of the light that
+  // enters it is taken up in a hand's depth, so its body is drawn at this share of the
+  // colour it is painted, and the sky and the street it mirrors lie over that.
+  const WATER_SEEN_INTO: f32 = 0.4;
+
   let id = |surface: Surface| u32::from(surface.id());
   let mut constants = vec![
     WgslConstant::Floats(
@@ -94,6 +99,8 @@ pub(super) fn surface_constants() -> Vec<WgslConstant> {
     WgslConstant::U32("SURFACE_GLASS", id(Surface::Glass)),
     WgslConstant::U32("SURFACE_LIT_GLASS", id(Surface::LitGlass)),
     WgslConstant::U32("SURFACE_GLOW", id(Surface::Glow)),
+    WgslConstant::U32("SURFACE_WATER", id(Surface::Water)),
+    WgslConstant::F32("WATER_SEEN_INTO", WATER_SEEN_INTO),
     WgslConstant::Floats(
       "SURFACE_WETS",
       Surface::ALL

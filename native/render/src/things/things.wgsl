@@ -191,6 +191,13 @@ fn shaded(in: VertexOutput, front: bool, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f
   } else if in.surface == SURFACE_GLASS {
     color = frame.lamp.rgb;
     glow = pane_mirrored(in.position, outward);
+  } else if in.surface == SURFACE_WATER {
+    // Water in a basin, a trough or a well, and the water falling from a fountain: dark
+    // where it is seen into, with the sky and the street mirrored over it by the share
+    // the angle gives, as glass mirrors them. Painted bright and lit as paint is, it read
+    // as blue plaster.
+    color *= WATER_SEEN_INTO;
+    glow = pane_mirrored(in.position, outward);
   } else if in.surface == SURFACE_GLOW {
     // What gives its own light is as bright as it is painted, whatever falls on it.
     glow = in.color;
