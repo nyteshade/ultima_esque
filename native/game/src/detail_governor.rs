@@ -27,11 +27,13 @@ impl DetailGovernor {
   /// instead of hunting up and down across one line.
   pub const ROOM_UNDER: f64 = 0.65;
 
-  /// The least the detail falls to: every level at a quarter of the distance it was built
-  /// for, where the finest is kept only within a few meters of the camera. Below that the
-  /// picture is giving up shapes eight pixels across, which is no longer a drift nobody
-  /// sees; a machine that cannot hold its rate here is better served by a smaller picture.
-  pub const LEAST: f64 = 0.25;
+  /// The least the detail falls to: every level at half the distance it was built for.
+  /// At a quarter, where it once could fall, a tree's far stand-in was drawn from 30 m
+  /// off and its leaves came in a tile nearer, which a player sees as the trees changing
+  /// under them; and it bought little: in a forest at 2048 by 2304, a frame's GPU work was
+  /// 11.9 ms at a half and 9.3 ms at a quarter, against 15.5 ms at the full distance. A
+  /// machine that cannot hold its rate here is better served by a smaller picture.
+  pub const LEAST: f64 = 0.5;
 
   /// The most the detail rises to: every level out to four times the distance it was built
   /// for. The models leave out what is under two pixels at a level's own distance

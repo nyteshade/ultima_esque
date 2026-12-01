@@ -17,7 +17,11 @@ fn detail_falls_while_frames_are_over_and_faster_the_further_over_they_are() {
   }
 
   assert!(a_little_over.detail() < 1.0 && a_little_over.detail() > 0.9);
-  assert!(far_over.detail() < 0.5, "{}", far_over.detail());
+  assert!(
+    far_over.detail() < a_little_over.detail() - 0.3,
+    "{}",
+    far_over.detail()
+  );
 }
 
 #[test]

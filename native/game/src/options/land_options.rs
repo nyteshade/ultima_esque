@@ -64,6 +64,11 @@ impl DetailChoice {
   }
 }
 
+/// The least `--detail` may fix: a quarter of the distance each level was built for, under
+/// the least the window's own steering falls to (`DetailGovernor::LEAST`), so a bench can
+/// still measure what giving up that much would buy.
+const LEAST_ASKED_DETAIL: f64 = 0.25;
+
 /// The coarsest level `--level` names: 0 is the finest of a model's four.
 const COARSEST_LEVEL: f64 = 3.0;
 
@@ -168,9 +173,7 @@ impl LandOptions {
             value
               .parse()
               .ok()
-              .filter(|detail: &f64| {
-                (DetailGovernor::LEAST..=DetailGovernor::MOST).contains(detail)
-              })
+              .filter(|detail: &f64| (LEAST_ASKED_DETAIL..=DetailGovernor::MOST).contains(detail))
               .ok_or_else(|| {
                 GameError::Argument(format!("--detail {value}, expected {expected}"))
               })?,
