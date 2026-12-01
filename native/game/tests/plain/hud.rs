@@ -70,6 +70,7 @@ fn standing_at(x_tiles: f64, y_tiles: f64) -> HudFacts {
     notice: "",
     view_width_tiles: 11.0,
     room: None,
+    at_mouth: false,
   }
 }
 
@@ -236,7 +237,12 @@ fn the_readout_says_what_the_browser_version_says_line_for_line() {
   assert_eq!(lines[6], "weather  clear");
   assert_eq!(lines[7], "time     09:15");
   assert!(lines[8].starts_with("frame    ") && lines[8].ends_with(" · Metal"));
-  assert_eq!(lines.len(), 9);
+  // And the nearest way down into a dungeon, how far and which way.
+  assert!(
+    lines[9].starts_with("way down ") && lines[9].contains(" tiles "),
+    "{lines:?}"
+  );
+  assert_eq!(lines.len(), 10);
 
   // A notice from the gates comes after a blank line, and indoors the place is the room.
   let mut inside = facts.clone();

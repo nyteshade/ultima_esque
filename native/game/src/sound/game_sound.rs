@@ -49,6 +49,8 @@ pub struct GameSound {
   commands: Vec<Command>,
   /// How loud the mix is let out.
   volume: f64,
+  /// Whether M has muted it.
+  muted: bool,
 }
 
 impl GameSound {
@@ -73,6 +75,28 @@ impl GameSound {
       random,
       commands: Vec::new(),
       volume,
+      muted: false,
+    }
+  }
+
+  /// Mutes the sound, or brings it back, as the browser's M key does: the mix eases down
+  /// to nothing or back up to its level, and goes on being worked out meanwhile.
+  pub fn toggle_mute(&mut self) {
+    self.muted = !self.muted;
+    self.send_master();
+    println!("sound: {}", if self.muted { "muted" } else { "on" });
+  }
+
+  /// Tells the audio thread the level the mix is let out at: nothing while muted.
+  fn send_master(&mut self) {
+    let level = if self.muted {
+      0.0
+    } else {
+      self.soundscape.master()
+    };
+
+    if let Output::Playing(speaker) = &mut self.output {
+      speaker.send(Command::Master(level));
     }
   }
 
@@ -136,6 +160,10 @@ impl GameSound {
       }
       Output::Lost(since) if since.elapsed() >= REOPEN_AFTER => {
         self.output = open(&Soundscape::new(self.volume), &mut self.random);
+        // A device opened again while muted stays muted.
+        if self.muted {
+          self.send_master();
+        }
       }
       Output::Playing(_) | Output::Lost(_) | Output::Silent => {}
     }

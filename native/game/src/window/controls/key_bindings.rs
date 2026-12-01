@@ -1,9 +1,7 @@
-//! What a key press does. Mirrors the parts of `bindKeys` in `renderer/keys.js` that this
-//! program has something for: the zoom presets, taking off and landing, first person, and
-//! hiding the text on screen.
-//!
-//! The rest of keys.js (E to speak or enter, T weather, G the hour, M mute) waits for what
-//! those keys act on.
+//! What a key press does. Mirrors `bindKeys` in `renderer/keys.js`: the zoom presets,
+//! taking off and landing, first person, hiding the text on screen, the next weather, two
+//! hours on and mute. E, which acts on what is near, is the window's own
+//! (`window/app/use_key.rs`).
 
 use rules::{ZOOM_FAR_TILES, ZOOM_MIDDLE_TILES, ZOOM_NEAR_TILES};
 
@@ -28,6 +26,12 @@ pub enum Command {
   ToggleFreeCamera,
   /// Hide the text on screen, or bring it back. Same as `'hide-text'` in keys.js.
   ToggleText,
+  /// Turn to the next kind of weather. Same as `'next-weather'` in keys.js.
+  NextWeather,
+  /// Move the clock on by `rules::keys::SKIP_HOURS`. Same as `'skip-hours'` in keys.js.
+  SkipHours,
+  /// Mute the sound, or bring it back. Same as `'mute'` in keys.js.
+  ToggleMute,
 }
 
 /// Turns key presses into commands. Keeps only what a double tap needs: when Space was
@@ -66,6 +70,9 @@ impl KeyBindings {
       Key::FirstPerson => Some(Command::ToggleFirstPerson),
       Key::FreeCamera => Some(Command::ToggleFreeCamera),
       Key::HideText => Some(Command::ToggleText),
+      Key::NextWeather => Some(Command::NextWeather),
+      Key::SkipHours => Some(Command::SkipHours),
+      Key::Mute => Some(Command::ToggleMute),
       Key::Forward | Key::Back | Key::Left | Key::Right | Key::Shift | Key::Dive => None,
     }
   }

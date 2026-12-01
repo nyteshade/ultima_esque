@@ -115,7 +115,13 @@ impl PlayerPilot {
           None => Some(self.player.camera()),
         };
       }
-      Some(Command::ToggleText) => return Ok(Some(Command::ToggleText)),
+      // What the window keeps, not the player: the text, the weather, the clock, the sound.
+      Some(
+        command @ (Command::ToggleText
+        | Command::NextWeather
+        | Command::SkipHours
+        | Command::ToggleMute),
+      ) => return Ok(Some(command)),
       None => {}
     }
 

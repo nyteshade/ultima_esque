@@ -7,6 +7,7 @@ use world::{World, WorldSampler};
 
 use super::help_text::HELP_TEXT;
 use super::hud_facts::HudFacts;
+use super::way_down::WaysDown;
 use crate::game_error::GameError;
 
 /// What the readout says is underfoot out on the sea ice. Same text as the
@@ -16,6 +17,9 @@ const SEA_ICE_GROUND: &str = "sea ice";
 /// What separates the readout's lines in the text `HudText` writes. Same character as the
 /// `join('\n')` of hud-text.js.
 const LINE_BREAK: char = '\n';
+
+/// How the readout's line of the frame's time begins: the way down is said after it.
+const FRAME_LINE: &str = "frame    ";
 
 /// The most frames [`GameHud::write_now`] gives the rule before it writes: enough to fill
 /// its 200 ms with frames of 2 µs, far shorter than any GPU draws a picture in, so a real
@@ -38,6 +42,8 @@ pub struct GameHud {
   steadiness: Option<String>,
   /// Whether the player has hidden the text.
   hidden: bool,
+  /// Where the ways down into a dungeon are, for the readout's line naming the nearest.
+  ways_down: WaysDown,
 }
 
 impl GameHud {
@@ -65,6 +71,7 @@ impl GameHud {
       readout: Vec::new(),
       steadiness: None,
       hidden: false,
+      ways_down: WaysDown::of(world),
     }
   }
 
@@ -139,6 +146,19 @@ impl GameHud {
 
       if let Some(text) = written {
         self.readout = text.split(LINE_BREAK).map(str::to_owned).collect();
+
+        // Out of doors, the nearest way down follows the frame's line, before any notice.
+        if facts.room.is_none()
+          && let Some(line) = self
+            .ways_down
+            .line(facts.x_tiles, facts.y_tiles, facts.at_mouth)
+          && let Some(frame) = self
+            .readout
+            .iter()
+            .position(|written| written.starts_with(FRAME_LINE))
+        {
+          self.readout.insert(frame + 1, line);
+        }
 
         return Ok(true);
       }

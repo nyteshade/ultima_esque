@@ -45,7 +45,10 @@ impl HeldKeys {
       | Key::ZoomFar
       | Key::FirstPerson
       | Key::FreeCamera
-      | Key::HideText => return,
+      | Key::HideText
+      | Key::NextWeather
+      | Key::SkipHours
+      | Key::Mute => return,
     };
 
     *slot = down;

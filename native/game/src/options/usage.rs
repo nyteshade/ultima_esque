@@ -13,7 +13,9 @@ and swims it, under the sun, the moon and the stars, in a window or as a picture
 In the window, behind the avatar: the mouse orbits the camera and the wheel zooms; W A S D or
 the arrows walk, Shift runs; in the sea the avatar swims, C dives and Space rises; Space twice
 takes off, Ctrl lands, and in flight Shift boosts; 1 2 3 are the near, middle and far zoom;
-F looks through the avatar's eyes and back; V changes to the free camera and back. With the
+F looks through the avatar's eyes and back; V changes to the free camera and back; E goes
+through the door or down the cave at hand, or speaks to whoever is near; T turns the weather
+to its next kind, G moves the clock on two hours and M mutes the sound. With the
 free camera: the mouse looks, W A S D fly, Space rises, C sinks, Shift boosts.
 The mouse: while the window has the keyboard the game holds the mouse, with the cursor
 hidden at the window's centre. Escape lets it go and shows the cursor, and the world runs
@@ -100,7 +102,8 @@ one of four levels of detail by its size on screen, dissolving from one to the n
                   about twice the triangles of every model. Default: 2 in the window; 1 for
                   a screenshot and a bench, whose pictures and times are then the same every
                   run.
-  --detail D      how far off each level of detail is kept, 0.25 to 4: 1 changes level where
+  --detail D      how far off each level of detail is kept, 0.25 to 4 (`auto` steers it no
+                  lower than 0.5): 1 changes level where
                   the models were built to change (30, 120 and 480 m in a picture 2234
                   pixels high through 60 degrees; further in a larger picture), 2 at twice
                   the distance. Or `auto`: steered by frame time, down when a frame's work

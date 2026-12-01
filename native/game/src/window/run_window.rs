@@ -12,7 +12,7 @@ use super::pilot::Pilot;
 use super::player_pilot::PlayerPilot;
 use crate::bench::{BenchPilot, BenchRoute};
 use crate::game_error::GameError;
-use crate::land::{LandSolids, shared_land};
+use crate::land::{LandSolids, at_landmark, shared_land};
 use crate::life::LifeRun;
 use crate::options::{Options, ViewKind};
 use crate::player::start_player;
@@ -36,6 +36,10 @@ const UNKNOWN_ASPECT: f64 = 1.0;
 /// Any [`GameError`]: the world, the route, the window, the GPU or the drawing failed.
 pub fn run_window(options: &Options, route: Option<&Path>) -> Result<(), GameError> {
   let world = Arc::new(World::load(&options.world)?);
+  // `--landmark NAME` sets the avatar down before the landmark, facing it, as it does for
+  // a screenshot: the way to walk straight up to a cave or a ruin and go down.
+  let located = at_landmark(options, &world)?;
+  let options = &located;
   // One land for the picture and for the avatar: what is drawn is what stops it.
   let land = shared_land(&world, options);
   // The window's frame never waits for a chunk's outlines: they are worked out aside.

@@ -33,4 +33,10 @@ pub enum Key {
   FreeCamera,
   /// H: hide the text on screen, or bring it back.
   HideText,
+  /// T: the next kind of weather.
+  NextWeather,
+  /// G: two hours on.
+  SkipHours,
+  /// M: mute the sound, or bring it back.
+  Mute,
 }

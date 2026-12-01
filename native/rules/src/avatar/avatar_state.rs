@@ -74,6 +74,13 @@ impl AvatarState {
     self.flying = true;
   }
 
+  /// Flies on and says it cannot land here, for a landing refused by what stands below
+  /// (a trunk, a roof), which only the caller can see.
+  pub fn refuse_landing(&mut self) {
+    self.notice = Notice::CannotLandHere;
+    self.notice_left = NOTICE_SECONDS;
+  }
+
   /// Returns to the ground, if the avatar is flying and the ground below can be stood
   /// on; over ground that cannot, it flies on and says so. Mirrors `land`.
   pub fn land(&mut self, world: &AvatarWorld<'_>) {

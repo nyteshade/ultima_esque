@@ -33,6 +33,30 @@ const AIMS_FROM: f64 = 0.5;
 /// not drawn, as through its own eyes.
 const CROWDED_WITHIN: f64 = 1.0;
 
+/// The room the camera wants behind the avatar in a room, in meters: under this, it swings
+/// round the avatar toward where the room is deeper. Held only in along its line of sight,
+/// an avatar with its back to a wall had the camera in the wall behind it and its own
+/// figure hidden, and a room read as a slot.
+const ROOMY: f64 = 2.5;
+
+/// How much more room a turn must find before the camera swings for it, in meters: half
+/// a meter, so it does not hunt between two sides nearly alike.
+const WORTH_SWINGING: f64 = 0.5;
+
+/// How much room a turn of a radian costs against staying, in meters: the camera prefers
+/// the nearest side that has room to the far side that has a little more.
+const ROOM_PER_RADIAN: f64 = 0.4;
+
+/// The turns tried, in steps of this many degrees each way round the avatar, and how many
+/// steps each way: twelve of fifteen degrees, all the way round.
+const SWING_STEP_DEGREES: f64 = 15.0;
+/// See [`SWING_STEP_DEGREES`].
+const SWING_STEPS: i32 = 12;
+
+/// How quickly the camera swings to the turn it wants, per second: most of the way in
+/// half a second.
+const SWING_RATE: f64 = 4.0;
+
 /// How quickly the camera's distance follows where it should be, per second: it is
 /// within a tenth of it in a third of a second. Same value as the zoom's own glide,
 /// `dt * 8` in main.js.
@@ -55,6 +79,9 @@ pub struct IndoorCamera {
   crowded: bool,
   /// Whether the avatar is in a room, and the camera held inside it, under a roof.
   inside: bool,
+  /// How far the rig's orbit should turn this frame to find room, in radians: the way its
+  /// own angle grows.
+  swing: f64,
 }
 
 impl Default for IndoorCamera {
@@ -63,6 +90,7 @@ impl Default for IndoorCamera {
       share: 1.0,
       crowded: false,
       inside: false,
+      swing: 0.0,
     }
   }
 }
@@ -149,6 +177,35 @@ fn share_by_a_door(buildings: &[NearBuilding], eyes: [f64; 3], feet: f64, distan
   share
 }
 
+/// The turn of the camera's orbit, in radians the way the rig's angle grows, that gives it
+/// the most room behind the avatar (`room_at` a turn, in meters, against `here` where it
+/// is and `distance` the most it wants), preferring small turns: nothing where it has
+/// [`ROOMY`] already or no turn finds [`WORTH_SWINGING`] more. `way` is the way it is
+/// already swinging, 1 or -1, which it keeps to; 0 lets it turn either way.
+fn roomier_turn(room_at: impl Fn(f64) -> f64, here: f64, distance: f64, way: f64) -> f64 {
+  if here >= ROOMY.min(distance) {
+    return 0.0;
+  }
+
+  let (turn, room) = (-SWING_STEPS..=SWING_STEPS)
+    .filter(|step| way == 0.0 || *step == 0 || f64::from(*step).signum() == way)
+    .map(|step| {
+      let turn = (f64::from(step) * SWING_STEP_DEGREES).to_radians();
+
+      (turn, room_at(turn))
+    })
+    .max_by(|a, b| {
+      (a.1 - ROOM_PER_RADIAN * a.0.abs()).total_cmp(&(b.1 - ROOM_PER_RADIAN * b.0.abs()))
+    })
+    .unwrap_or((0.0, here));
+
+  if room > here + WORTH_SWINGING {
+    turn
+  } else {
+    0.0
+  }
+}
+
 /// How far inside a doorway's jambs and head the line of sight must pass for the camera
 /// to look in through it, in meters: a hand's breadth, the depth of the frame's own rebate.
 const JAMB_CLEAR: f64 = 0.1;
@@ -192,6 +249,14 @@ impl IndoorCamera {
   #[must_use]
   pub fn crowded(&self) -> bool {
     self.crowded
+  }
+
+  /// How far the rig's orbit should turn round the avatar for the room it wants, in radians
+  /// the way the rig's own angle grows: nothing out of doors, through the avatar's eyes,
+  /// or where there is room enough already.
+  #[must_use]
+  pub fn swing(&self) -> f64 {
+    self.swing
   }
 
   /// Whether the avatar was in a room at the last frame, and the camera with it: under a
@@ -246,12 +311,32 @@ impl IndoorCamera {
         );
         let moved = Vec3::new(inside.x - at.x, 0.0, inside.z - at.z).turned_y(building.turn);
 
-        (
-          [eyes[0] + moved.x, inside.y, eyes[2] + moved.z],
-          share_inside(inside, turned(back[0], back[1], back[2]), low, high),
-        )
+        let limit = share_inside(inside, turned(back[0], back[1], back[2]), low, high);
+
+        self.swing = if first_person {
+          0.0
+        } else {
+          let room_at = |turn: f64| {
+            let (sin, cos) = turn.sin_cos();
+            let (east, south) = (back[0] * cos + back[2] * sin, back[2] * cos - back[0] * sin);
+
+            share_inside(inside, turned(east, back[1], south), low, high) * distance
+          };
+
+          // Once it has begun to swing one way, it keeps to that way until it has room:
+          // two sides nearly alike would otherwise each win every other frame, and it
+          // would stand still between them.
+          roomier_turn(room_at, limit * distance, distance, self.swing.signum())
+            * (dt * SWING_RATE).min(1.0)
+        };
+
+        ([eyes[0] + moved.x, inside.y, eyes[2] + moved.z], limit)
       }
-      None => (eyes, 1.0),
+      None => {
+        self.swing = 0.0;
+
+        (eyes, 1.0)
+      }
     };
     let wanted = if room.is_some() { limit } else { by_a_door };
 

@@ -145,6 +145,14 @@ impl WeatherRun {
     }
   }
 
+  /// Turns toward the following kind of weather, as the browser's T key does: it eases
+  /// there over a turn (`rules::weather::TURN`) and lasts a spell of its own.
+  pub fn next(&mut self) {
+    let random = &mut self.random;
+
+    self.weather.next(&mut || random.next_f64());
+  }
+
   /// What the weather is doing now, for the light and the haze.
   #[must_use]
   pub fn now(&self) -> WeatherNow {

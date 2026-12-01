@@ -33,6 +33,10 @@ const FRAME: f64 = 1.0 / 120.0;
 /// How far a length may be from what double-precision arithmetic of a few steps gives.
 const TOLERANCE: f64 = 1e-9;
 
+/// How far aside Ctrl brings the avatar down, at most, in meters (`LANDING_RINGS` rings of
+/// `LANDING_RING` in `player/landing.rs`).
+const LANDING_REACH_METERS: f64 = 8.0;
+
 /// How far south of the first landmark's footprint the avatar is set down, in tiles. Same
 /// value as `BESIDE_HOME` in `src/player/starting_place.rs`.
 const TILES_BESIDE_HOME: f64 = 1.0;
@@ -214,7 +218,7 @@ fn through_its_eyes_the_avatar_is_not_drawn_and_the_camera_is_at_its_eyes() {
 }
 
 #[test]
-fn taking_off_lifts_the_avatar_and_landing_is_refused_where_it_could_not_stand() {
+fn taking_off_lifts_the_avatar_and_landing_is_refused_where_it_could_not_stand_or_step_aside() {
   let world = meridian();
   let sampler = WorldSampler::new(&world).unwrap();
   // Ground the walk grid shuts: a mountain's.
@@ -242,8 +246,9 @@ fn taking_off_lifts_the_avatar_and_landing_is_refused_where_it_could_not_stand()
   assert!(player.avatar().flying, "a mountain cannot be landed on");
   assert_eq!(player.avatar().notice.text(), "can't land here");
 
-  // Nor can the top of a tree: over the middle of a trunk the avatar flies on. On bare
-  // ground, where no tree is drawn, it lands on the same spot.
+  // Nor can the top of a tree: over the middle of a trunk the avatar comes down beside it,
+  // on the nearest open ground within 8 m. On bare ground, where no tree is drawn, it
+  // lands on the same spot.
   let land = Arc::new(Land::new(world.clone(), 1.0));
   let solids = land_solids(&world, Some(&land)).unwrap();
   // The first outline of the chunk the shipped forest run begins in: a trunk.
@@ -254,12 +259,22 @@ fn taking_off_lifts_the_avatar_and_landing_is_refused_where_it_could_not_stand()
     (f64::from(chunk.cy) * chunk_meters() + trunk.z) / tile_meters(),
   );
 
-  for (solids, lands) in [(Some(solids), false), (None, true)] {
+  for (solids, aside) in [(Some(solids), true), (None, false)] {
     let mut player = Player::new(world.clone(), solids, x, y, ASPECT, MEAN_TIDE).unwrap();
 
     player.take_off();
     player.land().unwrap();
-    assert_eq!(player.avatar().flying, !lands);
+    assert!(!player.avatar().flying, "landed, aside {aside}");
+    let moved = (player.avatar().x - x).hypot(player.avatar().y - y) * tile_meters();
+
+    if aside {
+      assert!(
+        moved > 0.0 && moved <= LANDING_REACH_METERS + TOLERANCE,
+        "came down {moved} m from the trunk"
+      );
+    } else {
+      assert!(moved < TOLERANCE, "came down {moved} m from where it was");
+    }
   }
 }
 

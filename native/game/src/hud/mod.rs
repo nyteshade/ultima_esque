@@ -14,6 +14,7 @@ mod help_text;
 mod hud_facts;
 mod picture_scale;
 mod room_words;
+mod way_down;
 
 pub use game_hud::GameHud;
 pub use help_text::HELP_TEXT;

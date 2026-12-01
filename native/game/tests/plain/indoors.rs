@@ -233,3 +233,70 @@ fn walked_at_a_wall_the_avatar_stays_outside_it() {
     assert!(!player.followed().indoors, "taken as indoors at {at:?}");
   }
 }
+
+#[test]
+fn standing_still_in_a_room_the_camera_swings_round_to_where_the_room_has_space() {
+  let step = 30_f64.to_radians();
+
+  // A common hall is wide enough that the camera has 3 m behind the avatar whichever way
+  // it is turned a step inside the door: there is nothing for it to swing for.
+  for kind in [BuildingKind::Chapel, BuildingKind::GreatHall] {
+    let (plan, stood) = first(kind);
+    let opening = plan.entrances().next().expect("a way in");
+    let frame = plan.opening_frame(opening).unwrap();
+    // A step in through the door, with the wall the door is in close behind.
+    let outside = frame.origin + frame.z * 6.0;
+    let within = frame.origin - frame.z * 1.5;
+    let mut player = walker_toward(
+      on_the_map(&stood, outside.x, outside.z),
+      on_the_map(&stood, within.x, within.z),
+    );
+    let room_behind = |player: &Player| {
+      let camera = player.camera();
+      let avatar = player.avatar();
+
+      (camera.east_meters - avatar.x * TILE).hypot(camera.south_meters - avatar.y * TILE)
+    };
+    let still = |player: &mut Player, frames: u32| {
+      for _ in 0..frames {
+        player
+          .step(FRAME, &AvatarInput::default(), &Look::default())
+          .unwrap();
+      }
+    };
+
+    for _ in 0..300 {
+      player.step(FRAME, &forward(), &Look::default()).unwrap();
+    }
+
+    // The camera turned round the avatar to where it has least room: against a wall.
+    let mut least = (0, f64::INFINITY);
+
+    for turn in 1..=12 {
+      player.orbit_camera(step).unwrap();
+      least = if room_behind(&player) < least.1 {
+        (turn, room_behind(&player))
+      } else {
+        least
+      };
+    }
+
+    player.orbit_camera(f64::from(least.0) * step).unwrap();
+
+    let crowded = room_behind(&player);
+
+    // Two seconds standing still.
+    still(&mut player, 240);
+
+    let after = room_behind(&player);
+
+    assert!(
+      crowded < 2.0,
+      "{kind:?}: never crowded, {crowded} m at the least"
+    );
+    assert!(
+      after > crowded + 0.5,
+      "{kind:?}: {crowded} m behind the avatar against the wall, {after} m after standing"
+    );
+  }
+}

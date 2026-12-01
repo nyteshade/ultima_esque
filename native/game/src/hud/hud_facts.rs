@@ -29,6 +29,8 @@ pub struct HudFacts {
   pub view_width_tiles: f64,
   /// The way into the room it is in ("inn › tap room"), or `None` out of doors.
   pub room: Option<String>,
+  /// Whether it stands at the mouth of a cave or a ruin, where E goes down.
+  pub at_mouth: bool,
 }
 
 impl HudFacts {
@@ -51,6 +53,7 @@ impl HudFacts {
         .below()
         .map(|below| below.title().to_owned())
         .or_else(|| player.room_in().map(|(kind, room)| room_path(kind, room))),
+      at_mouth: player.below().is_none() && player.mouth_at().is_some(),
     }
   }
 
@@ -72,6 +75,7 @@ impl HudFacts {
       notice: "",
       view_width_tiles: (across + across) * camera.height_meters.max(0.0) / tile_meters,
       room: None,
+      at_mouth: false,
     }
   }
 }

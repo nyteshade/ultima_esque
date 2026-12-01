@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rules::keys::{KeyAction, action_for};
+use rules::keys::{KeyAction, SKIP_HOURS, action_for};
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
@@ -45,6 +45,9 @@ fn key_of(code: KeyCode) -> Option<Key> {
     KeyCode::KeyF => Some(Key::FirstPerson),
     KeyCode::KeyV => Some(Key::FreeCamera),
     KeyCode::KeyH => Some(Key::HideText),
+    KeyCode::KeyT => Some(Key::NextWeather),
+    KeyCode::KeyG => Some(Key::SkipHours),
+    KeyCode::KeyM => Some(Key::Mute),
     _ => None,
   }
 }
@@ -147,6 +150,17 @@ impl ApplicationHandler for App<'_> {
               session.hud.toggle();
               session.show_hud();
             }
+            Ok(Some(Command::NextWeather)) => {
+              if let Some(weather) = session.weather.as_mut() {
+                weather.next();
+                println!("weather: turning to {}", weather.name());
+              }
+            }
+            Ok(Some(Command::SkipHours)) => {
+              self.clock.skip(SKIP_HOURS);
+              println!("clock: two hours on");
+            }
+            Ok(Some(Command::ToggleMute)) => self.sound.toggle_mute(),
             Ok(_) => {}
             Err(error) => self.fail(event_loop, error),
           }

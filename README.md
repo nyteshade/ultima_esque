@@ -342,8 +342,11 @@ everything else.
 
 In the window: W A S D or the arrows walk and Shift runs; in the sea the avatar swims, C dives
 and Space rises; Space twice takes off, Ctrl lands and Shift boosts a flight; 1 2 3 are the
-zoom presets; F looks through the avatar's eyes; V changes to the free camera and back; H
-hides the text on screen or brings it back.
+zoom presets; F looks through the avatar's eyes; V changes to the free camera and back; E goes
+through the door or down the cave at hand, or speaks to whoever is near; T turns the weather,
+G moves the clock on two hours and M mutes; H hides the text on screen or brings it back.
+Ctrl lands on the nearest open ground within 8 m; with none, the avatar says so and lands at
+the first open ground it flies over.
 
 Meridian is now 10 km a side and was surveyed afresh, twice: first as islands, then as
 continents (the island survey is kept as `build/worlds/meridian-islands`; the 5 km world

@@ -66,7 +66,14 @@ pub struct Player {
   pub(super) tide_meters: f64,
   /// The dungeon level the avatar is down in, if it is down in one.
   pub(super) below: Option<Below>,
+  /// Whether a landing was asked for and refused, to be made at the first open ground the
+  /// avatar comes over ([`Player::land`]).
+  pub(super) landing_wanted: bool,
 }
+
+/// The speed under which the avatar counts as standing still, in tiles a second: a
+/// hundredth of a meter a second.
+const STILL_TILES_PER_SECOND: f64 = 0.001;
 
 impl Player {
   /// Sets the avatar down at a place, in tiles, with the camera behind it at the browser
@@ -149,6 +156,7 @@ impl Player {
       seconds: 0.0,
       tide_meters,
       below: None,
+      landing_wanted: false,
       world,
       obstacles,
       avatar,
@@ -214,6 +222,7 @@ impl Player {
     }
 
     self.obstacles.tend_doors(dt, &self.avatar)?;
+    self.land_if_wanted()?;
 
     let sampler = WorldSampler::new(&self.world)?;
     let tile = self.world.manifest.tile_size_meters;
@@ -251,7 +260,22 @@ impl Player {
 
     // No wind blows on the cloak until there is weather (phase 6).
     (self.gait, self.pose) = animate(&self.gait, dt, self.avatar.speed * tile, stance, 0.0);
-    self.view = self.rig.update(&sampler, dt, look, self.eyes());
+    // Indoors, standing still, the camera swings round the avatar toward where the room
+    // has space for it, as a drag of the mouse would turn it. Never while it walks: the
+    // keys walk the way the camera looks, and a camera that turned by itself would turn
+    // the walker off the line it was walking. Nor while the mouse turns it: the player's
+    // own turn wins.
+    let swing = if self.avatar.speed < STILL_TILES_PER_SECOND && look.dx == 0.0 {
+      self.indoor.swing()
+    } else {
+      0.0
+    };
+    let look = Look {
+      dx: look.dx + CameraRig::drag_to_orbit(swing),
+      ..*look
+    };
+
+    self.view = self.rig.update(&sampler, dt, &look, self.eyes());
     let eyes = self.eyes();
 
     self.view = self.indoor.hold(
@@ -315,6 +339,7 @@ impl Player {
   /// Starts flying.
   pub fn take_off(&mut self) {
     self.avatar.take_off();
+    self.landing_wanted = false;
   }
 
   /// Tells the camera the picture's shape: `aspect` is its width over its height.

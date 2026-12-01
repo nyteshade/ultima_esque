@@ -346,6 +346,10 @@ fn draw(options: &Options) -> Result<Drawn, GameError> {
       &[life.words(&moment, false), view.gate.notice.clone()].concat(),
     )?;
     scene.show_text(&gpu, &hud.panels(), PICTURE_SCALE);
+    // Prepared again before it is drawn again, as every frame of the window is: drawn a
+    // second time from the same preparing, the picture under the text was not the frame's.
+    // Inside a building it showed the outside of a wall in place of the room.
+    scene.prepare(&gpu, &frame)?;
     target.draw(&gpu, &scene, None)?;
   }
 
