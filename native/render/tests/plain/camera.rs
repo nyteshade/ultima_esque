@@ -173,3 +173,32 @@ fn a_camera_aimed_straight_down_or_at_itself_still_has_a_view() {
   assert!((down.pitch() + Camera::STEEPEST_PITCH_DEGREES.to_radians()).abs() < DIRECTION_TOLERANCE);
   assert_direction(nowhere.forward(), [0.0, 0.0, -1.0]);
 }
+
+#[test]
+fn a_picture_narrower_than_three_by_two_keeps_its_width_and_shows_more_top_to_bottom() {
+  let tangent_to_degrees = |tangent: f64| 2.0 * tangent.atan().to_degrees();
+  // The M3 Max's own screen, 16:9 and a wide one: 45 degrees tall, as they always were.
+  for aspect in [3456.0 / 2234.0, 16.0 / 9.0, 21.0 / 9.0] {
+    let (_, up_and_down) = Camera::half_extents(aspect);
+
+    assert!(
+      (tangent_to_degrees(up_and_down) - 45.0).abs() < 1e-9,
+      "{aspect}"
+    );
+    assert!((Camera::field_of_view_radians(aspect).to_degrees() - 45.0).abs() < 1e-9);
+  }
+
+  // A screen 16 by 18, as tall as it is wide near enough: as wide as a 3:2 one, 64
+  // degrees across, where 45 degrees tall made it 41.
+  let (_, three_by_two) = Camera::half_extents(1.5);
+  let (across, up_and_down) = Camera::half_extents(16.0 / 18.0);
+
+  assert!((tangent_to_degrees(across) - tangent_to_degrees(three_by_two * 1.5)).abs() < 1e-9);
+  assert!(tangent_to_degrees(across) > 63.0 && tangent_to_degrees(across) < 64.0);
+  assert!(
+    (Camera::field_of_view_radians(16.0 / 18.0) - 2.0 * up_and_down.atan()).abs() < 1e-12,
+    "the projection and the extents agree"
+  );
+  // A picture taller than wide is opened no more than a quarter turn top to bottom.
+  assert!(Camera::field_of_view_radians(0.25).to_degrees() <= 90.0 + 1e-9);
+}

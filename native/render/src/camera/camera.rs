@@ -3,12 +3,10 @@
 use glam::camera::rh::proj::directx::perspective_infinite_reverse;
 use glam::camera::rh::view::look_to_mat4;
 use glam::{Mat4, Vec3};
+use rules::{field_of_view_radians, half_height_tangent};
 use world::wrap::wrap_coord;
 
 use crate::narrow::narrow;
-
-/// The view's vertical field, in degrees. Same value as the `PerspectiveCamera` in camera.js.
-const FIELD_OF_VIEW_DEGREES: f64 = 45.0;
 
 /// Nearest distance that is drawn, in meters: a hand's breadth. The browser version's 0.5
 /// (camera.js) suited a camera that never came indoors; inside a room the camera stands
@@ -125,10 +123,12 @@ impl Camera {
     [self.east_meters, self.height_meters, self.south_meters]
   }
 
-  /// The view's field from top to bottom, in radians.
+  /// The view's field from top to bottom, in radians, for a picture whose width over
+  /// height is `aspect`: 45 degrees, or taller on a picture narrower than 3:2
+  /// (`rules::camera_rig::field_of_view_radians`).
   #[must_use]
-  pub fn field_of_view_radians() -> f64 {
-    FIELD_OF_VIEW_DEGREES.to_radians()
+  pub fn field_of_view_radians(aspect: f64) -> f64 {
+    field_of_view_radians(aspect)
   }
 
   /// The tangents of half the angles the view spans across and up and down, in that order,
@@ -136,7 +136,7 @@ impl Camera {
   /// point one meter ahead can be and still be seen.
   #[must_use]
   pub fn half_extents(aspect: f64) -> (f64, f64) {
-    let up_and_down = (FIELD_OF_VIEW_DEGREES.to_radians() * 0.5).tan();
+    let up_and_down = half_height_tangent(aspect);
 
     (up_and_down * aspect, up_and_down)
   }
@@ -180,7 +180,7 @@ impl Camera {
     // The pitch limit keeps `forward` off vertical, which `look_to_mat4` requires.
     let view = look_to_mat4(eye, forward, Vec3::Y);
     let projection = perspective_infinite_reverse(
-      narrow(FIELD_OF_VIEW_DEGREES.to_radians()),
+      narrow(field_of_view_radians(aspect)),
       narrow(aspect),
       narrow(NEAR_METERS),
     );

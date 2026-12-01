@@ -2,6 +2,7 @@
 
 import * as THREE from 'three'
 import { frameLength } from './frame-step.js'
+import { fieldOfViewDegrees, halfHeightTangent } from './view-field.js'
 
 /** View widths of the three zoom presets, in tiles. */
 export const ZOOM_PRESETS = Object.freeze({ near: 4, middle: 11, far: 64 })
@@ -72,9 +73,10 @@ const MAX_PITCH = 1.45
  */
 export function createCameraRig(world, sampler, aspect) {
   const { tileSizeMeters: ts, seaLevel } = world.manifest
-  const camera = new THREE.PerspectiveCamera(45, aspect, 0.5, 4000)
+  const camera = new THREE.PerspectiveCamera(fieldOfViewDegrees(aspect), aspect, 0.5, 4000)
   const focus = new THREE.Vector3()
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+  /** Tangent of half the view's height, for the picture's shape now. */
+  const tanHalf = () => halfHeightTangent(camera.aspect)
   let yaw = 0.6
   let pitch = 0.55
   let wanted = 30
@@ -86,7 +88,7 @@ export function createCameraRig(world, sampler, aspect) {
   let outdoorsView = { yaw, pitch }
 
   const distanceFor = (/** @type {number} */ widthTiles) =>
-    widthTiles * ts / (2 * tanHalf * camera.aspect)
+    widthTiles * ts / (2 * tanHalf() * camera.aspect)
   /** @type {CameraEnvironment | null} */
   let indoors = null
   /** True while the avatar is under the sea, when the camera may follow it down. */
@@ -137,7 +139,7 @@ export function createCameraRig(world, sampler, aspect) {
     camera,
     yaw: () => yaw,
     distance: () => current,
-    viewWidthTiles: () => current * 2 * tanHalf * camera.aspect / ts,
+    viewWidthTiles: () => current * 2 * tanHalf() * camera.aspect / ts,
     setViewWidth: (widthTiles) => {
       wanted = Math.max(MIN_DISTANCE, distanceFor(widthTiles))
     },
@@ -166,6 +168,7 @@ export function createCameraRig(world, sampler, aspect) {
     },
     resize: (aspect) => {
       camera.aspect = aspect
+      camera.fov = fieldOfViewDegrees(aspect)
       camera.updateProjectionMatrix()
     },
     update: (measured, look, target) => {

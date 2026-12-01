@@ -1,9 +1,9 @@
 //! The rig's state, its zoom and its two views.
 
-use std::f64::consts::PI;
-
 use world::Manifest;
-use world::js_number::{max, tan};
+
+use super::view_field::half_height_tangent;
+use world::js_number::max;
 
 /// View width of the near zoom preset, in tiles. Same value as `ZOOM_PRESETS.near` in
 /// camera.js.
@@ -31,14 +31,8 @@ pub(super) const FIRST_PERSON_PITCH: f64 = 1.35;
 /// `MAX_PITCH`.
 pub(super) const MAX_PITCH: f64 = 1.45;
 
-/// The view's vertical field, in degrees. Same value as the `PerspectiveCamera(45, …)`.
-const FIELD_OF_VIEW_DEGREES: f64 = 45.0;
-
 /// Half of the field is what its tangent is taken of. Same value as `camera.fov / 2`.
 const HALVES: f64 = 2.0;
-
-/// Degrees in half a turn: `THREE.MathUtils.degToRad` multiplies by pi over this.
-const DEGREES_PER_PI: f64 = 180.0;
 
 /// The orbit angle the camera starts at, in radians. Same value as `let yaw = 0.6`.
 const START_YAW: f64 = 0.6;
@@ -63,8 +57,6 @@ pub struct CameraRig {
   pub(super) sea_level: f64,
   /// The picture's width over its height.
   pub(super) aspect: f64,
-  /// Tangent of half the vertical field of view.
-  pub(super) tan_half: f64,
   /// Orbit angle, in radians.
   pub(super) yaw: f64,
   /// Height of the camera, in radians above level; in first person, how far the view
@@ -101,7 +93,6 @@ impl CameraRig {
       tile_meters: manifest.tile_size_meters,
       sea_level: manifest.sea_level,
       aspect,
-      tan_half: tan(FIELD_OF_VIEW_DEGREES / HALVES * (PI / DEGREES_PER_PI)),
       yaw: START_YAW,
       pitch: START_PITCH,
       wanted: START_DISTANCE,
@@ -114,9 +105,15 @@ impl CameraRig {
     }
   }
 
+  /// Tangent of half the vertical field of view, for the picture's shape
+  /// ([`half_height_tangent`]).
+  fn tan_half(&self) -> f64 {
+    half_height_tangent(self.aspect)
+  }
+
   /// The distance, in meters, from which the view spans `width_tiles` at the avatar.
   pub(super) fn distance_for(&self, width_tiles: f64) -> f64 {
-    width_tiles * self.tile_meters / (HALVES * self.tan_half * self.aspect)
+    width_tiles * self.tile_meters / (HALVES * self.tan_half() * self.aspect)
   }
 
   /// The farthest the camera ever stands from what it looks at, in meters, in a picture
@@ -149,7 +146,7 @@ impl CameraRig {
   /// How many tiles the view spans at the avatar.
   #[must_use]
   pub fn view_width_tiles(&self) -> f64 {
-    self.current * HALVES * self.tan_half * self.aspect / self.tile_meters
+    self.current * HALVES * self.tan_half() * self.aspect / self.tile_meters
   }
 
   /// Zooms to span this many tiles, no closer than the nearest the camera comes.

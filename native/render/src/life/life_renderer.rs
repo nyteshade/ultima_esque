@@ -160,7 +160,10 @@ impl LifeRenderer {
     let (width, depth) = self.map_meters;
     let (shape, fog) = seen;
     let frustum = Frustum::new(camera, shape.aspect());
-    let scale = ViewScale::new(f64::from(shape.height), Camera::field_of_view_radians());
+    let scale = ViewScale::new(
+      f64::from(shape.height),
+      Camera::field_of_view_radians(shape.aspect()),
+    );
     let haze = HazeClarity::of(fog);
     let modelled = ViewScale::new(SCREEN_PIXELS_TALL, FIELD_OF_VIEW_DEGREES.to_radians());
     // A metre at this distance here covers as many pixels as at `farther` times it in the

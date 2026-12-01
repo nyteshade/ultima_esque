@@ -126,7 +126,8 @@ pub use bystanders::{
   scarecrow_of,
 };
 pub use camera_rig::{
-  CameraRig, CameraView, Look, ZOOM_FAR_TILES, ZOOM_MIDDLE_TILES, ZOOM_NEAR_TILES,
+  CameraRig, CameraView, FIELD_OF_VIEW_DEGREES, Look, WIDEST_KEPT_FROM, ZOOM_FAR_TILES,
+  ZOOM_MIDDLE_TILES, ZOOM_NEAR_TILES, field_of_view_radians, half_height_tangent,
 };
 pub use collision::{Collision, Footing, PropColliders, SIDESTEPS, Surface};
 pub use figure_look::{FigureLook, Hat};

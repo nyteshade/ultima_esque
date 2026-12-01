@@ -13,7 +13,11 @@ mod camera_rig;
 mod camera_view;
 mod look;
 mod update;
+mod view_field;
 
 pub use camera_rig::{CameraRig, ZOOM_FAR_TILES, ZOOM_MIDDLE_TILES, ZOOM_NEAR_TILES};
 pub use camera_view::CameraView;
 pub use look::Look;
+pub use view_field::{
+  FIELD_OF_VIEW_DEGREES, WIDEST_KEPT_FROM, field_of_view_radians, half_height_tangent,
+};

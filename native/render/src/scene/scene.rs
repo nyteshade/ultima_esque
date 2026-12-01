@@ -273,7 +273,7 @@ impl Scene {
         .prepare(gpu, &self.sea_figures, camera, frame.water);
     let scale = ViewScale::new(
       f64::from(self.shape.height),
-      Camera::field_of_view_radians(),
+      Camera::field_of_view_radians(self.shape.aspect()),
     );
 
     self.terrain.choose(
